@@ -312,19 +312,32 @@
   }
 }
 
-.material-symbols-rounded {
-  display: inline-block;
-  flex-shrink: 0;
-  width: 1em;
-  height: 1em;
-  line-height: 1 !important;
-  box-sizing: content-box;
-  overflow: hidden;
-  white-space: nowrap;
-  direction: ltr;
-  vertical-align: middle;
-  font-variation-settings: "FILL" 1, "wght" 500;
-  user-select: none;
+
+@layer components {
+  .icon-symbol {
+    font-family: "Material Symbols Rounded";
+    font-style: normal;
+    letter-spacing: normal;
+    text-transform: none;
+    font-feature-settings: "liga";
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1em;
+    height: 1em;
+    line-height: 1 !important;
+    box-sizing: content-box;
+    overflow: hidden;
+    white-space: nowrap;
+    direction: ltr;
+    vertical-align: middle;
+    font-variation-settings: "FILL" 1, "wght" 500;
+    user-select: none;
+  }
+}
+
+/* 원본의 좌우 여백 때문에 화살표와 글자가 겹치지 않게 한다. */
+select:not([size]):not([multiple]) {
+  padding-right: 2.25rem;
 }
 
 @media (prefers-reduced-motion: reduce) {
