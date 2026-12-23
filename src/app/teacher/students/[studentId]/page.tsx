@@ -4,6 +4,7 @@ import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { StatCard, type Stat } from "@/components/ui/stat-card";
 import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = { title: "학생 상세" };
@@ -82,34 +83,32 @@ const rows: Array<{
   },
 ];
 
-const stats = [
+const stats: Stat[] = [
   {
     title: "봉사",
     icon: "volunteer_activism",
-    className: "bg-serenity/30 text-on-serenity",
-    title2: "62 / 85h",
-    className2: "text-on-surface",
+    iconClass: "bg-serenity/30 text-on-serenity dark:text-serenity",
+    value: "62 / 85h",
   },
   {
     title: "상점",
     icon: "add_circle",
-    className: "bg-primary-soft text-primary",
-    title2: "+9",
-    className2: "text-primary",
+    iconClass: "bg-primary-soft text-primary",
+    value: "+9",
+    valueClass: "text-primary",
   },
   {
     title: "벌점",
     icon: "remove_circle",
-    className: "bg-error-container text-error",
-    title2: "−8",
-    className2: "text-error",
+    iconClass: "bg-error-container text-error",
+    value: "−8",
+    valueClass: "text-error",
   },
   {
     title: "누적 벌점",
     icon: "shield",
-    className: "bg-surface-container text-on-surface-variant",
-    title2: "8 점",
-    className2: "text-on-surface",
+    iconClass: "bg-surface-container text-on-surface-variant",
+    value: "8 점",
   },
 ];
 
@@ -266,31 +265,8 @@ export default function StudentDetailPage() {
         aria-label="봉사 및 상벌점 요약"
         className="grid grid-cols-4 gap-gutter-md items-stretch"
       >
-        {stats.map((item) => (
-          <article
-            key={item.title}
-            className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm"
-          >
-            <div className="flex items-center justify-between gap-gutter-xs">
-              <span className="font-title text-title-md text-on-surface-variant">{item.title}</span>
-              <div
-                className={cn(
-                  "w-8 h-8 rounded-md flex items-center justify-center shrink-0",
-                  item.className,
-                )}
-              >
-                <Icon name={item.icon} className="text-[18px]" />
-              </div>
-            </div>
-            <div
-              className={cn(
-                "font-headline text-headline-lg tabular-nums whitespace-nowrap",
-                item.className2,
-              )}
-            >
-              {item.title2}
-            </div>
-          </article>
+        {stats.map((stat) => (
+          <StatCard key={stat.title} {...stat} />
         ))}
       </section>
       <section

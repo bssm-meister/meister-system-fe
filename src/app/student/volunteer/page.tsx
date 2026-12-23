@@ -4,49 +4,36 @@ import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { StatCard, type Stat } from "@/components/ui/stat-card";
 import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = { title: "봉사시간" };
 
-const stats: Array<{
-  title: string;
-  icon: string;
-  className: string;
-  content: React.ReactNode;
-  className2: string;
-}> = [
+const stats: Stat[] = [
   {
     title: "인정 누적",
     icon: "volunteer_activism",
-    className: "bg-success-container text-success",
-    content: "62h",
-    className2: "font-headline text-headline-lg text-on-surface",
+    iconClass: "bg-success-container text-success",
+    value: "62h",
   },
   {
     title: "승인 대기",
     icon: "schedule",
-    className: "bg-warning-container text-warning",
-    content: "6h",
-    className2: "font-headline text-headline-lg text-on-surface",
+    iconClass: "bg-warning-container text-warning",
+    value: "6h",
   },
   {
     title: "목표 달성률",
     icon: "trending_up",
-    className: "bg-info-container text-info",
-    content: "73%",
-    className2: "font-headline text-headline-lg text-on-surface",
+    iconClass: "bg-info-container text-info",
+    value: "73%",
   },
   {
     title: "인성/직업의식 반영",
     icon: "workspace_premium",
-    className: "bg-primary-soft text-primary",
-    content: (
-      <>
-        <span className="font-headline text-headline-lg text-on-surface">48</span>
-        <span className="font-title text-title-md text-on-surface-variant">/ 60점</span>
-      </>
-    ),
-    className2: "flex items-baseline gap-gutter-xs whitespace-nowrap",
+    iconClass: "bg-primary-soft text-primary",
+    value: "48",
+    unit: "/ 60점",
   },
 ];
 
@@ -190,24 +177,8 @@ export default function StudentVolunteerPage() {
         aria-label="봉사시간 요약 지표"
         className="grid grid-cols-4 gap-gutter-md items-stretch"
       >
-        {stats.map((item) => (
-          <article
-            key={item.title}
-            className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm"
-          >
-            <div className="flex items-center justify-between gap-gutter-xs">
-              <span className="font-title text-title-md text-on-surface-variant">{item.title}</span>
-              <div
-                className={cn(
-                  "w-8 h-8 rounded-md flex items-center justify-center shrink-0",
-                  item.className,
-                )}
-              >
-                <Icon name={item.icon} className="text-[18px]" />
-              </div>
-            </div>
-            <div className={cn("tabular-nums", item.className2)}>{item.content}</div>
-          </article>
+        {stats.map((stat) => (
+          <StatCard key={stat.title} {...stat} />
         ))}
       </section>
       <section

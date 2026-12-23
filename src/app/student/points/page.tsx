@@ -3,49 +3,38 @@ import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
+import { StatCard, type Stat } from "@/components/ui/stat-card";
 import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = { title: "상벌점" };
 
-const stats: Array<{
-  title: string;
-  icon: string;
-  className: string;
-  content: React.ReactNode;
-  className2: string;
-}> = [
+const stats: Stat[] = [
   {
     title: "상점",
     icon: "add_circle",
-    className: "bg-primary-soft text-primary",
-    content: "+9",
-    className2: "font-headline text-headline-lg text-primary",
+    iconClass: "bg-primary-soft text-primary",
+    value: "+9",
+    valueClass: "text-primary",
   },
   {
     title: "벌점",
     icon: "remove_circle",
-    className: "bg-error-container text-error",
-    content: "−8",
-    className2: "font-headline text-headline-lg text-error",
+    iconClass: "bg-error-container text-error",
+    value: "−8",
+    valueClass: "text-error",
   },
   {
     title: "상벌점 합산",
     icon: "balance",
-    className: "bg-serenity/30 text-on-serenity",
-    content: "+1",
-    className2: "font-headline text-headline-lg text-on-surface",
+    iconClass: "bg-serenity/30 text-on-serenity dark:text-serenity",
+    value: "+1",
   },
   {
     title: "누적 벌점",
     icon: "warning",
-    className: "bg-warning-container text-warning",
-    content: (
-      <>
-        <span className="font-headline text-headline-lg text-on-surface">8</span>
-        <span className="font-title text-title-md text-on-surface-variant">점</span>
-      </>
-    ),
-    className2: "flex items-baseline gap-gutter-xs whitespace-nowrap",
+    iconClass: "bg-warning-container text-warning",
+    value: "8",
+    unit: "점",
   },
 ];
 
@@ -126,26 +115,8 @@ export default function StudentPointsPage() {
           aria-label="상벌점 요약 지표"
           className="grid grid-cols-4 gap-gutter-md items-stretch"
         >
-          {stats.map((item) => (
-            <article
-              key={item.title}
-              className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm"
-            >
-              <div className="flex items-center justify-between gap-gutter-xs">
-                <span className="font-title text-title-md text-on-surface-variant">
-                  {item.title}
-                </span>
-                <div
-                  className={cn(
-                    "w-8 h-8 rounded-md flex items-center justify-center shrink-0",
-                    item.className,
-                  )}
-                >
-                  <Icon name={item.icon} className="text-[18px]" />
-                </div>
-              </div>
-              <div className={cn("tabular-nums", item.className2)}>{item.content}</div>
-            </article>
+          {stats.map((stat) => (
+            <StatCard key={stat.title} {...stat} />
           ))}
         </section>
         <section
