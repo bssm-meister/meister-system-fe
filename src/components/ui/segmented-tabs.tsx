@@ -95,7 +95,7 @@ export function SegmentedTabs({
             className={cn(
               "inline-flex items-center justify-center gap-gutter-xs py-gutter-xs font-label whitespace-nowrap tabular-nums transition-colors duration-state-change",
               "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
-              size === "lg" ? "text-label-lg" : "text-label-md",
+              size === "lg" ? "text-label-md lg:text-label-lg" : "text-label-md",
               size === "sm" ? "px-gutter-sm" : "px-gutter-md",
               fullWidth && "flex-1",
               shape === "pill" ? "min-h-9 rounded-full shrink-0" : "rounded-sm",
