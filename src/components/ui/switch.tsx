@@ -8,7 +8,12 @@ type SwitchProps = Omit<React.ComponentProps<"button">, "role" | "onChange" | "t
   onCheckedChange?: (checked: boolean) => void;
 };
 
-export function Switch({ defaultChecked = false, onCheckedChange, className, ...props }: SwitchProps) {
+export function Switch({
+  defaultChecked = false,
+  onCheckedChange,
+  className,
+  ...props
+}: SwitchProps) {
   const [checked, setChecked] = useState(defaultChecked);
 
   return (

@@ -25,18 +25,19 @@ export default function TermsViewDialog() {
         <section className="flex flex-col gap-1">
           <h3 className="font-title text-title-md text-on-surface">제1조 (목적)</h3>
           <p className="font-body text-body-md text-on-surface-variant leading-relaxed">
-            이 약관은 부산소프트웨어마이스터고등학교(이하 &quot;학교&quot;)가 운영하는 마이스터 인증제
-            시스템(이하 &quot;서비스&quot;)의 이용 조건 및 절차, 학교와 이용자 간의 권리·의무 및 책임 사항을
-            규정함을 목적으로 합니다.
+            이 약관은 부산소프트웨어마이스터고등학교(이하 &quot;학교&quot;)가 운영하는 마이스터
+            인증제 시스템(이하 &quot;서비스&quot;)의 이용 조건 및 절차, 학교와 이용자 간의 권리·의무
+            및 책임 사항을 규정함을 목적으로 합니다.
           </p>
         </section>
         <hr className="border-outline-variant/40" />
         <section className="flex flex-col gap-1">
           <h3 className="font-title text-title-md text-on-surface">제2조 (정의)</h3>
           <p className="font-body text-body-md text-on-surface-variant leading-relaxed">
-            이 약관에서 사용하는 용어의 정의는 다음과 같습니다. &quot;이용자&quot;란 학교로부터 초대 코드 또는
-            관리자 승인을 받아 서비스에 가입한 재학생, 교사 및 관리자를 말합니다. &quot;증빙 자료&quot;란
-            마이스터 인증제 영역별 기준에 따라 이용자가 등록하는 파일과 기록을 말합니다.
+            이 약관에서 사용하는 용어의 정의는 다음과 같습니다. &quot;이용자&quot;란 학교로부터 초대
+            코드 또는 관리자 승인을 받아 서비스에 가입한 재학생, 교사 및 관리자를 말합니다.
+            &quot;증빙 자료&quot;란 마이스터 인증제 영역별 기준에 따라 이용자가 등록하는 파일과
+            기록을 말합니다.
           </p>
         </section>
         <hr className="border-outline-variant/40" />

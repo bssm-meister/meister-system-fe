@@ -66,7 +66,11 @@ export function SidebarView({ role, pathname = "" }: { role: Role; pathname?: st
         </Button>
         <nav aria-label="주 메뉴" className="flex flex-col gap-gutter-xs">
           {nav.map((item) => (
-            <NavLink key={item.href} item={item} current={isCurrentNav(item.href, pathname, home)} />
+            <NavLink
+              key={item.href}
+              item={item}
+              current={isCurrentNav(item.href, pathname, home)}
+            />
           ))}
         </nav>
       </div>

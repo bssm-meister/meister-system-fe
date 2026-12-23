@@ -375,7 +375,8 @@ export default function StudentDashboardPage() {
         <section
           id="certification-areas"
           aria-label="5개 공식 인증 영역"
-          className="scroll-mt-gutter-lg flex flex-col gap-gutter-sm">
+          className="scroll-mt-gutter-lg flex flex-col gap-gutter-sm"
+        >
           <div className="flex items-center justify-between">
             <h2 className="font-headline text-headline-md text-on-surface">5개 영역별 인증 점수</h2>
             <span className="font-body text-body-md text-on-surface-variant tabular-nums">

@@ -6,7 +6,13 @@ import { cn } from "@/lib/cn";
 const LENGTH = 6;
 
 /** 숫자를 넣으면 다음 칸으로, 빈 칸에서 지우면 이전 칸으로 이동하는 인증번호 입력 */
-export function OtpInput({ defaultValue = "", large = false }: { defaultValue?: string; large?: boolean }) {
+export function OtpInput({
+  defaultValue = "",
+  large = false,
+}: {
+  defaultValue?: string;
+  large?: boolean;
+}) {
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
 
   function focusAt(index: number) {

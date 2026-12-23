@@ -312,7 +312,6 @@
   }
 }
 
-
 @layer components {
   .icon-symbol {
     font-family: "Material Symbols Rounded";
@@ -330,7 +329,9 @@
     white-space: nowrap;
     direction: ltr;
     vertical-align: middle;
-    font-variation-settings: "FILL" 1, "wght" 500;
+    font-variation-settings:
+      "FILL" 1,
+      "wght" 500;
     user-select: none;
   }
 }
