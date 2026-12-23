@@ -24,10 +24,29 @@ type SegmentedTabsProps = {
   shape?: "segment" | "pill";
   fullWidth?: boolean;
   scrollable?: boolean;
-  /** 모바일에서 옆으로 밀지(scroll), 폭을 똑같이 나눌지(fill). fill은 두세 개일 때 쓴다. */
-  mobile?: "scroll" | "fill";
+  /**
+   * 모바일에서의 모양. scroll은 옆으로 밀고, fill은 폭을 똑같이 나눈다(두세 개일 때).
+   * chips는 관리자 화면의 알약 모양이고, 화면에 주요 버튼이 없으면 chips-primary로 강조한다.
+   */
+  mobile?: "scroll" | "fill" | "chips" | "chips-primary";
   className?: string;
   onChange?: (index: number) => void;
+};
+
+const mobileLists = {
+  scroll: "max-lg:bg-surface-container-high",
+  fill: "max-lg:bg-surface-container-high",
+  chips: "max-lg:p-0 max-lg:pb-1 max-lg:rounded-none max-lg:bg-transparent",
+  "chips-primary": "max-lg:p-0 max-lg:pb-1 max-lg:rounded-none max-lg:bg-transparent",
+};
+
+const mobileTabs = {
+  scroll: "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0",
+  fill: "max-lg:min-h-10 max-lg:px-gutter-sm max-lg:flex-1",
+  chips:
+    "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0 max-lg:rounded-full max-lg:bg-surface-container max-lg:aria-selected:bg-secondary-container max-lg:aria-selected:text-on-secondary-container",
+  "chips-primary":
+    "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0 max-lg:rounded-full max-lg:bg-surface-container max-lg:aria-selected:bg-primary max-lg:aria-selected:text-on-primary",
 };
 
 export function SegmentedTabs({
@@ -76,7 +95,10 @@ export function SegmentedTabs({
         // 모바일에서는 줄을 바꾸지 않고 옆으로 민다
         shape === "segment" &&
           !fullWidth &&
-          "max-lg:flex max-lg:w-full max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:gap-gutter-xs max-lg:bg-surface-container-high",
+          cn(
+            "max-lg:flex max-lg:w-full max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:gap-gutter-xs",
+            mobileLists[mobile],
+          ),
         shape === "segment" && size !== "md" ? "bg-surface-container" : "gap-gutter-xs",
         shape === "segment" && size === "md" && "bg-surface-container-highest/60",
         className,
@@ -99,10 +121,7 @@ export function SegmentedTabs({
               size === "sm" ? "px-gutter-sm" : "px-gutter-md",
               fullWidth && "flex-1",
               shape === "pill" ? "min-h-9 rounded-full shrink-0" : "rounded-sm",
-              shape === "segment" &&
-                (mobile === "fill"
-                  ? "max-lg:min-h-10 max-lg:px-gutter-sm max-lg:flex-1"
-                  : "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0"),
+              shape === "segment" && mobileTabs[mobile],
               shape === "pill"
                 ? active
                   ? "bg-serenity/30 text-on-serenity dark:text-serenity"
