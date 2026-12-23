@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 export const dialogRegistry = {
   "appeal-create": dynamic(() => import("./appeal-create-dialog")),
   "appeal-review": dynamic(() => import("./appeal-review-dialog")),
+  "area-edit": dynamic(() => import("./area-edit-dialog")),
   "certificate-print": dynamic(() => import("./certificate-print-dialog")),
   "committee-confirm": dynamic(() => import("./committee-confirm-dialog")),
   "delete-confirm": dynamic(() => import("./delete-confirm-dialog")),
@@ -13,6 +14,7 @@ export const dialogRegistry = {
   "evidence-review": dynamic(() => import("./evidence-review-dialog")),
   "evidence-submit": dynamic(() => import("./evidence-submit-dialog")),
   "grade-bands": dynamic(() => import("./grade-bands-dialog")),
+  "graduate-cleanup": dynamic(() => import("./graduate-cleanup-dialog")),
   "invite-code": dynamic(() => import("./invite-code-dialog")),
   "item-edit": dynamic(() => import("./item-edit-dialog")),
   "password-change": dynamic(() => import("./password-change-dialog")),
@@ -20,6 +22,7 @@ export const dialogRegistry = {
   "permanent-delete": dynamic(() => import("./permanent-delete-dialog")),
   "points-edit": dynamic(() => import("./points-edit-dialog")),
   "points-grant": dynamic(() => import("./points-grant-dialog")),
+  "promotion-detail": dynamic(() => import("./promotion-detail-dialog")),
   "record-register": dynamic(() => import("./record-register-dialog")),
   "roles-edit": dynamic(() => import("./roles-edit-dialog")),
   "rule-edit": dynamic(() => import("./rule-edit-dialog")),
@@ -32,6 +35,7 @@ export const dialogRegistry = {
   "volunteer-grant": dynamic(() => import("./volunteer-grant-dialog")),
   "volunteer-import": dynamic(() => import("./volunteer-import-dialog")),
   "volunteer-review": dynamic(() => import("./volunteer-review-dialog")),
+  "year-create": dynamic(() => import("./year-create-dialog")),
 };
 
 export type DialogId = keyof typeof dialogRegistry;
