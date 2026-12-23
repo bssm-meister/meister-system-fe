@@ -4,7 +4,6 @@ import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFrame } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/cn";
 
 export default function PointsEditDialog() {
   return (
