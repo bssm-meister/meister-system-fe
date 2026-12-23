@@ -22,22 +22,40 @@ export function PageMain({ compact = false, className, children }: PageMainProps
   );
 }
 
-export function PageTitle({
-  className,
-  children,
-}: {
+type PageTitleProps = {
+  /** 모바일에서 다르게 쓰는 제목 */
+  mobileTitle?: string;
+  /** 모바일에서 제목 아래에 붙는 설명. 데스크톱은 상단바에 같은 내용이 있다. */
+  mobileCaption?: string;
   className?: string;
   children: React.ReactNode;
-}) {
-  return (
+};
+
+export function PageTitle({ mobileTitle, mobileCaption, className, children }: PageTitleProps) {
+  const title = (
     <h1
       className={cn(
         "font-headline text-display-md-mobile lg:text-headline-lg text-on-surface",
         className,
       )}
     >
-      {children}
+      {mobileTitle ? (
+        <>
+          <span className="lg:hidden">{mobileTitle}</span>
+          <span className="max-lg:hidden">{children}</span>
+        </>
+      ) : (
+        children
+      )}
     </h1>
+  );
+  if (!mobileCaption) return title;
+
+  return (
+    <div className="flex flex-col gap-0.5 min-w-0">
+      {title}
+      <p className="font-body text-body-sm text-on-surface-variant lg:hidden">{mobileCaption}</p>
+    </div>
   );
 }
 

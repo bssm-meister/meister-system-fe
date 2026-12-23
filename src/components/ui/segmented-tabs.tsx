@@ -24,6 +24,8 @@ type SegmentedTabsProps = {
   shape?: "segment" | "pill";
   fullWidth?: boolean;
   scrollable?: boolean;
+  /** 모바일에서 옆으로 밀지(scroll), 폭을 똑같이 나눌지(fill). fill은 두세 개일 때 쓴다. */
+  mobile?: "scroll" | "fill";
   className?: string;
   onChange?: (index: number) => void;
 };
@@ -36,6 +38,7 @@ export function SegmentedTabs({
   shape = "segment",
   fullWidth = false,
   scrollable = false,
+  mobile = "scroll",
   className,
   onChange,
 }: SegmentedTabsProps) {
@@ -96,7 +99,10 @@ export function SegmentedTabs({
               size === "sm" ? "px-gutter-sm" : "px-gutter-md",
               fullWidth && "flex-1",
               shape === "pill" ? "min-h-9 rounded-full shrink-0" : "rounded-sm",
-              shape === "segment" && "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0",
+              shape === "segment" &&
+                (mobile === "fill"
+                  ? "max-lg:min-h-10 max-lg:px-gutter-sm max-lg:flex-1"
+                  : "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0"),
               shape === "pill"
                 ? active
                   ? "bg-serenity/30 text-on-serenity dark:text-serenity"
@@ -106,6 +112,9 @@ export function SegmentedTabs({
                   : "text-on-surface-variant hover:text-on-surface",
             )}
           >
+            {active && mobile === "fill" ? (
+              <Icon name="check" className="text-[16px] text-primary lg:hidden" />
+            ) : null}
             {item.icon ? <Icon name={item.icon} className="text-[16px]" /> : null}
             {item.label}
             {item.count ? (
