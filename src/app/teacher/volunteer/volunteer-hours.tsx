@@ -24,15 +24,38 @@ type Volunteer = {
   semester: number;
   /** 심사를 기다리는 시간 */
   waiting: number;
+  /** 심사를 기다리는 활동 */
+  activity?: string;
 };
 
-const volunteers: Volunteer[] = [
-  { id: "2114", name: "김서연", approved: 62, semester: 14, waiting: 6 },
-  { id: "2104", name: "정우진", approved: 48, semester: 8, waiting: 4 },
+const initialVolunteers: Volunteer[] = [
+  {
+    id: "2114",
+    name: "김서연",
+    approved: 62,
+    semester: 14,
+    waiting: 6,
+    activity: "지역아동센터 학습 멘토링",
+  },
+  { id: "2104", name: "정우진", approved: 48, semester: 8, waiting: 4, activity: "해변 환경 정화" },
   { id: "2107", name: "김민준", approved: 92, semester: 18, waiting: 0 },
-  { id: "2112", name: "한소희", approved: 74, semester: 12, waiting: 3 },
+  {
+    id: "2112",
+    name: "한소희",
+    approved: 74,
+    semester: 12,
+    waiting: 3,
+    activity: "공공도서관 서가 정리",
+  },
   { id: "2119", name: "오태민", approved: 86, semester: 16, waiting: 0 },
-  { id: "2108", name: "박서준", approved: 55, semester: 10, waiting: 2 },
+  {
+    id: "2108",
+    name: "박서준",
+    approved: 55,
+    semester: 10,
+    waiting: 2,
+    activity: "복지관 급식 보조",
+  },
   { id: "2115", name: "최유진", approved: 104, semester: 20, waiting: 0 },
   { id: "2102", name: "강민서", approved: 79, semester: 15, waiting: 0 },
 ];
@@ -44,11 +67,53 @@ const cellClass = "px-gutter-md py-gutter-sm whitespace-nowrap";
 export function VolunteerHours() {
   const [waitingOnly, setWaitingOnly] = useState(false);
   const [underGoalOnly, setUnderGoalOnly] = useState(false);
+  const [volunteers, setVolunteers] = useState(initialVolunteers);
   const { open } = useDialog();
   const visible = volunteers.filter(
     ({ approved, waiting }) =>
       (!underGoalOnly || approved < GOAL_HOURS) && (!waitingOnly || waiting > 0),
   );
+
+  function update(id: string, change: (volunteer: Volunteer) => Volunteer) {
+    setVolunteers((current) =>
+      current.map((volunteer) => (volunteer.id === id ? change(volunteer) : volunteer)),
+    );
+  }
+
+  function approve(volunteer: Volunteer, hours: number) {
+    return {
+      ...volunteer,
+      approved: volunteer.approved + hours,
+      semester: volunteer.semester + hours,
+    };
+  }
+
+  /** 기다리는 신청이 있으면 심사하고, 없으면 바로 부여한다. */
+  function manage({ id, name, approved, waiting, activity = "" }: Volunteer) {
+    if (waiting === 0) {
+      return open("volunteer-grant", {
+        data: { students: [`${name} ${id}`] },
+        onSubmit: (form) =>
+          update(id, (volunteer) => approve(volunteer, Number(form.get("vol-hours")))),
+      });
+    }
+    open("volunteer-review", {
+      data: {
+        student: `${name} ${id}`,
+        activity,
+        date: "2026.11.22",
+        requested: waiting,
+        accumulated: approved,
+        hours: waiting,
+        reason: "",
+      },
+      onSubmit: (form) =>
+        update(id, (volunteer) => ({
+          ...approve(volunteer, form.get("decision") === "approve" ? Number(form.get("hours")) : 0),
+          waiting: 0,
+        })),
+    });
+  }
 
   return (
     <>
@@ -64,7 +129,10 @@ export function VolunteerHours() {
               size="lg"
               items={[
                 { label: "학생별 누적" },
-                { label: "신청 심사", count: "7" },
+                {
+                  label: "신청 심사",
+                  count: String(volunteers.filter(({ waiting }) => waiting > 0).length),
+                },
                 { label: "직접 부여·징계 봉사", dialog: "volunteer-grant" },
               ]}
               onChange={(index) => setWaitingOnly(index === 1)}
@@ -126,7 +194,7 @@ export function VolunteerHours() {
             <VolunteerCard
               key={volunteer.id}
               volunteer={volunteer}
-              onOpen={() => open(volunteer.waiting > 0 ? "volunteer-review" : "volunteer-grant")}
+              onOpen={() => manage(volunteer)}
             />
           ))}
           {visible.length === 0 ? <EmptyCard>조건에 맞는 학생이 없습니다.</EmptyCard> : null}
@@ -147,66 +215,79 @@ export function VolunteerHours() {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/30">
-              {visible.map(({ id, name, approved, semester, waiting }) => (
-                <tr
-                  key={id}
-                  className="hover:bg-surface-container-low/40 transition-colors duration-state-change"
-                >
-                  <td className={cellClass}>
-                    <div className="flex items-center gap-gutter-sm">
-                      <span className="font-body text-body-md font-medium text-on-surface">
-                        {name}
+              {visible.map((volunteer) => {
+                const { id, name, approved, semester, waiting } = volunteer;
+                return (
+                  <tr
+                    key={id}
+                    className="hover:bg-surface-container-low/40 transition-colors duration-state-change"
+                  >
+                    <td className={cellClass}>
+                      <div className="flex items-center gap-gutter-sm">
+                        <span className="font-body text-body-md font-medium text-on-surface">
+                          {name}
+                        </span>
+                        <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+                          {id}
+                        </span>
+                      </div>
+                    </td>
+                    <td className={cellClass}>
+                      <span className="font-body text-body-md font-medium text-on-surface tabular-nums">
+                        {approved}h
                       </span>
-                      <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                        {id}
+                    </td>
+                    <td className={cellClass}>
+                      <div className="flex items-center gap-gutter-sm">
+                        <WaveBar id={id} name={name} hours={approved} />
+                        <span
+                          className={cn(
+                            "font-label text-label-md tabular-nums",
+                            approved < GOAL_HOURS ? "text-on-surface-variant" : "text-primary",
+                          )}
+                        >
+                          {approved} / {GOAL_HOURS}h
+                        </span>
+                      </div>
+                    </td>
+                    <td className={cellClass}>
+                      <span className="font-body text-body-md text-on-surface-variant tabular-nums">
+                        {semester}h
                       </span>
-                    </div>
-                  </td>
-                  <td className={cellClass}>
-                    <span className="font-body text-body-md font-medium text-on-surface tabular-nums">
-                      {approved}h
-                    </span>
-                  </td>
-                  <td className={cellClass}>
-                    <div className="flex items-center gap-gutter-sm">
-                      <WaveBar id={id} name={name} hours={approved} />
-                      <span
-                        className={cn(
-                          "font-label text-label-md tabular-nums",
-                          approved < GOAL_HOURS ? "text-on-surface-variant" : "text-primary",
-                        )}
-                      >
-                        {approved} / {GOAL_HOURS}h
-                      </span>
-                    </div>
-                  </td>
-                  <td className={cellClass}>
-                    <span className="font-body text-body-md text-on-surface-variant tabular-nums">
-                      {semester}h
-                    </span>
-                  </td>
-                  <td className={cellClass}>
-                    {waiting > 0 ? (
-                      <Badge tone="warning" className="tabular-nums">
-                        {waiting}h
-                      </Badge>
-                    ) : (
-                      <span className="font-body text-body-md text-on-surface-variant">—</span>
-                    )}
-                  </td>
-                  <td className={cn(cellClass, "text-right")}>
-                    {waiting > 0 ? (
-                      <Button variant="tonal" size="sm" label="md" dialog="volunteer-review">
-                        이 학생 신청 심사
-                      </Button>
-                    ) : (
-                      <Button variant="secondary" size="sm" label="md" dialog="volunteer-grant">
-                        봉사시간 직접 부여
-                      </Button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                    <td className={cellClass}>
+                      {waiting > 0 ? (
+                        <Badge tone="warning" className="tabular-nums">
+                          {waiting}h
+                        </Badge>
+                      ) : (
+                        <span className="font-body text-body-md text-on-surface-variant">—</span>
+                      )}
+                    </td>
+                    <td className={cn(cellClass, "text-right")}>
+                      {waiting > 0 ? (
+                        <Button
+                          variant="tonal"
+                          size="sm"
+                          label="md"
+                          onClick={() => manage(volunteer)}
+                        >
+                          이 학생 신청 심사
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          label="md"
+                          onClick={() => manage(volunteer)}
+                        >
+                          봉사시간 직접 부여
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
               {visible.length === 0 ? (
                 <EmptyRow colSpan={columns.length}>조건에 맞는 학생이 없습니다.</EmptyRow>
               ) : null}
