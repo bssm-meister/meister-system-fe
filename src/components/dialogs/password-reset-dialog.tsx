@@ -1,11 +1,29 @@
+"use client";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
+import { roleTone, type Account } from "@/lib/user-account";
+
+const example: Account = {
+  loginId: "minjun26",
+  name: "김민준",
+  studentId: "2107",
+  kind: "학생",
+  classroom: "2학년 1반",
+  email: "s20250107@bssm.hs.kr",
+  status: "활성",
+  lastLogin: "2026.11.24 08:45",
+};
 
 export default function PasswordResetDialog() {
+  const account = useDialogData(example);
+  const { name, studentId, loginId, kind, classroom, email } = account;
+
   return (
     <DialogFrame
       labelledBy="pw-reset-title"
@@ -38,21 +56,21 @@ export default function PasswordResetDialog() {
         <div className="pb-gutter-md border-b border-outline-variant/40 flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-sm">
             <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">
-              김
+              {name[0]}
             </div>
             <div className="flex flex-col">
               <div className="flex items-center gap-gutter-xs">
-                <span className="font-title text-title-md text-on-surface">김민준</span>
+                <span className="font-title text-title-md text-on-surface">{name}</span>
                 <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                  2107
+                  {studentId ?? loginId}
                 </span>
               </div>
               <span className="font-label text-label-md text-on-surface-variant">
-                2학년 1반 · s20250107@bssm.hs.kr
+                {[classroom, email].filter(Boolean).join(" · ")}
               </span>
             </div>
           </div>
-          <Badge tone="serenity">학생</Badge>
+          <Badge tone={kind === "학생" ? "serenity" : roleTone(account)}>{kind}</Badge>
         </div>
         <div className="flex flex-col gap-gutter-xs">
           <span className="font-label text-label-md text-on-surface">발급될 임시 비밀번호</span>

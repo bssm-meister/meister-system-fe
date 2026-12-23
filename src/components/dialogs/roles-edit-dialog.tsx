@@ -1,18 +1,39 @@
+"use client";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import type { Account } from "@/lib/user-account";
 
-const items: Array<{ checked?: boolean; text: string; caption: string }> = [
-  { checked: true, text: "실적 Excel 업로드", caption: "EXCEL_UPLOAD" },
-  { text: "2단계 일괄 확정", caption: "BATCH_CONFIRM" },
-  { checked: true, text: "인증위원회 심의", caption: "COMMITTEE_DELIBERATE" },
+const delegations = [
+  { label: "실적 Excel 업로드", code: "EXCEL_UPLOAD" },
+  { label: "2단계 일괄 확정", code: "BATCH_CONFIRM" },
+  { label: "인증위원회 심의", code: "COMMITTEE_DELIBERATE" },
 ];
 
+const positions = ["정담임", "부담임", "일반교사"];
+
+const example: Account = {
+  loginId: "t_lsy",
+  name: "이서연",
+  kind: "교사",
+  position: "정담임",
+  classroom: "2학년 1반",
+  email: "lsy@bssm.hs.kr",
+  status: "활성",
+  lastLogin: "2026.11.24 09:12",
+  delegations: ["실적 Excel 업로드", "인증위원회 심의"],
+};
+
 export default function RolesEditDialog() {
+  const account = useDialogData(example);
+  const [, grade = "", classNo = ""] = account.classroom?.match(/(\d)학년 (\d)반/) ?? [];
+
   return (
     <DialogFrame
       labelledBy="teacher-role-title"
@@ -45,12 +66,12 @@ export default function RolesEditDialog() {
         <div className="pb-gutter-md border-b border-outline-variant/40 flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-sm">
             <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">
-              이
+              {account.name[0]}
             </div>
             <div className="flex flex-col">
-              <span className="font-title text-title-md text-on-surface">이서연</span>
+              <span className="font-title text-title-md text-on-surface">{account.name}</span>
               <span className="font-label text-label-md text-on-surface-variant">
-                t_lsy · lsy@bssm.hs.kr
+                {account.loginId} · {account.email}
               </span>
             </div>
           </div>
@@ -58,7 +79,8 @@ export default function RolesEditDialog() {
         </div>
         <SegmentedControl
           label="교사 직책"
-          items={[{ label: "정담임" }, { label: "부담임" }, { label: "일반교사" }]}
+          defaultIndex={positions.indexOf(account.position ?? "일반교사")}
+          items={positions.map((label) => ({ label }))}
         />
         <div className="grid grid-cols-2 gap-gutter-md">
           <div className="flex flex-col gap-gutter-xs">
@@ -68,7 +90,7 @@ export default function RolesEditDialog() {
             <input
               id="role-grade"
               type="number"
-              defaultValue="2"
+              defaultValue={grade}
               className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
@@ -79,7 +101,7 @@ export default function RolesEditDialog() {
             <input
               id="role-class"
               type="number"
-              defaultValue="1"
+              defaultValue={classNo}
               className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
@@ -87,22 +109,20 @@ export default function RolesEditDialog() {
         <fieldset className="flex flex-col gap-gutter-xs">
           <legend className="font-label text-label-md text-on-surface mb-1">위임 권한</legend>
           <div className="divide-y divide-outline-variant/40 border-t border-outline-variant/40">
-            {items.map((item) => (
+            {delegations.map(({ label, code }) => (
               <label
-                key={item.text}
+                key={code}
                 className="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md cursor-pointer"
               >
                 <div className="flex items-center gap-gutter-sm">
                   <input
                     type="checkbox"
-                    defaultChecked={item.checked}
+                    defaultChecked={account.delegations?.includes(label)}
                     className="rounded border-outline-variant text-primary focus:ring-primary"
                   />
-                  <span className="font-body text-body-md text-on-surface">{item.text}</span>
+                  <span className="font-body text-body-md text-on-surface">{label}</span>
                 </div>
-                <span className="font-mono text-mono-sm text-on-surface-variant">
-                  {item.caption}
-                </span>
+                <span className="font-mono text-mono-sm text-on-surface-variant">{code}</span>
               </label>
             ))}
           </div>
