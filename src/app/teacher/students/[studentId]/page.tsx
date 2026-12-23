@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -166,7 +167,7 @@ const timeline: Array<{
 
 export default function StudentDetailPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["교사", "담당 학생", "김민준"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
@@ -175,9 +176,7 @@ export default function StudentDetailPage() {
               김
             </div>
             <div className="flex flex-wrap items-center gap-gutter-sm">
-              <h1 className="font-headline text-headline-lg text-on-surface tabular-nums">
-                김민준 2107
-              </h1>
+              <PageTitle className="tabular-nums">김민준 2107</PageTitle>
               <Badge tone="warning">보완 필요</Badge>
             </div>
           </div>
@@ -331,6 +330,6 @@ export default function StudentDetailPage() {
           ))}
         </ul>
       </section>
-    </main>
+    </PageMain>
   );
 }

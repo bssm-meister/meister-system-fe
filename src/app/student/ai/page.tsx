@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ChatPanel, UserMessage } from "@/components/ai/chat-panel";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
@@ -35,11 +36,11 @@ const statusSummary: Array<{
 
 export default function StudentAiPage() {
   return (
-    <div className="flex-1 flex min-w-0">
-      <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-md">
+    <SplitPage>
+      <PageMain compact>
         <div className="flex flex-col gap-gutter-sm">
           <Breadcrumb items={["학생", "AI 인증 코치"]} />
-          <h1 className="font-headline text-headline-lg text-on-surface">AI 인증 도우미</h1>
+          <PageTitle>AI 인증 도우미</PageTitle>
         </div>
         <ChatPanel
           label="AI 인증 상담 대화"
@@ -81,11 +82,8 @@ export default function StudentAiPage() {
             </div>
           </div>
         </ChatPanel>
-      </main>
-      <aside
-        aria-label="내 현황 요약 패널"
-        className="w-[380px] shrink-0 bg-surface-container-lowest border-l border-outline-variant/40 p-gutter-lg flex flex-col justify-between gap-gutter-lg"
-      >
+      </PageMain>
+      <SidePanel label="내 현황 요약 패널" className="lg:w-[380px]">
         <div className="flex flex-col gap-gutter-lg">
           <div className="pb-gutter-md border-b border-outline-variant/40">
             <span className="font-label text-label-md text-on-surface-variant">
@@ -117,7 +115,7 @@ export default function StudentAiPage() {
             AI 코치는 현재 반영된 점수와 2026 마이스터 인증제 기준을 바탕으로 안내합니다.
           </p>
         </div>
-      </aside>
-    </div>
+      </SidePanel>
+    </SplitPage>
   );
 }

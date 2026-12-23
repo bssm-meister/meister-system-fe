@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -64,12 +65,9 @@ const evidenceMeta = [
 
 export default function StudentEvidencePage() {
   return (
-    <div className="flex-1 flex min-w-0">
+    <SplitPage>
       <EvidenceBrowser />
-      <aside
-        aria-label="선택된 증빙 상세 패널"
-        className="w-[400px] shrink-0 bg-surface-container-lowest border-l border-outline-variant/40 p-gutter-lg flex flex-col justify-between gap-gutter-lg"
-      >
+      <SidePanel label="선택된 증빙 상세 패널" className="lg:w-[400px]">
         <div className="flex flex-col gap-gutter-lg">
           <div className="flex items-start justify-between gap-gutter-sm pb-gutter-md border-b border-outline-variant/40">
             <div className="flex flex-col gap-gutter-xs min-w-0">
@@ -165,7 +163,7 @@ export default function StudentEvidencePage() {
             이의신청
           </Button>
         </div>
-      </aside>
-    </div>
+      </SidePanel>
+    </SplitPage>
   );
 }

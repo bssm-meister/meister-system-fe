@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -163,11 +164,11 @@ const rows: Array<{
 
 export default function StudentVolunteerPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["학생", "봉사시간"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-          <h1 className="font-headline text-headline-lg text-on-surface">봉사시간</h1>
+          <PageTitle>봉사시간</PageTitle>
           <div className="flex items-center gap-gutter-sm shrink-0">
             <Button
               variant="secondary"
@@ -338,6 +339,6 @@ export default function StudentVolunteerPage() {
           징계(선도) 봉사는 인증 봉사시간 85시간에 들어가지 않습니다.
         </p>
       </div>
-    </main>
+    </PageMain>
   );
 }

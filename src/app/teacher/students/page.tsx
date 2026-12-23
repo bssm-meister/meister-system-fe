@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { StudentRoster } from "./student-roster";
 
@@ -7,12 +8,12 @@ export const metadata: Metadata = { title: "담당 학생" };
 
 export default function TeacherStudentsPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["교사", "담당 학생"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-on-surface">담당 학생</h1>
+            <PageTitle>담당 학생</PageTitle>
             <SegmentedTabs
               label="집계 기준"
               size="lg"
@@ -25,6 +26,6 @@ export default function TeacherStudentsPage() {
         </div>
       </div>
       <StudentRoster />
-    </main>
+    </PageMain>
   );
 }

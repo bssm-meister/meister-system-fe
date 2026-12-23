@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { DialogButton } from "@/components/dialogs/dialog-button";
+import { PageMain, SidePanel } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -145,7 +146,7 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
 
   return (
     <>
-      <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+      <PageMain>
         {children}
         <section aria-label="증빙 제출 내역" className="flex flex-col gap-gutter-sm">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
@@ -246,11 +247,8 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
             </table>
           </div>
         </section>
-      </main>
-      <aside
-        aria-label="상세 및 증빙 제출 패널"
-        className="w-[400px] shrink-0 bg-surface-container-lowest border-l border-outline-variant/40 p-gutter-lg flex flex-col justify-between gap-gutter-lg"
-      >
+      </PageMain>
+      <SidePanel label="상세 및 증빙 제출 패널" className="lg:w-[400px]">
         {mode === "detail" ? (
           <div className="flex flex-col gap-gutter-lg">
             <div className="flex items-start justify-between gap-gutter-sm pb-gutter-md border-b border-outline-variant/40">
@@ -441,7 +439,7 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
             2026 학년도 2학기 정기 인증 심사 마감까지 <strong>12일</strong> 남았습니다.
           </p>
         </div>
-      </aside>
+      </SidePanel>
     </>
   );
 }

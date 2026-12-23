@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { DialogButton } from "@/components/dialogs/dialog-button";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -141,11 +142,11 @@ export function EvidenceBrowser() {
   );
 
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["학생", "증빙 내역"]} />
         <div className="flex items-center justify-between gap-gutter-md">
-          <h1 className="font-headline text-headline-lg text-on-surface">증빙 제출</h1>
+          <PageTitle>증빙 제출</PageTitle>
           <Button
             variant="neutral"
             size="md"
@@ -263,6 +264,6 @@ export function EvidenceBrowser() {
           </table>
         </div>
       </section>
-    </main>
+    </PageMain>
   );
 }

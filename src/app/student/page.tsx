@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageTitle, SplitPage } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -135,15 +136,13 @@ const areas: Array<{ caption: string; title: string; content: React.ReactNode; c
 
 export default function StudentDashboardPage() {
   return (
-    <div className="flex-1 flex min-w-0">
+    <SplitPage>
       <EvidenceWorkspace>
         <div className="flex flex-col gap-gutter-sm">
           <Breadcrumb items={["학생", "내 현황"]} />
           <div className="flex flex-wrap items-center justify-between gap-gutter-md">
             <div className="flex flex-wrap items-center gap-gutter-md">
-              <h1 className="font-headline text-headline-lg text-on-surface">
-                2026 마이스터 역량인증 현황
-              </h1>
+              <PageTitle>2026 마이스터 역량인증 현황</PageTitle>
               <SegmentedTabs
                 label="현황 보기 전환"
                 items={[
@@ -244,6 +243,6 @@ export default function StudentDashboardPage() {
           </div>
         </section>
       </EvidenceWorkspace>
-    </div>
+    </SplitPage>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -59,11 +60,11 @@ const templates: Array<{ id: string; content: React.ReactNode }> = [
 
 export default function AdminImportPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["관리자", "NEIS·일괄 등록"]} />
         <div className="flex flex-wrap items-center gap-gutter-md">
-          <h1 className="font-headline text-headline-lg text-on-surface">NEIS·일괄 등록</h1>
+          <PageTitle>NEIS·일괄 등록</PageTitle>
           <SegmentedTabs
             label="등록 방식"
             size="lg"
@@ -307,6 +308,6 @@ export default function AdminImportPage() {
           </Button>
         </section>
       </div>
-    </main>
+    </PageMain>
   );
 }

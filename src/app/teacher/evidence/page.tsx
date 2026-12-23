@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -148,12 +149,12 @@ const rows: Array<{
 
 export default function TeacherEvidencePage() {
   return (
-    <div className="flex-1 flex min-w-0">
-      <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-md">
+    <SplitPage>
+      <PageMain compact>
         <div className="flex flex-col gap-gutter-sm">
           <Breadcrumb items={["교사", "증빙 심사"]} />
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-            <h1 className="font-headline text-headline-lg text-on-surface">증빙 심사</h1>
+            <PageTitle>증빙 심사</PageTitle>
             <div className="flex flex-wrap items-center gap-gutter-xs">
               <Button variant="secondary" size="sm" label="md" dialog="volunteer-import">
                 Excel 업로드 (위임)
@@ -323,11 +324,8 @@ export default function TeacherEvidencePage() {
             </button>
           </div>
         </div>
-      </main>
-      <aside
-        aria-label="증빙 심사 상세 패널"
-        className="w-[380px] shrink-0 bg-surface-container-lowest border-l border-outline-variant/40 p-gutter-lg flex flex-col justify-between gap-gutter-lg"
-      >
+      </PageMain>
+      <SidePanel label="증빙 심사 상세 패널" className="lg:w-[380px]">
         <div className="flex flex-col gap-gutter-lg">
           <div className="flex items-start justify-between gap-gutter-sm pb-gutter-md border-b border-outline-variant/40">
             <div className="flex flex-col gap-gutter-xs min-w-0">
@@ -409,7 +407,7 @@ export default function TeacherEvidencePage() {
             <span className="font-label text-label-lg tabular-nums">35점 승인</span>
           </Button>
         </div>
-      </aside>
-    </div>
+      </SidePanel>
+    </SplitPage>
   );
 }

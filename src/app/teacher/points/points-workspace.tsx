@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { DialogButton } from "@/components/dialogs/dialog-button";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -193,11 +194,11 @@ export function PointsWorkspace() {
   );
 
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["교사", "상벌점 관리"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-          <h1 className="font-headline text-headline-lg text-on-surface">상벌점 관리</h1>
+          <PageTitle>상벌점 관리</PageTitle>
           <Button
             variant="secondary"
             size="compact"
@@ -419,6 +420,6 @@ export function PointsWorkspace() {
           </Button>
         </aside>
       </div>
-    </main>
+    </PageMain>
   );
 }

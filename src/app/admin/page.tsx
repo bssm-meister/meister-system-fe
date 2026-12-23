@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -88,11 +89,11 @@ const activities: Array<{ text: string; badgeTone: BadgeTone; text2: string; cap
 
 export default function AdminDashboardPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["관리자", "대시보드"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-          <h1 className="font-headline text-headline-lg text-on-surface">대시보드</h1>
+          <PageTitle>대시보드</PageTitle>
           <div className="flex items-center gap-gutter-sm">
             <Button
               variant="secondary"
@@ -282,6 +283,6 @@ export default function AdminDashboardPage() {
           ))}
         </ul>
       </section>
-    </main>
+    </PageMain>
   );
 }

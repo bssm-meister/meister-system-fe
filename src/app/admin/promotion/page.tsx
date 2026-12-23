@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogButton } from "@/components/dialogs/dialog-button";
@@ -110,12 +111,12 @@ const rows: Array<{
 
 export default function AdminPromotionPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-md">
+    <PageMain compact>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["관리자", "진급·졸업"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-on-surface">진급·졸업</h1>
+            <PageTitle>진급·졸업</PageTitle>
             <SegmentedTabs
               label="진급·졸업 단계"
               size="sm"
@@ -241,6 +242,6 @@ export default function AdminPromotionPage() {
           </Button>
         </div>
       </div>
-    </main>
+    </PageMain>
   );
 }

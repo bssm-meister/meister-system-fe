@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogButton } from "@/components/dialogs/dialog-button";
@@ -153,12 +154,12 @@ const accountMeta: Array<{
 
 export default function AdminUsersPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-md">
+    <PageMain compact>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["관리자", "사용자·명단"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-on-surface">사용자·명단</h1>
+            <PageTitle>사용자·명단</PageTitle>
             <SegmentedTabs
               label="사용자 명단 분류"
               size="sm"
@@ -300,6 +301,6 @@ export default function AdminUsersPage() {
           </div>
         </aside>
       </div>
-    </main>
+    </PageMain>
   );
 }

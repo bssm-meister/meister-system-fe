@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -131,12 +132,12 @@ const monthlyRates: Array<{ caption: string; content: React.ReactNode; value: st
 
 export default function TeacherDashboardPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["교사", "대시보드"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-on-surface">대시보드</h1>
+            <PageTitle>대시보드</PageTitle>
             <SegmentedTabs
               label="조회 기간"
               items={[{ label: "당해 학년도" }, { label: "3년 누적" }]}
@@ -318,6 +319,6 @@ export default function TeacherDashboardPage() {
           </div>
         </div>
       </section>
-    </main>
+    </PageMain>
   );
 }

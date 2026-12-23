@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
@@ -115,11 +116,11 @@ const ruleCaps: Array<{ text: string; value: string; badgeTone: BadgeTone; class
 
 export default function StudentPointsPage() {
   return (
-    <div className="flex-1 flex min-w-0">
-      <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <SplitPage>
+      <PageMain>
         <div className="flex flex-col gap-gutter-sm">
           <Breadcrumb items={["학생", "상벌점"]} />
-          <h1 className="font-headline text-headline-lg text-on-surface">내 상벌점 내역</h1>
+          <PageTitle>내 상벌점 내역</PageTitle>
         </div>
         <section
           aria-label="상벌점 요약 지표"
@@ -224,11 +225,8 @@ export default function StudentPointsPage() {
             </table>
           </div>
         </section>
-      </main>
-      <aside
-        aria-label="생활규정 주요 항목 패널"
-        className="w-[380px] shrink-0 bg-surface-container-lowest border-l border-outline-variant/40 p-gutter-lg flex flex-col justify-between gap-gutter-lg"
-      >
+      </PageMain>
+      <SidePanel label="생활규정 주요 항목 패널" className="lg:w-[380px]">
         <div className="flex flex-col gap-gutter-lg">
           <div className="pb-gutter-md border-b border-outline-variant/40">
             <span className="font-label text-label-md text-on-surface-variant">생활규정 기준</span>
@@ -262,7 +260,7 @@ export default function StudentPointsPage() {
             벌점 상쇄는 없습니다. 상점은 상벌점 합산에 따로 반영됩니다.
           </p>
         </div>
-      </aside>
-    </div>
+      </SidePanel>
+    </SplitPage>
   );
 }

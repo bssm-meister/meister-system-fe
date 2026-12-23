@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageTitle } from "@/components/shell/page-layout";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { EmptyRow } from "@/components/ui/table-rows";
 import { cn } from "@/lib/cn";
@@ -117,7 +118,7 @@ export function AuditLog({ aside }: { aside: React.ReactNode }) {
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["관리자", "감사 로그"]} />
         <div className="flex flex-wrap items-center gap-gutter-md">
-          <h1 className="font-headline text-headline-lg text-on-surface">감사 로그</h1>
+          <PageTitle>감사 로그</PageTitle>
           <SegmentedTabs label="감사 로그 종류" size="sm" items={kindTabs} onChange={setTab} />
         </div>
       </div>

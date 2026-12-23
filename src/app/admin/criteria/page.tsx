@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Button } from "@/components/ui/button";
 import { DialogButton } from "@/components/dialogs/dialog-button";
 import { Icon } from "@/components/ui/icon";
@@ -121,12 +122,12 @@ const rows = [
 
 export default function AdminCriteriaPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-md">
+    <PageMain compact>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["관리자", "인증 기준"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-on-surface">인증 기준</h1>
+            <PageTitle>인증 기준</PageTitle>
             <SegmentedTabs
               label="인증 기준 분류"
               size="sm"
@@ -412,6 +413,6 @@ export default function AdminCriteriaPage() {
           </div>
         </aside>
       </div>
-    </main>
+    </PageMain>
   );
 }

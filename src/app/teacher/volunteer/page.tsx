@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
@@ -9,12 +10,12 @@ export const metadata: Metadata = { title: "봉사시간" };
 
 export default function TeacherVolunteerPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["교사", "봉사시간"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-md">
-            <h1 className="font-headline text-headline-lg text-on-surface">봉사시간</h1>
+            <PageTitle>봉사시간</PageTitle>
             <SegmentedTabs
               label="봉사시간 관리 보기"
               size="lg"
@@ -32,6 +33,6 @@ export default function TeacherVolunteerPage() {
         </div>
       </div>
       <VolunteerTable />
-    </main>
+    </PageMain>
   );
 }

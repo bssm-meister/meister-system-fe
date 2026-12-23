@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ChatPanel, UserMessage } from "@/components/ai/chat-panel";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
@@ -63,12 +64,12 @@ const classSummary: Array<{
 
 export default function TeacherAiPage() {
   return (
-    <div className="flex-1 flex min-w-0">
-      <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-md">
+    <SplitPage>
+      <PageMain compact>
         <div className="flex flex-col gap-gutter-sm">
           <Breadcrumb items={["교사", "AI 교사 도우미"]} />
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-            <h1 className="font-headline text-headline-lg text-on-surface">AI 교사 도우미</h1>
+            <PageTitle>AI 교사 도우미</PageTitle>
             <Badge tone="serenity" className="gap-gutter-xs">
               <Icon name="lock" className="text-[16px]" />
               <span>조회 범위: 2학년 1반 · 정담임</span>
@@ -120,11 +121,8 @@ export default function TeacherAiPage() {
             </div>
           </div>
         </ChatPanel>
-      </main>
-      <aside
-        aria-label="담당 학급 현황 패널"
-        className="w-[320px] xl:w-[380px] shrink-0 bg-surface-container-lowest border-l border-outline-variant/40 p-gutter-lg flex flex-col justify-between gap-gutter-lg"
-      >
+      </PageMain>
+      <SidePanel label="담당 학급 현황 패널" className="lg:w-[320px] xl:w-[380px]">
         <div className="flex flex-col gap-gutter-lg">
           <div className="pb-gutter-md border-b border-outline-variant/40">
             <span className="font-label text-label-md text-on-surface-variant">
@@ -160,7 +158,7 @@ export default function TeacherAiPage() {
             담당 학급 밖 학생은 조회할 수 없습니다.
           </p>
         </div>
-      </aside>
-    </div>
+      </SidePanel>
+    </SplitPage>
   );
 }

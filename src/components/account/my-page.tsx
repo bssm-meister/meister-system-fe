@@ -1,4 +1,5 @@
 import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { DialogId } from "@/components/dialogs/registry";
@@ -22,12 +23,10 @@ export function MyPage({ role }: { role: Role }) {
   const { username, email, passwordChangedAt, chips, affiliation, notices } = accounts[role];
 
   return (
-    <main className="flex-1 min-w-0 px-mobile-margin py-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md lg:gap-gutter-lg">
+    <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={[chips[0], "마이페이지"]} />
-        <h1 className="font-headline text-display-md-mobile lg:text-headline-lg text-on-surface">
-          마이페이지
-        </h1>
+        <PageTitle>마이페이지</PageTitle>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md lg:gap-gutter-lg items-start">
         <section
@@ -117,7 +116,7 @@ export function MyPage({ role }: { role: Role }) {
           </ul>
         </section>
       </div>
-    </main>
+    </PageMain>
   );
 }
 
