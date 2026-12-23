@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 
 export default function TempItemCreateDialog() {
@@ -9,30 +9,14 @@ export default function TempItemCreateDialog() {
     <DialogFrame
       labelledBy="temp-item-dialog-title"
       describedBy="temp-item-dialog-desc"
-      className="max-w-[560px] p-gutter-lg gap-gutter-lg"
+      className="max-w-[560px] md:gap-gutter-lg"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="temp-item-dialog-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            일회용 임시 항목 만들기
-          </h1>
-          <p
-            id="temp-item-dialog-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            기준표에 없는 활동을 한 번만 부여할 때 씁니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+      <DialogHeader
+        titleId="temp-item-dialog-title"
+        title="일회용 임시 항목 만들기"
+        descriptionId="temp-item-dialog-desc"
+        description="기준표에 없는 활동을 한 번만 부여할 때 씁니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="temp-area" className="font-label text-label-md text-on-surface">
@@ -103,7 +87,7 @@ export default function TempItemCreateDialog() {
             복제에는 나오지 않습니다.
           </p>
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <DialogCloseButton className="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm min-h-9 rounded-full text-primary font-label hover:bg-primary-soft transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary whitespace-nowrap">
             <span className="font-label text-label-lg">취소</span>
           </DialogCloseButton>
@@ -111,7 +95,7 @@ export default function TempItemCreateDialog() {
             만들고 부여하기
             <Icon name="arrow_forward" className="text-[18px]" />
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

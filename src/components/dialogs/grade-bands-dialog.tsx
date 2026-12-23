@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
@@ -27,33 +26,13 @@ const rows = [
 
 export default function GradeBandsDialog() {
   return (
-    <DialogFrame
-      labelledBy="cutoffs-title"
-      describedBy="cutoffs-desc"
-      className="max-w-[720px] p-gutter-lg gap-gutter-md"
-    >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="cutoffs-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            학년 · 영역별 등급 급간
-          </h1>
-          <p
-            id="cutoffs-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            학년별 인증 영역 만점과 S · A · B · 미달성 기준 점수를 설정합니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+    <DialogFrame labelledBy="cutoffs-title" describedBy="cutoffs-desc" className="max-w-[720px]">
+      <DialogHeader
+        titleId="cutoffs-title"
+        title="학년 · 영역별 등급 급간"
+        descriptionId="cutoffs-desc"
+        description="학년별 인증 영역 만점과 S · A · B · 미달성 기준 점수를 설정합니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <SegmentedControl
           label="학년 선택"
@@ -106,7 +85,7 @@ export default function GradeBandsDialog() {
             </tbody>
           </table>
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -114,7 +93,7 @@ export default function GradeBandsDialog() {
             <Icon name="save" className="text-[18px]" />
             저장
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

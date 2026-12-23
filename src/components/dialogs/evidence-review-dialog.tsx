@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 import { RadioCard } from "@/components/ui/radio-card";
@@ -43,33 +42,21 @@ export default function EvidenceReviewDialog() {
     <DialogFrame
       labelledBy="teacher-review-title"
       describedBy="teacher-review-desc"
-      className="max-w-[760px] p-gutter-lg gap-gutter-md"
+      className="max-w-[760px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="teacher-review-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            교사 승인 · 반려
-          </h1>
-          <p
-            id="teacher-review-desc"
-            className="font-body text-body-md text-on-surface-variant tabular-nums text-pretty"
-          >
+      <DialogHeader
+        titleId="teacher-review-title"
+        title="교사 승인 · 반려"
+        descriptionId="teacher-review-desc"
+        description={
+          <>
             {student} · {title}
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+          </>
+        }
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
-        <div className="grid grid-cols-12 gap-gutter-md">
-          <div className="col-span-6 rounded-md bg-surface-container-low p-gutter-md flex flex-col justify-between gap-gutter-md">
+        <div className="grid md:grid-cols-12 gap-gutter-md">
+          <div className="md:col-span-6 rounded-md bg-surface-container-low p-gutter-md flex flex-col justify-between gap-gutter-md">
             <div className="flex items-center justify-between gap-gutter-sm">
               <div className="flex items-center gap-gutter-sm min-w-0">
                 <div className="w-9 h-9 rounded-sm bg-primary-soft text-primary flex items-center justify-center shrink-0">
@@ -91,7 +78,7 @@ export default function EvidenceReviewDialog() {
                 원본 열기
               </button>
             </div>
-            <div className="flex-1 min-h-[220px] flex flex-col items-center justify-center gap-gutter-sm p-gutter-md text-center">
+            <div className="max-md:hidden flex-1 min-h-[220px] flex flex-col items-center justify-center gap-gutter-sm p-gutter-md text-center">
               <Icon name="picture_as_pdf" className="text-[40px] text-primary" />
               <div className="flex flex-col gap-gutter-xs">
                 <span className="font-title text-title-md text-on-surface">
@@ -100,7 +87,7 @@ export default function EvidenceReviewDialog() {
               </div>
             </div>
           </div>
-          <div className="col-span-6 flex flex-col gap-gutter-md">
+          <div className="md:col-span-6 flex flex-col gap-gutter-md">
             <div className="pb-gutter-md border-b border-outline-variant/40 grid grid-cols-2 gap-gutter-md">
               <div className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md text-on-surface-variant">영역</span>
@@ -154,6 +141,7 @@ export default function EvidenceReviewDialog() {
                     value={value}
                     label={label}
                     size="sm"
+                    className="not-has-checked:bg-surface-container-lowest!"
                     checked={value === decision}
                     onChange={() => setDecision(value)}
                   />
@@ -162,7 +150,7 @@ export default function EvidenceReviewDialog() {
             </fieldset>
           </div>
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -172,7 +160,7 @@ export default function EvidenceReviewDialog() {
               {decision === "approve" ? `승인 · ${score || 0}점 인정` : decisionLabel}
             </span>
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

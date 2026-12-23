@@ -2,9 +2,8 @@
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -35,30 +34,14 @@ export default function PromotionDetailDialog() {
     <DialogFrame
       labelledBy="promo-review-title"
       describedBy="promo-review-desc"
-      className="max-w-[560px] p-gutter-lg gap-gutter-md"
+      className="max-w-[560px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="promo-review-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            진급 변동자 상세 검수
-          </h1>
-          <p
-            id="promo-review-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            학적 변동 사유를 확인하고 진급 반·번호를 수동 지정합니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+      <DialogHeader
+        titleId="promo-review-title"
+        title="진급 변동자 상세 검수"
+        descriptionId="promo-review-desc"
+        description="학적 변동 사유를 확인하고 진급 반·번호를 수동 지정합니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <div className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-sm">
@@ -77,7 +60,9 @@ export default function PromotionDetailDialog() {
               </span>
             </div>
           </div>
-          <Badge tone="warning">검수 필요</Badge>
+          <Badge tone="warning" className="shrink-0 whitespace-nowrap">
+            검수 필요
+          </Badge>
         </div>
         <div className="flex flex-col gap-gutter-xs">
           <span className="font-label text-label-md text-on-surface">변동 구분</span>
@@ -123,7 +108,7 @@ export default function PromotionDetailDialog() {
             placeholder="확인한 내용을 적어 주세요"
           />
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -131,7 +116,7 @@ export default function PromotionDetailDialog() {
             <Icon name="check_circle" className="text-[18px]" />
             확정
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

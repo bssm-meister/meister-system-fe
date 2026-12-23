@@ -4,7 +4,11 @@ import { Icon } from "@/components/ui/icon";
 
 export default function TermsViewDialog() {
   return (
-    <DialogFrame labelledBy="dialog-terms-title" className="max-w-[640px]">
+    <DialogFrame
+      padded={false}
+      labelledBy="dialog-terms-title"
+      className="max-w-[640px] bg-surface-container-low!"
+    >
       <header className="px-gutter-lg pt-gutter-lg pb-gutter-md border-b border-outline-variant/50 flex items-start justify-between gap-gutter-md">
         <div className="flex flex-col gap-0.5">
           <h2 id="dialog-terms-title" className="font-title text-title-lg text-on-surface">
@@ -16,7 +20,7 @@ export default function TermsViewDialog() {
         </div>
         <DialogCloseButton
           aria-label="닫기"
-          className="w-9 h-9 rounded-full inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors"
+          className="w-9 h-9 rounded-full inline-flex items-center justify-center text-on-surface-variant hover:bg-surface-container transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
         >
           <Icon name="close" className="text-[20px]" />
         </DialogCloseButton>

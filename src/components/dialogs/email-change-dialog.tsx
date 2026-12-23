@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 import { OtpInput } from "@/components/ui/otp-input";
 
@@ -10,30 +9,14 @@ export default function EmailChangeDialog() {
     <DialogFrame
       labelledBy="email-change-title"
       describedBy="email-change-desc"
-      className="max-w-[560px] p-gutter-lg gap-gutter-md"
+      className="max-w-[560px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="email-change-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            이메일 변경
-          </h1>
-          <p
-            id="email-change-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            새 이메일 주소로 6자리 인증번호를 받아 변경합니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+      <DialogHeader
+        titleId="email-change-title"
+        title="이메일 변경"
+        descriptionId="email-change-desc"
+        description="새 이메일 주소로 6자리 인증번호를 받아 변경합니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="new-email" className="font-label text-label-md text-on-surface">
@@ -67,7 +50,7 @@ export default function EmailChangeDialog() {
           </div>
           <OtpInput defaultValue="482915" />
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -75,7 +58,7 @@ export default function EmailChangeDialog() {
             <Icon name="check_circle" className="text-[18px]" />
             변경
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

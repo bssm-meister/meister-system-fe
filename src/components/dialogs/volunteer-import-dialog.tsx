@@ -1,8 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
@@ -29,30 +28,14 @@ export default function VolunteerImportDialog() {
     <DialogFrame
       labelledBy="vol-excel-title"
       describedBy="vol-excel-desc"
-      className="max-w-[760px] p-gutter-lg gap-gutter-md"
+      className="max-w-[760px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="vol-excel-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            봉사시간 Excel 일괄 업로드
-          </h1>
-          <p
-            id="vol-excel-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            업로드한 엑셀을 검증해 반영 가능한 행과 오류 행을 구분합니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+      <DialogHeader
+        titleId="vol-excel-title"
+        title="봉사시간 Excel 일괄 업로드"
+        descriptionId="vol-excel-desc"
+        description="업로드한 엑셀을 검증해 반영 가능한 행과 오류 행을 구분합니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <SegmentedControl
           label="연동 양식"
@@ -145,7 +128,7 @@ export default function VolunteerImportDialog() {
             <span className="font-label text-label-md">오류 리포트 CSV 받기</span>
           </button>
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -153,7 +136,7 @@ export default function VolunteerImportDialog() {
             <Icon name="upload_file" className="text-[18px]" />
             <span className="font-label text-label-lg tabular-nums">398건 반영</span>
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

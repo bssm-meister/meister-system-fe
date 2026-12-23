@@ -1,8 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 import { RadioCard } from "@/components/ui/radio-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -35,30 +34,14 @@ export default function CommitteeConfirmDialog() {
     <DialogFrame
       labelledBy="committee-dialog-title"
       describedBy="committee-dialog-desc"
-      className="max-w-[640px] p-gutter-lg gap-gutter-md"
+      className="max-w-[640px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="committee-dialog-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            인증위원회 심의 확정
-          </h1>
-          <p
-            id="committee-dialog-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            관리자와 심의 권한을 위임받은 교사만 할 수 있습니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+      <DialogHeader
+        titleId="committee-dialog-title"
+        title="인증위원회 심의 확정"
+        descriptionId="committee-dialog-desc"
+        description="관리자와 심의 권한을 위임받은 교사만 할 수 있습니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <SegmentedControl
           label="심의 단계 선택"
@@ -107,7 +90,7 @@ export default function CommitteeConfirmDialog() {
             수여(8)입니다.
           </p>
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -115,7 +98,7 @@ export default function CommitteeConfirmDialog() {
             <Icon name="gavel" className="text-[18px]" />
             심의 확정
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

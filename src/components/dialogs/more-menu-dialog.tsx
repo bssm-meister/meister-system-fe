@@ -62,7 +62,7 @@ export default function MoreMenuDialog() {
   const { nav, home, shortcuts = [] } = roles[role];
 
   return (
-    <DialogFrame labelledBy="more-menu-title" className="max-w-[440px]">
+    <DialogFrame padded={false} labelledBy="more-menu-title" className="max-w-[440px]">
       <header className="px-5 pt-7 md:pt-gutter-lg pb-3 flex items-center justify-between gap-3 border-b border-outline-variant/40 shrink-0">
         <h1 id="more-menu-title" className="font-headline text-headline-md text-on-surface">
           더보기

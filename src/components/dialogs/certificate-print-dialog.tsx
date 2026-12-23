@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
@@ -16,32 +15,16 @@ export default function CertificatePrintDialog() {
     <DialogFrame
       labelledBy="cert-print-title"
       describedBy="cert-print-desc"
-      className="max-w-[720px] p-gutter-lg gap-gutter-md"
+      className="max-w-[720px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="cert-print-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            인증서 인쇄
-          </h1>
-          <p
-            id="cert-print-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            발급 기준과 포함 항목을 선택해 인증서를 인쇄합니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
-      <div className="grid grid-cols-12 gap-gutter-lg items-stretch">
-        <div className="col-span-5 rounded-md bg-surface-container-lowest border border-outline-variant/50 p-gutter-md flex flex-col justify-between gap-gutter-md">
+      <DialogHeader
+        titleId="cert-print-title"
+        title="인증서 인쇄"
+        descriptionId="cert-print-desc"
+        description="발급 기준과 포함 항목을 선택해 인증서를 인쇄합니다"
+      />
+      <div className="grid md:grid-cols-12 gap-gutter-md md:gap-gutter-lg items-stretch">
+        <div className="md:col-span-5 rounded-md bg-surface-container-lowest border border-outline-variant/50 p-gutter-md flex flex-col justify-between gap-gutter-md">
           <div className="border border-primary/30 rounded-sm p-gutter-md flex flex-col items-center text-center gap-gutter-sm">
             <div className="w-8 h-8 rounded-full bg-serenity/30 text-on-serenity flex items-center justify-center">
               <Icon name="workspace_premium" className="text-[18px]" />
@@ -70,7 +53,7 @@ export default function CertificatePrintDialog() {
             </div>
           </div>
         </div>
-        <div className="col-span-7 flex flex-col justify-between gap-gutter-md">
+        <div className="md:col-span-7 flex flex-col justify-between gap-gutter-md">
           <div className="flex flex-col gap-gutter-md">
             <div className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md text-on-surface">발급 기준</span>
@@ -96,7 +79,7 @@ export default function CertificatePrintDialog() {
           </div>
         </div>
       </div>
-      <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+      <DialogFooter>
         <Button variant="text" size="compact" pill closesDialog>
           취소
         </Button>
@@ -104,7 +87,7 @@ export default function CertificatePrintDialog() {
           <Icon name="print" className="text-[18px]" />
           인쇄
         </Button>
-      </footer>
+      </DialogFooter>
     </DialogFrame>
   );
 }

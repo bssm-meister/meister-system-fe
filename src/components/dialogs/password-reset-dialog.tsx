@@ -2,9 +2,8 @@
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 import { roleTone, type Account } from "@/lib/user-account";
@@ -25,33 +24,13 @@ export default function PasswordResetDialog() {
   const { name, studentId, loginId, kind, classroom, email } = account;
 
   return (
-    <DialogFrame
-      labelledBy="pw-reset-title"
-      describedBy="pw-reset-desc"
-      className="max-w-[560px] p-gutter-lg gap-gutter-md"
-    >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="pw-reset-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            관리자 비밀번호 초기화
-          </h1>
-          <p
-            id="pw-reset-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            선택한 사용자의 비밀번호를 임시 비밀번호로 초기화합니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+    <DialogFrame labelledBy="pw-reset-title" describedBy="pw-reset-desc" className="max-w-[560px]">
+      <DialogHeader
+        titleId="pw-reset-title"
+        title="관리자 비밀번호 초기화"
+        descriptionId="pw-reset-desc"
+        description="선택한 사용자의 비밀번호를 임시 비밀번호로 초기화합니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <div className="pb-gutter-md border-b border-outline-variant/40 flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-sm">
@@ -93,7 +72,7 @@ export default function PasswordResetDialog() {
             첫 로그인 시 강제 변경이 자동으로 켜집니다
           </p>
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -101,7 +80,7 @@ export default function PasswordResetDialog() {
             <Icon name="lock_reset" className="text-[18px]" />
             초기화
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

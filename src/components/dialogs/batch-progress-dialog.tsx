@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { cn } from "@/lib/cn";
@@ -27,22 +27,15 @@ export default function BatchProgressDialog() {
     <DialogFrame
       labelledBy="batch-prog-title"
       describedBy="batch-prog-desc"
-      className="max-w-[520px] p-gutter-lg gap-gutter-md"
+      className="max-w-[520px]"
     >
-      <header className="flex flex-col gap-gutter-xs">
-        <h1
-          id="batch-prog-title"
-          className="font-headline text-headline-md text-on-surface text-balance"
-        >
-          {title}
-        </h1>
-        <p
-          id="batch-prog-desc"
-          className="font-body text-body-md text-on-surface-variant text-pretty"
-        >
-          창을 닫아도 작업은 계속됩니다
-        </p>
-      </header>
+      <DialogHeader
+        titleId="batch-prog-title"
+        title={title}
+        descriptionId="batch-prog-desc"
+        description="창을 닫아도 작업은 계속됩니다"
+        closable={false}
+      />
       <div className="flex flex-col gap-gutter-xs">
         <div className="flex items-center justify-between gap-gutter-sm">
           <span className="font-title text-title-md text-primary tabular-nums">{percent}%</span>
@@ -66,7 +59,7 @@ export default function BatchProgressDialog() {
           </div>
         ))}
       </div>
-      <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+      <DialogFooter>
         <Button variant="text" size="compact" pill closesDialog>
           백그라운드로
         </Button>
@@ -79,7 +72,7 @@ export default function BatchProgressDialog() {
         >
           중단
         </Button>
-      </footer>
+      </DialogFooter>
     </DialogFrame>
   );
 }

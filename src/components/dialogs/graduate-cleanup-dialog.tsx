@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 
 const items = [
@@ -15,30 +14,14 @@ export default function GraduateCleanupDialog() {
     <DialogFrame
       labelledBy="grad-cleanup-title"
       describedBy="grad-cleanup-desc"
-      className="max-w-[560px] p-gutter-lg gap-gutter-md"
+      className="max-w-[560px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="grad-cleanup-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            졸업생 보관 만료 정리
-          </h1>
-          <p
-            id="grad-cleanup-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            보관 기한이 지난 졸업생 계정과 증빙 자료를 정리합니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+      <DialogHeader
+        titleId="grad-cleanup-title"
+        title="졸업생 보관 만료 정리"
+        descriptionId="grad-cleanup-desc"
+        description="보관 기한이 지난 졸업생 계정과 증빙 자료를 정리합니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <div className="rounded-md bg-primary-soft text-on-primary-soft px-gutter-md py-gutter-sm flex items-center gap-gutter-sm">
           <Icon name="inventory_2" className="text-[20px] text-primary shrink-0" />
@@ -80,7 +63,7 @@ export default function GraduateCleanupDialog() {
             계정은 삭제 상태로 바뀌고 30일 뒤 영구 삭제할 수 있습니다.
           </p>
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -88,7 +71,7 @@ export default function GraduateCleanupDialog() {
             <Icon name="delete_sweep" className="text-[18px]" />
             정리
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

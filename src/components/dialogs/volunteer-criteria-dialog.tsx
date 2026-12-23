@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 
 const items = [
@@ -21,30 +20,14 @@ export default function VolunteerCriteriaDialog() {
     <DialogFrame
       labelledBy="vol-criteria-title"
       describedBy="vol-criteria-desc"
-      className="max-w-[600px] p-gutter-lg gap-gutter-md"
+      className="max-w-[600px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="vol-criteria-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            봉사시간 기준
-          </h1>
-          <p
-            id="vol-criteria-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            졸업 누적 목표 시간과 유형별 인정 상한을 설정합니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+      <DialogHeader
+        titleId="vol-criteria-title"
+        title="봉사시간 기준"
+        descriptionId="vol-criteria-desc"
+        description="졸업 누적 목표 시간과 유형별 인정 상한을 설정합니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="vol-goal" className="font-label text-label-md text-on-surface">
@@ -89,7 +72,7 @@ export default function VolunteerCriteriaDialog() {
             규칙에서 정합니다
           </p>
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -97,7 +80,7 @@ export default function VolunteerCriteriaDialog() {
             <Icon name="save" className="text-[18px]" />
             저장
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

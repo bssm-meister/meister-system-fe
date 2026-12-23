@@ -1,7 +1,6 @@
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 import { RadioCard } from "@/components/ui/radio-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -18,30 +17,14 @@ export default function StatsExportDialog() {
     <DialogFrame
       labelledBy="stats-export-title"
       describedBy="stats-export-desc"
-      className="max-w-[560px] p-gutter-lg gap-gutter-md"
+      className="max-w-[560px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="stats-export-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            통계 내보내기
-          </h1>
-          <p
-            id="stats-export-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            인증 현황과 포함 항목을 선택해 통계 파일을 내려받습니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+      <DialogHeader
+        titleId="stats-export-title"
+        title="통계 내보내기"
+        descriptionId="stats-export-desc"
+        description="인증 현황과 포함 항목을 선택해 통계 파일을 내려받습니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <fieldset className="flex flex-col gap-gutter-xs">
           <legend className="font-label text-label-md text-on-surface mb-1">대상 범위</legend>
@@ -87,7 +70,7 @@ export default function StatsExportDialog() {
           <span className="font-label text-label-md text-on-surface">파일 형식</span>
           <SegmentedControl label="파일 형식" items={[{ label: "XLSX" }, { label: "CSV" }]} />
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -95,7 +78,7 @@ export default function StatsExportDialog() {
             <Icon name="download" className="text-[18px]" />
             내보내기
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );

@@ -1,7 +1,6 @@
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
 
@@ -31,30 +30,14 @@ export default function NeisPreviewDialog() {
     <DialogFrame
       labelledBy="neis-preview-title"
       describedBy="neis-preview-desc"
-      className="max-w-[800px] p-gutter-lg gap-gutter-md"
+      className="max-w-[800px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="neis-preview-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            NEIS 학급 미리보기
-          </h1>
-          <p
-            id="neis-preview-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty tabular-nums"
-          >
-            2학년 1반 · 24명
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+      <DialogHeader
+        titleId="neis-preview-title"
+        title="NEIS 학급 미리보기"
+        descriptionId="neis-preview-desc"
+        description="2학년 1반 · 24명"
+      />
       <div className="flex flex-wrap items-center gap-gutter-sm">
         <Badge tone="info" className="tabular-nums">
           신규 2
@@ -103,7 +86,7 @@ export default function NeisPreviewDialog() {
           </tbody>
         </table>
       </div>
-      <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+      <DialogFooter>
         <Button variant="text" size="compact" pill closesDialog>
           취소
         </Button>
@@ -111,7 +94,7 @@ export default function NeisPreviewDialog() {
           <Icon name="sync" className="text-[18px]" />
           반영
         </Button>
-      </footer>
+      </DialogFooter>
     </DialogFrame>
   );
 }

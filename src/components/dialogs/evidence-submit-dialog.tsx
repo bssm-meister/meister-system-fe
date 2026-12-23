@@ -1,38 +1,17 @@
 import { Button } from "@/components/ui/button";
-import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 
 export default function EvidenceSubmitDialog() {
   return (
-    <DialogFrame
-      labelledBy="sub-new-title"
-      describedBy="sub-new-desc"
-      className="max-w-[640px] p-gutter-lg gap-gutter-md"
-    >
-      <header className="flex items-start justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1
-            id="sub-new-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            증빙 신규 제출
-          </h1>
-          <p
-            id="sub-new-desc"
-            className="font-body text-body-md text-on-surface-variant text-pretty"
-          >
-            인증 영역과 세부 항목을 선택해 증빙 자료를 등록합니다
-          </p>
-        </div>
-        <DialogCloseButton
-          aria-label="닫기"
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </DialogCloseButton>
-      </header>
+    <DialogFrame labelledBy="sub-new-title" describedBy="sub-new-desc" className="max-w-[640px]">
+      <DialogHeader
+        titleId="sub-new-title"
+        title="증빙 신규 제출"
+        descriptionId="sub-new-desc"
+        description="인증 영역과 세부 항목을 선택해 증빙 자료를 등록합니다"
+      />
       <DialogForm className="flex flex-col gap-gutter-md">
         <div className="flex items-center">
           <span className="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-primary-soft text-on-primary-soft">
@@ -71,8 +50,8 @@ export default function EvidenceSubmitDialog() {
             </select>
           </div>
         </div>
-        <div className="grid grid-cols-3 gap-gutter-md">
-          <div className="col-span-2 flex flex-col gap-gutter-xs">
+        <div className="grid md:grid-cols-3 gap-gutter-md">
+          <div className="md:col-span-2 flex flex-col gap-gutter-xs">
             <label htmlFor="sub-title" className="font-label text-label-md text-on-surface">
               제목
             </label>
@@ -120,7 +99,7 @@ export default function EvidenceSubmitDialog() {
           </div>
           <p className="font-label text-label-md text-on-surface-variant">PDF·이미지 · 최대 10MB</p>
         </div>
-        <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+        <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
@@ -128,7 +107,7 @@ export default function EvidenceSubmitDialog() {
             <Icon name="upload_file" className="text-[18px]" />
             제출
           </Button>
-        </footer>
+        </DialogFooter>
       </DialogForm>
     </DialogFrame>
   );
