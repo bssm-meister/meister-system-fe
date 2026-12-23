@@ -11,7 +11,7 @@ const MAX_ATTEMPTS = 5;
 /** 인증 서버가 붙기 전까지 화면을 둘러보기 위한 예시 아이디 */
 const demoAccounts = new Map([
   ["2114", "/student"],
-  ["teacher", "/teacher"],
+  ["t_lsy", "/teacher"],
   ["admin", "/admin"],
 ]);
 
