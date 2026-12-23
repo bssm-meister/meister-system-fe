@@ -5,6 +5,7 @@ import "./globals.css";
 const googleSansFlex = Google_Sans_Flex({
   variable: "--font-google-sans-flex",
   subsets: ["latin"],
+  axes: ["opsz"],
 });
 
 const plexSansKr = IBM_Plex_Sans_KR({
