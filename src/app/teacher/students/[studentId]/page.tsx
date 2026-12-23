@@ -5,7 +5,7 @@ import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { StatCard, type Stat } from "@/components/ui/stat-card";
 import { cn } from "@/lib/cn";
@@ -146,16 +146,19 @@ function ThreeYearScores({ student }: { student: Student }) {
       aria-label="3년 누적 · 졸업 최종 인증 미리보기"
       className="gap-gutter-sm lg:gap-gutter-md"
     >
-      <div className="flex flex-wrap items-center justify-between gap-gutter-sm max-lg:pb-gutter-xs max-lg:border-b border-outline-variant/40">
-        <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
-          <span className="lg:hidden">3년 누적 인증 미리보기</span>
-          <span className="max-lg:hidden">3년 누적 · 졸업 최종 인증 미리보기</span>
-        </h2>
+      <CardHeader
+        title={
+          <>
+            <span className="lg:hidden">3년 누적 인증 미리보기</span>
+            <span className="max-lg:hidden">3년 누적 · 졸업 최종 인증 미리보기</span>
+          </>
+        }
+      >
         <span className="font-label text-label-md text-primary lg:text-on-surface-variant tabular-nums">
           <span className="max-lg:sr-only">누적 총점 </span>
           {total}
         </span>
-      </div>
+      </CardHeader>
       <ul className="flex flex-col gap-gutter-xs lg:hidden">
         {student.areas.map(({ name, firstYear, score, grade }) => (
           <li
@@ -243,14 +246,11 @@ function RecentActivities({ student }: { student: Student }) {
 
   return (
     <Card aria-label="증빙·상벌점·봉사 이력" className="gap-gutter-sm lg:gap-gutter-md">
-      <div className="flex items-center justify-between gap-gutter-sm max-lg:pb-gutter-xs max-lg:border-b border-outline-variant/40">
-        <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
-          증빙·상벌점·봉사
-        </h2>
+      <CardHeader title="증빙·상벌점·봉사">
         <span className="font-label text-label-md text-on-surface-variant tabular-nums">
           최근 활동 {activities.length}건
         </span>
-      </div>
+      </CardHeader>
       {activities.length > 0 ? (
         <ul className="divide-y divide-outline-variant/30">
           {activities.map((activity) => (

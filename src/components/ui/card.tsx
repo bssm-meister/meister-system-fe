@@ -12,3 +12,27 @@ export function Card({ className, ...props }: React.ComponentProps<"section">) {
     />
   );
 }
+
+type CardHeaderProps = {
+  title: React.ReactNode;
+  /** 모바일에서 제목 아래에 선을 긋는다 */
+  divided?: boolean;
+  /** 제목 오른쪽에 두는 값이나 버튼 */
+  children?: React.ReactNode;
+};
+
+export function CardHeader({ title, divided = true, children }: CardHeaderProps) {
+  return (
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-gutter-sm",
+        divided && "max-lg:pb-gutter-xs max-lg:border-b border-outline-variant/40",
+      )}
+    >
+      <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
+        {title}
+      </h2>
+      {children}
+    </div>
+  );
+}
