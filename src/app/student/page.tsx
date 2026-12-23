@@ -2,143 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle, SplitPage } from "@/components/shell/page-layout";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { cn } from "@/lib/cn";
+import { areas } from "./certification";
 import { EvidenceWorkspace } from "./evidence-workspace";
+import { MobileDashboard } from "./mobile-dashboard";
 
 export const metadata: Metadata = { title: "내 현황" };
 
-const summaryCards: Array<{
-  icon: string;
-  className: string;
-  text: string;
-  role?: string;
-  badgeTone: BadgeTone;
-  title: string;
-  className2?: string;
-  caption: string;
-  content: React.ReactNode;
-  caption2: string;
-  className3: string;
-  className4: string;
-  content2: React.ReactNode;
-  className5: string;
-}> = [
-  {
-    icon: "workspace_premium",
-    className: "bg-success-container text-success",
-    text: "인증 가능",
-    role: "status",
-    badgeTone: "success",
-    title: "총 인증 점수",
-    caption: "기준 650점 이상",
-    content: <span className="font-headline text-headline-lg text-on-surface">714</span>,
-    caption2: "/ 900점",
-    className3: "font-body text-body-md text-on-surface-variant",
-    className4: "items-baseline gap-gutter-xs tabular-nums whitespace-nowrap min-w-0",
-    content2: (
-      <span className="font-label text-label-md text-success tabular-nums whitespace-nowrap">
-        79.3% 달성
-      </span>
-    ),
-    className5: "flex flex-wrap items-baseline justify-between gap-x-gutter-sm gap-y-gutter-xs",
-  },
-  {
-    icon: "volunteer_activism",
-    className: "bg-info-container text-info",
-    text: "진행중",
-    badgeTone: "info",
-    title: "봉사시간",
-    caption: "졸업 권장 85h",
-    content: (
-      <div className="flex items-baseline gap-gutter-xs whitespace-nowrap min-w-0">
-        <span className="font-headline text-headline-lg text-on-surface">62</span>
-        <span className="font-body text-body-md text-on-surface-variant">/ 85h</span>
-      </div>
-    ),
-    caption2: "72.9%",
-    className3: "font-label text-label-md text-primary tabular-nums whitespace-nowrap",
-    className4:
-      "flex-wrap items-baseline justify-between gap-x-gutter-sm gap-y-gutter-xs tabular-nums",
-    content2: (
-      <div
-        className="w-full h-2 rounded-full bg-surface-container overflow-hidden"
-        role="progressbar"
-        aria-valuenow={62}
-        aria-valuemin={0}
-        aria-valuemax={85}
-        aria-label="봉사시간 달성률"
-      >
-        <div className="h-full bg-primary rounded-full" style={{ width: "72.9%" }} />
-      </div>
-    ),
-    className5: "flex flex-col gap-gutter-xs",
-  },
-  {
-    icon: "stars",
-    className: "bg-primary-soft text-primary",
-    text: "양호",
-    badgeTone: "success",
-    title: "상벌점 현황",
-    className2: "whitespace-nowrap",
-    caption: "누계 · 순수 +6점",
-    content: <span className="font-label text-label-md text-success">상점</span>,
-    caption2: "+8",
-    className3: "font-title text-title-lg text-success tabular-nums",
-    className4:
-      "bg-surface-container-low rounded-md px-gutter-sm py-gutter-xs items-center justify-between gap-gutter-xs whitespace-nowrap min-w-0",
-    content2: (
-      <div className="bg-surface-container-low rounded-md px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-xs whitespace-nowrap min-w-0">
-        <span className="font-label text-label-md text-error">벌점</span>
-        <span className="font-title text-title-lg text-error tabular-nums">−2</span>
-      </div>
-    ),
-    className5: "grid grid-cols-2 gap-gutter-xs",
-  },
-];
-
-const areas: Array<{ caption: string; title: string; content: React.ReactNode; caption2: string }> =
-  [
-    {
-      caption: "전공·직무",
-      title: "195 / 250점",
-      content: <div className="h-full bg-primary rounded-full" style={{ width: "78%" }} />,
-      caption2: "자격증 2 · 해커톤 1",
-    },
-    {
-      caption: "외국어",
-      title: "130 / 150점",
-      content: <div className="h-full bg-serenity rounded-full" style={{ width: "86.7%" }} />,
-      caption2: "TOEIC 780점 달성",
-    },
-    {
-      caption: "인성·봉사",
-      title: "145 / 200점",
-      content: <div className="h-full bg-primary rounded-full" style={{ width: "72.5%" }} />,
-      caption2: "봉사 62h 반영",
-    },
-    {
-      caption: "독서·인문",
-      title: "124 / 150점",
-      content: <div className="h-full bg-serenity rounded-full" style={{ width: "82.7%" }} />,
-      caption2: "독서기록 8편 인정",
-    },
-    {
-      caption: "기초학력",
-      title: "120 / 150점",
-      content: <div className="h-full bg-primary rounded-full" style={{ width: "80%" }} />,
-      caption2: "교과 성취도 우수",
-    },
-  ];
-
 export default function StudentDashboardPage() {
   return (
-    <SplitPage>
+    <SplitPage className="max-lg:bg-surface-container-low max-lg:-mb-24 max-lg:pb-24">
       <EvidenceWorkspace>
-        <div className="flex flex-col gap-gutter-sm">
+        <MobileDashboard />
+        <div className="flex flex-col gap-gutter-sm max-lg:hidden">
           <Breadcrumb items={["학생", "내 현황"]} />
           <div className="flex flex-wrap items-center justify-between gap-gutter-md">
             <div className="flex flex-wrap items-center gap-gutter-md">
@@ -167,52 +48,70 @@ export default function StudentDashboardPage() {
         </div>
         <section
           aria-label="핵심 인증 지표"
-          className="grid grid-cols-3 gap-gutter-md items-stretch"
+          className="grid grid-cols-3 gap-gutter-md items-stretch max-lg:hidden"
         >
-          {summaryCards.map((item) => (
-            <article
-              key={item.icon}
-              className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm"
-            >
-              <div className="flex flex-col gap-gutter-sm">
-                <header className="flex items-center justify-between gap-gutter-xs">
-                  <div
-                    className={cn(
-                      "w-8 h-8 rounded-md flex items-center justify-center shrink-0",
-                      item.className,
-                    )}
-                  >
-                    <Icon name={item.icon} className="text-[18px]" />
-                  </div>
-                  <Badge
-                    tone={item.badgeTone}
-                    role={item.role}
-                    className="shrink-0 whitespace-nowrap"
-                  >
-                    {item.text}
-                  </Badge>
-                </header>
-                <div>
-                  <h2 className={cn("font-title text-title-md text-on-surface", item.className2)}>
-                    {item.title}
-                  </h2>
-                  <p className="font-body text-body-sm text-on-surface-variant">{item.caption}</p>
-                </div>
+          <SummaryCard
+            icon="workspace_premium"
+            iconClass="bg-success-container text-success"
+            title="총 인증 점수"
+            caption="기준 650점 이상"
+            badge={
+              <Badge tone="success" role="status" className="shrink-0 whitespace-nowrap">
+                인증 가능
+              </Badge>
+            }
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-gutter-sm gap-y-gutter-xs tabular-nums whitespace-nowrap">
+              <span className="flex items-baseline gap-gutter-xs">
+                <span className="font-headline text-headline-lg text-on-surface">714</span>
+                <span className="font-body text-body-md text-on-surface-variant">/ 900점</span>
+              </span>
+              <span className="font-label text-label-md text-success">79.3% 달성</span>
+            </div>
+          </SummaryCard>
+          <SummaryCard
+            icon="volunteer_activism"
+            iconClass="bg-info-container text-info"
+            title="봉사시간"
+            caption="졸업 권장 85h"
+            badge={
+              <Badge tone="info" className="shrink-0 whitespace-nowrap">
+                진행중
+              </Badge>
+            }
+          >
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-gutter-sm gap-y-gutter-xs tabular-nums whitespace-nowrap">
+                <span className="flex items-baseline gap-gutter-xs">
+                  <span className="font-headline text-headline-lg text-on-surface">62</span>
+                  <span className="font-body text-body-md text-on-surface-variant">/ 85h</span>
+                </span>
+                <span className="font-label text-label-md text-primary">72.9%</span>
               </div>
-              <div className={cn("pt-gutter-xs", item.className5)}>
-                <div className={cn("flex", item.className4)}>
-                  {item.content}
-                  <span className={item.className3}>{item.caption2}</span>
-                </div>
-                {item.content2}
-              </div>
-            </article>
-          ))}
+              <ProgressBar value={62} max={85} size="md" label="봉사시간 달성률" />
+            </div>
+          </SummaryCard>
+          <SummaryCard
+            icon="stars"
+            iconClass="bg-primary-soft text-primary"
+            title="상벌점 현황"
+            caption="누계 · 순수 +6점"
+            badge={
+              <Badge tone="success" className="shrink-0 whitespace-nowrap">
+                양호
+              </Badge>
+            }
+          >
+            <dl className="grid grid-cols-2 gap-gutter-xs">
+              <PointsCell label="상점" value="+8" className="text-success" />
+              <PointsCell label="벌점" value="−2" className="text-error" />
+            </dl>
+          </SummaryCard>
         </section>
         <section
           id="certification-areas"
           aria-label="5개 공식 인증 영역"
-          className="scroll-mt-gutter-lg flex flex-col gap-gutter-sm"
+          className="scroll-mt-gutter-lg flex flex-col gap-gutter-sm max-lg:hidden"
         >
           <div className="flex items-center justify-between">
             <h2 className="font-headline text-headline-md text-on-surface">5개 영역별 인증 점수</h2>
@@ -221,28 +120,87 @@ export default function StudentDashboardPage() {
             </span>
           </div>
           <div className="grid grid-cols-5 gap-gutter-sm items-stretch">
-            {areas.map((item) => (
+            {areas.map((area) => (
               <article
-                key={item.caption}
+                key={area.name}
                 className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm"
               >
                 <div className="flex flex-col gap-gutter-xs">
                   <span className="font-label text-label-md text-on-surface-variant">
-                    {item.caption}
+                    {area.name}
                   </span>
                   <span className="font-title text-title-lg text-on-surface tabular-nums">
-                    {item.title}
+                    {area.score} / {area.max}점
                   </span>
                 </div>
-                <div className="w-full h-1.5 rounded-full bg-surface-container overflow-hidden">
-                  {item.content}
-                </div>
-                <p className="font-body text-body-sm text-on-surface-variant">{item.caption2}</p>
+                <ProgressBar value={area.score} max={area.max} barClassName={area.barClass} />
+                <p className="font-body text-body-sm text-on-surface-variant">{area.note}</p>
               </article>
             ))}
           </div>
         </section>
       </EvidenceWorkspace>
     </SplitPage>
+  );
+}
+
+function SummaryCard({
+  icon,
+  iconClass,
+  title,
+  caption,
+  badge,
+  children,
+}: {
+  icon: string;
+  iconClass: string;
+  title: string;
+  caption: string;
+  badge: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <article className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm">
+      <div className="flex flex-col gap-gutter-sm">
+        <header className="flex items-center justify-between gap-gutter-xs">
+          <div
+            className={cn(
+              "w-8 h-8 rounded-md flex items-center justify-center shrink-0",
+              iconClass,
+            )}
+          >
+            <Icon name={icon} className="text-[18px]" />
+          </div>
+          {badge}
+        </header>
+        <div>
+          <h2 className="font-title text-title-md text-on-surface">{title}</h2>
+          <p className="font-body text-body-sm text-on-surface-variant">{caption}</p>
+        </div>
+      </div>
+      <div className="pt-gutter-xs">{children}</div>
+    </article>
+  );
+}
+
+function PointsCell({
+  label,
+  value,
+  className,
+}: {
+  label: string;
+  value: string;
+  className: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "bg-surface-container-low rounded-md px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-xs whitespace-nowrap min-w-0",
+        className,
+      )}
+    >
+      <dt className="font-label text-label-md">{label}</dt>
+      <dd className="font-title text-title-lg tabular-nums">{value}</dd>
+    </div>
   );
 }

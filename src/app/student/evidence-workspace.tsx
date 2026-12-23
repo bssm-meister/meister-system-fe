@@ -3,12 +3,13 @@
 import { useState } from "react";
 import { DialogButton } from "@/components/dialogs/dialog-button";
 import { PageMain, SidePanel } from "@/components/shell/page-layout";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { StaticForm } from "@/components/ui/static-form";
 import { SelectableRow, EmptyRow } from "@/components/ui/table-rows";
 import { cn } from "@/lib/cn";
+import { evidences } from "./certification";
 
 const columns: Array<{
   caption: string;
@@ -23,106 +24,7 @@ const columns: Array<{
   { caption: "상세", className: "text-right" },
 ];
 
-const rows: Array<{
-  area: string;
-  item: string;
-  fileName: string;
-  status: string;
-  statusTone: BadgeTone;
-  score: string;
-  submittedAt: string;
-}> = [
-  {
-    area: "전공·직무",
-    item: "정보처리기능사 자격증 사본",
-    fileName: "정보처리기능사_김서연.jpg",
-    status: "재제출요청",
-    statusTone: "warning",
-    score: "40점",
-    submittedAt: "2026.12.10",
-  },
-  {
-    area: "전공·직무",
-    item: "2026 교내 SW 해커톤 우수상",
-    fileName: "해커톤_우수상_김서연.pdf",
-    status: "검토중",
-    statusTone: "info",
-    score: "35점",
-    submittedAt: "2026.12.12",
-  },
-  {
-    area: "외국어",
-    item: "TOEIC 780점 성적표",
-    fileName: "TOEIC_성적표_김서연.pdf",
-    status: "인정완료",
-    statusTone: "success",
-    score: "30점",
-    submittedAt: "2026.12.04",
-  },
-  {
-    area: "독서·인문",
-    item: "독서감상문: 클린 아키텍처",
-    fileName: "독서감상문_클린아키텍처.pdf",
-    status: "제출완료",
-    statusTone: "pending",
-    score: "15점",
-    submittedAt: "2026.12.14",
-  },
-  {
-    area: "전공·직무",
-    item: "외부 오픈소스 컨트리뷰션",
-    fileName: "오픈소스_기여내역.pdf",
-    status: "이의신청",
-    statusTone: "appeal",
-    score: "25점",
-    submittedAt: "2026.11.29",
-  },
-  {
-    area: "기초학력",
-    item: "교외 코딩 캠프 수료증",
-    fileName: "코딩캠프_수료증.jpg",
-    status: "반려",
-    statusTone: "error",
-    score: "0점",
-    submittedAt: "2026.11.21",
-  },
-];
-
-const submitSteps: Array<{ content: React.ReactNode; label: string; className: string }> = [
-  {
-    content: (
-      <>
-        <span className="w-6 h-6 rounded-full bg-primary text-on-primary inline-flex items-center justify-center font-label text-label-md tabular-nums">
-          1
-        </span>
-        <span className="flex-1 h-0.5 bg-primary" />
-      </>
-    ),
-    label: "영역 선택",
-    className: "text-on-surface",
-  },
-  {
-    content: (
-      <>
-        <span className="w-6 h-6 rounded-full bg-surface-container-high text-on-surface-variant inline-flex items-center justify-center font-label text-label-md tabular-nums">
-          2
-        </span>
-        <span className="flex-1 h-0.5 bg-outline-variant/50" />
-      </>
-    ),
-    label: "실적·파일",
-    className: "text-on-surface-variant",
-  },
-  {
-    content: (
-      <span className="w-6 h-6 rounded-full bg-surface-container-high text-on-surface-variant inline-flex items-center justify-center font-label text-label-md tabular-nums">
-        3
-      </span>
-    ),
-    label: "최종 확인",
-    className: "text-on-surface-variant",
-  },
-];
+const submitSteps = ["영역 선택", "실적·파일", "최종 확인"];
 
 function EvidenceMeta({ caption, children }: { caption: string; children: React.ReactNode }) {
   return (
@@ -133,14 +35,14 @@ function EvidenceMeta({ caption, children }: { caption: string; children: React.
   );
 }
 
-/** 제출 내역 표와, 고른 증빙의 상세·신규 제출을 오가는 오른쪽 패널 */
+/** 데스크톱의 제출 내역 표와, 고른 증빙의 상세·신규 제출을 오가는 오른쪽 패널 */
 export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
   const [area, setArea] = useState("");
   const [status, setStatus] = useState("");
-  const [selected, setSelected] = useState(rows[0]);
+  const [selected, setSelected] = useState(evidences[0]);
   const [mode, setMode] = useState<"detail" | "submit">("detail");
 
-  const visibleRows = rows.filter(
+  const visibleRows = evidences.filter(
     (row) => (!area || row.area === area) && (!status || row.status === status),
   );
 
@@ -148,7 +50,7 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
     <>
       <PageMain>
         {children}
-        <section aria-label="증빙 제출 내역" className="flex flex-col gap-gutter-sm">
+        <section aria-label="증빙 제출 내역" className="flex flex-col gap-gutter-sm max-lg:hidden">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
             <div className="flex items-center gap-gutter-sm">
               <h2 className="font-headline text-headline-md text-on-surface">내 증빙 제출 내역</h2>
@@ -248,7 +150,7 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
           </div>
         </section>
       </PageMain>
-      <SidePanel label="상세 및 증빙 제출 패널" className="lg:w-[400px]">
+      <SidePanel label="상세 및 증빙 제출 패널" className="lg:w-[400px] max-lg:hidden">
         {mode === "detail" ? (
           <div className="flex flex-col gap-gutter-lg">
             <div className="flex items-start justify-between gap-gutter-sm pb-gutter-md border-b border-outline-variant/40">
@@ -360,11 +262,39 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <ol aria-label="제출 단계" className="grid grid-cols-3 gap-gutter-xs">
-              {submitSteps.map((item) => (
-                <li key={item.label} className="flex flex-col gap-gutter-xs">
-                  <div className="flex items-center gap-gutter-xs">{item.content}</div>
-                  <span className={cn("font-label text-label-md", item.className)}>
-                    {item.label}
+              {submitSteps.map((step, index) => (
+                <li
+                  key={step}
+                  aria-current={index === 0 ? "step" : undefined}
+                  className="flex flex-col gap-gutter-xs"
+                >
+                  <div className="flex items-center gap-gutter-xs">
+                    <span
+                      className={cn(
+                        "w-6 h-6 rounded-full inline-flex items-center justify-center font-label text-label-md tabular-nums",
+                        index === 0
+                          ? "bg-primary text-on-primary"
+                          : "bg-surface-container-high text-on-surface-variant",
+                      )}
+                    >
+                      {index + 1}
+                    </span>
+                    {index < submitSteps.length - 1 ? (
+                      <span
+                        className={cn(
+                          "flex-1 h-0.5",
+                          index === 0 ? "bg-primary" : "bg-outline-variant/50",
+                        )}
+                      />
+                    ) : null}
+                  </div>
+                  <span
+                    className={cn(
+                      "font-label text-label-md",
+                      index === 0 ? "text-on-surface" : "text-on-surface-variant",
+                    )}
+                  >
+                    {step}
                   </span>
                 </li>
               ))}
