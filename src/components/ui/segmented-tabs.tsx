@@ -70,6 +70,10 @@ export function SegmentedTabs({
         fullWidth ? "flex w-full" : "inline-flex",
         scrollable ? "overflow-x-auto" : "flex-wrap",
         shape === "segment" && "p-gutter-xs rounded-md",
+        // 모바일에서는 줄을 바꾸지 않고 옆으로 민다
+        shape === "segment" &&
+          !fullWidth &&
+          "max-lg:flex max-lg:w-full max-lg:flex-nowrap max-lg:overflow-x-auto max-lg:gap-gutter-xs max-lg:bg-surface-container-high",
         shape === "segment" && size !== "md" ? "bg-surface-container" : "gap-gutter-xs",
         shape === "segment" && size === "md" && "bg-surface-container-highest/60",
         className,
@@ -92,6 +96,7 @@ export function SegmentedTabs({
               size === "sm" ? "px-gutter-sm" : "px-gutter-md",
               fullWidth && "flex-1",
               shape === "pill" ? "min-h-9 rounded-full shrink-0" : "rounded-sm",
+              shape === "segment" && "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0",
               shape === "pill"
                 ? active
                   ? "bg-serenity/30 text-on-serenity dark:text-serenity"

@@ -17,13 +17,20 @@ const tones = {
 
 export type BadgeTone = keyof typeof tones;
 
-type BadgeProps = React.ComponentProps<"span"> & { tone: BadgeTone };
+type BadgeProps = React.ComponentProps<"span"> & {
+  tone: BadgeTone;
+  /** sm은 모바일 목록에 쓴다 */
+  size?: "sm" | "md";
+};
 
-export function Badge({ tone, className, ...props }: BadgeProps) {
+export function Badge({ tone, size = "md", className, ...props }: BadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex items-center px-gutter-sm py-gutter-xs rounded-sm font-label text-label-md",
+        "inline-flex items-center px-gutter-sm rounded-sm font-label",
+        size === "sm"
+          ? "py-0.5 text-label-sm shrink-0 whitespace-nowrap"
+          : "py-gutter-xs text-label-md",
         tones[tone],
         className,
       )}
