@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Google_Sans_Code, Google_Sans_Flex, IBM_Plex_Sans_KR } from "next/font/google";
+import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
 const googleSansFlex = Google_Sans_Flex({
@@ -36,10 +37,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="ko"
+      data-theme="light"
       suppressHydrationWarning
       className={`${googleSansFlex.variable} ${plexSansKr.variable} ${googleSansCode.variable}`}
     >
       <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           rel="stylesheet"

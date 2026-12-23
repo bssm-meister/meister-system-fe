@@ -1,3 +1,4 @@
+import { ThemeSwitch } from "@/components/account/theme-switch";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +67,7 @@ export function MyPage({ role }: { role: Role }) {
               action={{ label: "비밀번호 변경", dialog: "password-change" }}
             />
             {affiliation ? <Row {...affiliation} /> : null}
+            <Row label="다크 모드" value="어두운 화면으로 보기" control={<ThemeSwitch />} />
           </dl>
         </section>
         <section
@@ -124,17 +126,19 @@ function Row({
   label,
   value,
   action,
+  control,
 }: {
   label: string;
   value: string;
   action?: { label: string; dialog: DialogId };
+  control?: React.ReactNode;
 }) {
   return (
     <div className="py-gutter-sm lg:py-gutter-md flex items-center justify-between gap-gutter-sm">
       <div
         className={cn(
           "min-w-0 flex-1 flex lg:flex-row lg:items-center lg:justify-start lg:gap-gutter-md",
-          action ? "flex-col" : "items-center justify-between gap-gutter-sm",
+          action || control ? "flex-col" : "items-center justify-between gap-gutter-sm",
         )}
       >
         <dt className="font-label text-label-md text-on-surface-variant lg:w-28 shrink-0">
@@ -152,6 +156,7 @@ function Row({
           {action.label}
         </Button>
       ) : null}
+      {control}
     </div>
   );
 }

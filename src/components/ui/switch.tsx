@@ -4,17 +4,21 @@ import { useState } from "react";
 import { cn } from "@/lib/cn";
 
 type SwitchProps = Omit<React.ComponentProps<"button">, "role" | "onChange" | "type"> & {
+  /** 바깥에서 상태를 가질 때 */
+  checked?: boolean;
   defaultChecked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
 };
 
 export function Switch({
+  checked: controlled,
   defaultChecked = false,
   onCheckedChange,
   className,
   ...props
 }: SwitchProps) {
-  const [checked, setChecked] = useState(defaultChecked);
+  const [uncontrolled, setChecked] = useState(defaultChecked);
+  const checked = controlled ?? uncontrolled;
 
   return (
     <button
