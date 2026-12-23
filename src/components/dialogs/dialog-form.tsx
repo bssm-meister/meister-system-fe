@@ -9,7 +9,7 @@ export function DialogForm(props: Omit<React.ComponentProps<"form">, "onSubmit">
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        submit();
+        submit(new FormData(event.currentTarget));
       }}
       {...props}
     />

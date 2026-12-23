@@ -1,11 +1,44 @@
+"use client";
+
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 import { RadioCard } from "@/components/ui/radio-card";
 
+export type EvidenceReviewData = {
+  student: string;
+  title: string;
+  area: string;
+  suggested: number;
+  file: { name: string; size: string };
+  aiNote: string;
+};
+
+const example: EvidenceReviewData = {
+  student: "김민준 2107",
+  title: "TOEIC 성적표 (2회차)",
+  area: "외국어 능력",
+  suggested: 35,
+  file: { name: "TOEIC_2회차.pdf", size: "1.1 MB" },
+  aiNote: "총점 785점은 3구간(750–849)으로 35점이 권장됩니다.",
+};
+
+const decisions = [
+  { value: "approve", label: "승인" },
+  { value: "reject", label: "반려" },
+  { value: "resubmit", label: "재제출 요청" },
+];
+
 export default function EvidenceReviewDialog() {
+  const { student, title, area, suggested, file, aiNote } = useDialogData(example);
+  const [decision, setDecision] = useState("approve");
+  const [score, setScore] = useState(String(suggested));
+  const decisionLabel = decisions.find(({ value }) => value === decision)!.label;
+
   return (
     <DialogFrame
       labelledBy="teacher-review-title"
@@ -24,7 +57,7 @@ export default function EvidenceReviewDialog() {
             id="teacher-review-desc"
             className="font-body text-body-md text-on-surface-variant tabular-nums text-pretty"
           >
-            김민준 2107 · TOEIC 성적표 (2회차)
+            {student} · {title}
           </p>
         </div>
         <DialogCloseButton
@@ -44,10 +77,10 @@ export default function EvidenceReviewDialog() {
                 </div>
                 <div className="min-w-0">
                   <div className="font-title text-title-md text-on-surface truncate">
-                    TOEIC_2회차.pdf
+                    {file.name}
                   </div>
                   <div className="font-label text-label-md text-on-surface-variant tabular-nums">
-                    1.1 MB · 미리보기
+                    {file.size} · 미리보기
                   </div>
                 </div>
               </div>
@@ -62,10 +95,7 @@ export default function EvidenceReviewDialog() {
               <Icon name="picture_as_pdf" className="text-[40px] text-primary" />
               <div className="flex flex-col gap-gutter-xs">
                 <span className="font-title text-title-md text-on-surface">
-                  TOEIC 성적표 문서 미리보기
-                </span>
-                <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                  총점 785점 · 응시일 2026.11.08
+                  {title} 문서 미리보기
                 </span>
               </div>
             </div>
@@ -74,11 +104,13 @@ export default function EvidenceReviewDialog() {
             <div className="pb-gutter-md border-b border-outline-variant/40 grid grid-cols-2 gap-gutter-md">
               <div className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md text-on-surface-variant">영역</span>
-                <span className="font-title text-title-md text-on-surface">외국어 능력</span>
+                <span className="font-title text-title-md text-on-surface">{area}</span>
               </div>
               <div className="flex flex-col gap-gutter-xs border-l border-outline-variant/40 pl-gutter-md">
                 <span className="font-label text-label-md text-on-surface-variant">권장 점수</span>
-                <span className="font-title text-title-md text-primary tabular-nums">35</span>
+                <span className="font-title text-title-md text-primary tabular-nums">
+                  {suggested}
+                </span>
               </div>
             </div>
             <div className="flex flex-col gap-gutter-xs">
@@ -90,8 +122,12 @@ export default function EvidenceReviewDialog() {
               </label>
               <input
                 id="teacher-review-score"
+                name="score"
                 type="number"
-                defaultValue="35"
+                min={0}
+                required={decision === "approve"}
+                value={score}
+                onChange={(event) => setScore(event.target.value)}
                 className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors duration-state-change"
               />
             </div>
@@ -104,22 +140,24 @@ export default function EvidenceReviewDialog() {
                   AI 심사 초안
                 </span>
                 <p className="font-body text-body-sm text-on-info-container text-pretty tabular-nums">
-                  총점 785점은 3구간(750–849)으로 35점이 권장됩니다.
+                  {aiNote}
                 </p>
               </div>
             </div>
             <fieldset className="flex flex-col gap-gutter-xs">
               <legend className="font-label text-label-md text-on-surface mb-1">심사 판정</legend>
               <div className="grid grid-cols-3 gap-gutter-xs">
-                <RadioCard
-                  name="teacher-decision"
-                  value="approve"
-                  label="승인"
-                  size="sm"
-                  defaultChecked
-                />
-                <RadioCard name="teacher-decision" value="reject" label="반려" size="sm" />
-                <RadioCard name="teacher-decision" value="resubmit" label="재제출 요청" size="sm" />
+                {decisions.map(({ value, label }) => (
+                  <RadioCard
+                    key={value}
+                    name="decision"
+                    value={value}
+                    label={label}
+                    size="sm"
+                    checked={value === decision}
+                    onChange={() => setDecision(value)}
+                  />
+                ))}
               </div>
             </fieldset>
           </div>
@@ -130,7 +168,9 @@ export default function EvidenceReviewDialog() {
           </Button>
           <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
             <Icon name="check_circle" className="text-[18px]" />
-            <span className="font-label text-label-lg tabular-nums">승인 · 35점 인정</span>
+            <span className="font-label text-label-lg tabular-nums">
+              {decision === "approve" ? `승인 · ${score || 0}점 인정` : decisionLabel}
+            </span>
           </Button>
         </footer>
       </DialogForm>
