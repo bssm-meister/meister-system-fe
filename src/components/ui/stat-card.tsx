@@ -3,6 +3,8 @@ import { Icon } from "./icon";
 
 export type Stat = {
   title: string;
+  /** 제목 아래에 붙는 대상 */
+  scope?: string;
   icon: string;
   iconClass: string;
   value: string;
@@ -14,6 +16,7 @@ export type Stat = {
 /** 화면 위쪽에 나란히 두는 지표 카드 */
 export function StatCard({
   title,
+  scope,
   icon,
   iconClass,
   value,
@@ -23,7 +26,10 @@ export function StatCard({
   return (
     <article className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm">
       <div className="flex items-center justify-between gap-gutter-xs">
-        <span className="font-title text-title-md text-on-surface-variant">{title}</span>
+        <div className="flex flex-col text-on-surface-variant">
+          <span className="font-title text-title-md">{title}</span>
+          {scope ? <span className="font-label text-label-md">{scope}</span> : null}
+        </div>
         <div
           className={cn("w-8 h-8 rounded-md flex items-center justify-center shrink-0", iconClass)}
         >

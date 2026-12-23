@@ -1,58 +1,53 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { buttonClass } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
+import { StatCard, type Stat } from "@/components/ui/stat-card";
 import { cn } from "@/lib/cn";
+import { teacherCaption } from "./class-info";
 
 export const metadata: Metadata = { title: "대시보드" };
 
-const stats: Array<{
-  content: React.ReactNode;
-  icon: string;
-  className: string;
-  content2: React.ReactNode;
-  className2: string;
-}> = [
+type DashboardStat = Stat & {
+  mobile: { valueClass: string; caption: string };
+};
+
+const stats: DashboardStat[] = [
   {
-    content: <span className="font-title text-title-md text-on-surface-variant">미심사 증빙</span>,
+    title: "미심사 증빙",
     icon: "pending_actions",
-    className: "bg-warning-container text-warning",
-    content2: "12",
-    className2: "font-headline text-headline-lg text-on-surface",
+    iconClass: "bg-warning-container text-warning",
+    value: "12",
+    mobile: { valueClass: "text-warning", caption: "우선 처리 필요" },
   },
   {
-    content: <span className="font-title text-title-md text-on-surface-variant">이의신청</span>,
+    title: "이의신청",
     icon: "gavel",
-    className: "bg-appeal-container text-appeal",
-    content2: "3",
-    className2: "font-headline text-headline-lg text-on-surface",
+    iconClass: "bg-appeal-container text-appeal",
+    value: "3",
+    mobile: { valueClass: "text-appeal", caption: "7일 이내 답변" },
   },
   {
-    content: <span className="font-title text-title-md text-on-surface-variant">봉사 신청</span>,
+    title: "봉사 신청",
     icon: "volunteer_activism",
-    className: "bg-info-container text-info",
-    content2: "7",
-    className2: "font-headline text-headline-lg text-on-surface",
+    iconClass: "bg-info-container text-info",
+    value: "7",
+    mobile: { valueClass: "text-on-surface", caption: "확인 대기 중" },
   },
   {
-    content: (
-      <div className="flex flex-col">
-        <span className="font-title text-title-md text-on-surface-variant">인증 가능</span>
-        <span className="font-label text-label-md text-on-surface-variant">2학년 1반</span>
-      </div>
-    ),
+    title: "인증 가능",
+    scope: "2학년 1반",
     icon: "verified",
-    className: "bg-success-container text-success",
-    content2: (
-      <>
-        <span className="font-headline text-headline-lg text-on-surface">22</span>
-        <span className="font-title text-title-md text-on-surface-variant">/ 28명</span>
-      </>
-    ),
-    className2: "flex items-baseline gap-gutter-xs whitespace-nowrap",
+    iconClass: "bg-success-container text-success",
+    value: "22",
+    unit: "/ 28명",
+    mobile: { valueClass: "text-on-primary-soft", caption: "2학년 1반" },
   },
 ];
 
@@ -64,70 +59,35 @@ const columns: Array<{ caption: string; className?: string }> = [
   { caption: "수신" },
 ];
 
-const rows: Array<{
-  student: string;
-  studentCaption: string;
-  demerit: string;
-  demeritClass: string;
-  stage: string;
-  stageTone: BadgeTone;
+const warnings: Array<{
+  id: string;
+  name: string;
+  demerit: number;
+  stage: 1 | 2;
   lastOccurred: string;
 }> = [
-  {
-    student: "정우진",
-    studentCaption: "2104",
-    demerit: "21점",
-    demeritClass: "text-error",
-    stage: "2단계",
-    stageTone: "error",
-    lastOccurred: "2026.11.21",
-  },
-  {
-    student: "한소희",
-    studentCaption: "2112",
-    demerit: "12점",
-    demeritClass: "text-warning",
-    stage: "1단계",
-    stageTone: "warning",
-    lastOccurred: "2026.11.15",
-  },
-  {
-    student: "오태민",
-    studentCaption: "2119",
-    demerit: "10점",
-    demeritClass: "text-warning",
-    stage: "1단계",
-    stageTone: "warning",
-    lastOccurred: "2026.11.09",
-  },
+  { id: "2104", name: "정우진", demerit: 21, stage: 2, lastOccurred: "2026.11.21" },
+  { id: "2112", name: "한소희", demerit: 12, stage: 1, lastOccurred: "2026.11.15" },
+  { id: "2119", name: "오태민", demerit: 10, stage: 1, lastOccurred: "2026.11.09" },
 ];
 
-const monthlyRates: Array<{ caption: string; content: React.ReactNode; value: string }> = [
-  {
-    caption: "3월",
-    content: <div className="h-full bg-success rounded-full" style={{ width: "100%" }} />,
-    value: "100%",
-  },
-  {
-    caption: "4월",
-    content: <div className="h-full bg-success rounded-full" style={{ width: "100%" }} />,
-    value: "100%",
-  },
-  {
-    caption: "5월",
-    content: <div className="h-full bg-primary rounded-full" style={{ width: "92%" }} />,
-    value: "92%",
-  },
-  {
-    caption: "6월",
-    content: <div className="h-full bg-primary rounded-full" style={{ width: "78%" }} />,
-    value: "78%",
-  },
-  {
-    caption: "7월",
-    content: <div className="h-full bg-serenity rounded-full" style={{ width: "64%" }} />,
-    value: "64%",
-  },
+const classStatus = [
+  { label: "인증 가능", count: 22, className: "bg-success-container/60 text-on-success-container" },
+  { label: "검토중", count: 4, className: "bg-info-container/60 text-on-info-container" },
+  { label: "보완 필요", count: 2, className: "bg-warning-container/60 text-on-warning-container" },
+];
+
+const monthlyRates = [
+  { month: "3월", rate: 100, barClass: "bg-success" },
+  { month: "4월", rate: 100, barClass: "bg-success" },
+  { month: "5월", rate: 92, barClass: "bg-primary" },
+  { month: "6월", rate: 78, barClass: "bg-primary" },
+  { month: "7월", rate: 64, barClass: "bg-serenity" },
+];
+
+const semesterRates = [
+  { semester: "1학기", rate: 71, barClass: "bg-serenity", valueClass: "text-on-surface" },
+  { semester: "2학기", rate: 79, barClass: "bg-primary", valueClass: "text-primary" },
 ];
 
 export default function TeacherDashboardPage() {
@@ -135,57 +95,102 @@ export default function TeacherDashboardPage() {
     <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["교사", "대시보드"]} />
-        <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-          <div className="flex flex-wrap items-center gap-gutter-md">
-            <PageTitle>대시보드</PageTitle>
+        <div className="flex flex-wrap items-end lg:items-center justify-between gap-gutter-md">
+          <div className="max-lg:contents lg:flex lg:flex-wrap lg:items-center gap-gutter-md">
+            <PageTitle mobileTitle="교사 대시보드" mobileCaption={teacherCaption}>
+              대시보드
+            </PageTitle>
             <SegmentedTabs
               label="조회 기간"
+              mobile="fill"
+              className="max-lg:order-last"
               items={[{ label: "당해 학년도" }, { label: "3년 누적" }]}
             />
           </div>
-          <Button variant="text" size="compact" className="gap-gutter-xs">
+          <Link
+            href="/teacher/evidence"
+            className={buttonClass({
+              variant: "text",
+              size: "compact",
+              className: "gap-gutter-xs max-lg:min-h-0 max-lg:px-0 max-lg:py-1",
+            })}
+          >
             증빙 심사로
             <Icon name="arrow_forward" className="text-[18px]" />
-          </Button>
+          </Link>
         </div>
       </div>
-      <section aria-label="교사 핵심 지표" className="grid grid-cols-4 gap-gutter-md items-stretch">
-        {stats.map((item) => (
-          <article
-            key={item.icon}
-            className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm"
-          >
-            <div className="flex items-center justify-between gap-gutter-xs">
-              {item.content}
-              <div
-                className={cn(
-                  "w-8 h-8 rounded-md flex items-center justify-center shrink-0",
-                  item.className,
-                )}
-              >
-                <Icon name={item.icon} className="text-[18px]" />
-              </div>
-            </div>
-            <div className={cn("tabular-nums", item.className2)}>{item.content2}</div>
-          </article>
+      <section
+        aria-label="교사 핵심 지표"
+        className="grid grid-cols-4 gap-gutter-md items-stretch max-lg:hidden"
+      >
+        {stats.map((stat) => (
+          <StatCard key={stat.title} {...stat} />
         ))}
       </section>
-      <section
-        aria-label="벌점 단계 경고"
-        className="bg-surface-container-lowest rounded-lg overflow-hidden flex flex-col"
-      >
-        <div className="px-gutter-lg py-gutter-md border-b border-outline-variant/40 flex items-center justify-between gap-gutter-sm">
-          <div className="flex items-center gap-gutter-sm">
-            <h2 className="font-title text-title-lg text-on-surface">벌점 단계 경고</h2>
-            <Badge tone="error" className="tabular-nums">
-              3명
+      <section aria-label="주요 현황" className="grid grid-cols-2 gap-gutter-sm lg:hidden">
+        {stats.map(({ title, value, unit, scope, mobile }) => (
+          <div
+            key={title}
+            className={cn(
+              "rounded-md border p-gutter-md flex flex-col gap-1",
+              scope
+                ? "bg-primary-soft border-primary/20 text-on-primary-soft"
+                : "bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant",
+            )}
+          >
+            <span className="font-label text-label-md">{title}</span>
+            <span className={cn("font-headline text-headline-lg tabular-nums", mobile.valueClass)}>
+              {value}
+              {unit ? ` ${unit}` : null}
+            </span>
+            <span className="font-body text-body-sm">{mobile.caption}</span>
+          </div>
+        ))}
+      </section>
+      <Card aria-label="벌점 단계 경고" className="max-lg:gap-gutter-sm lg:p-0! overflow-hidden">
+        <div className="max-lg:pb-gutter-xs lg:px-gutter-lg lg:py-gutter-md border-b border-outline-variant/40 flex items-center justify-between gap-gutter-sm">
+          <div className="max-lg:contents lg:flex lg:items-center gap-gutter-sm">
+            <h2 className="font-title text-title-md lg:text-title-lg text-on-surface">
+              벌점 단계 경고
+              <span className="block lg:hidden font-body text-body-sm text-on-surface-variant">
+                10점 1단계 · 20점 2단계
+              </span>
+            </h2>
+            <Badge
+              tone="error"
+              className="tabular-nums shrink-0 max-lg:rounded-full max-lg:py-0.5 max-lg:text-label-sm"
+            >
+              {warnings.length}명
             </Badge>
           </div>
-          <span className="font-body text-body-sm text-on-surface-variant">
+          <span className="font-body text-body-sm text-on-surface-variant max-lg:hidden">
             10점 1단계 · 20점 2단계
           </span>
         </div>
-        <div>
+        <ul className="flex flex-col gap-gutter-sm lg:hidden">
+          {warnings.map((student) => (
+            <li key={student.id}>
+              <Link
+                href={`/teacher/students/${student.id}`}
+                className="rounded-sm bg-surface-container-low p-gutter-sm flex items-center justify-between gap-gutter-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <span className="flex flex-col min-w-0">
+                  <span className="font-label text-label-lg text-on-surface truncate">
+                    {student.name} {student.id}
+                  </span>
+                  <span className="font-body text-body-sm text-on-surface-variant truncate">
+                    {student.lastOccurred} · 정담임·부담임 · {student.demerit}점
+                  </span>
+                </span>
+                <Badge tone={stageTone(student.stage)} size="sm">
+                  {student.stage}단계
+                </Badge>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <div className="max-lg:hidden">
           <table className="w-full border-collapse text-left">
             <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
               <tr>
@@ -210,109 +215,113 @@ export default function TeacherDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant/30">
-              {rows.map((item) => (
+              {warnings.map((student) => (
                 <tr
-                  key={item.student}
+                  key={student.id}
                   className="hover:bg-surface-container-low/50 transition-colors duration-state-change"
                 >
                   <td className="px-gutter-md py-gutter-md whitespace-nowrap">
                     <div className="flex items-center gap-gutter-sm">
                       <span className="font-title text-title-md text-on-surface">
-                        {item.student}
+                        {student.name}
                       </span>
                       <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                        {item.studentCaption}
+                        {student.id}
                       </span>
                     </div>
                   </td>
                   <td
                     className={cn(
                       "px-gutter-md py-gutter-md font-title text-title-md text-right tabular-nums whitespace-nowrap",
-                      item.demeritClass,
+                      student.stage === 2 ? "text-error" : "text-warning",
                     )}
                   >
-                    {item.demerit}
+                    {student.demerit}점
                   </td>
                   <td className="px-gutter-md py-gutter-md whitespace-nowrap">
-                    <Badge tone={item.stageTone}>{item.stage}</Badge>
+                    <Badge tone={stageTone(student.stage)}>{student.stage}단계</Badge>
                   </td>
                   <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">
-                    {item.lastOccurred}
+                    {student.lastOccurred}
                   </td>
                   <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant whitespace-nowrap">
                     정담임·부담임
                   </td>
                   <td className="px-gutter-md py-gutter-md text-right whitespace-nowrap">
-                    <button
-                      type="button"
+                    <Link
+                      href={`/teacher/students/${student.id}`}
                       className="font-label text-label-md text-primary hover:underline"
                     >
                       상세 보기
-                    </button>
+                    </Link>
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </section>
+      </Card>
+      <Card aria-label="학급 인증 달성률" className="gap-gutter-sm lg:hidden">
+        <header className="flex items-center justify-between gap-gutter-sm">
+          <div className="flex flex-col">
+            <h2 className="font-title text-title-md text-on-surface">학급 인증 달성률</h2>
+            <span className="font-body text-body-sm text-on-surface-variant">2학년 1반 기준</span>
+          </div>
+          <span className="font-headline text-headline-md text-primary tabular-nums">78.6%</span>
+        </header>
+        <ProgressBar value={22} max={28} size="lg" />
+        <dl className="grid grid-cols-3 gap-gutter-xs pt-gutter-xs">
+          {classStatus.map((status) => (
+            <div
+              key={status.label}
+              className={cn(
+                "rounded-sm px-gutter-sm py-gutter-xs flex flex-col items-center",
+                status.className,
+              )}
+            >
+              <dt className="font-label text-label-sm">{status.label}</dt>
+              <dd className="font-label text-label-lg tabular-nums">{status.count}명</dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
       <section
         aria-label="학급 인증 달성률"
-        className="bg-surface-container-lowest rounded-lg p-gutter-lg grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg"
+        className="bg-surface-container-lowest rounded-lg p-gutter-lg grid grid-cols-12 gap-gutter-lg max-lg:hidden"
       >
-        <div className="lg:col-span-6 flex flex-col gap-gutter-md">
+        <div className="col-span-6 flex flex-col gap-gutter-md">
           <div className="flex items-center justify-between gap-gutter-sm">
             <h2 className="font-title text-title-lg text-on-surface">학급 인증 달성률</h2>
             <span className="font-label text-label-md text-on-surface-variant">2학년 1반 기준</span>
           </div>
-          <div className="flex flex-col gap-gutter-md">
-            <div className="flex flex-col gap-gutter-xs">
+          {semesterRates.map(({ semester, rate, barClass, valueClass }) => (
+            <div key={semester} className="flex flex-col gap-gutter-xs">
               <div className="flex items-center justify-between gap-gutter-sm">
-                <span className="font-body text-body-md text-on-surface">1학기</span>
-                <span className="font-title text-title-md text-on-surface tabular-nums">71%</span>
+                <span className="font-body text-body-md text-on-surface">{semester}</span>
+                <span className={cn("font-title text-title-md tabular-nums", valueClass)}>
+                  {rate}%
+                </span>
               </div>
-              <div
-                className="w-full h-2.5 rounded-full bg-surface-container overflow-hidden"
-                role="progressbar"
-                aria-valuenow={71}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="1학기 달성률"
-              >
-                <div className="h-full bg-serenity rounded-full" style={{ width: "71%" }} />
-              </div>
+              <ProgressBar
+                value={rate}
+                size="lg"
+                label={`${semester} 달성률`}
+                barClassName={barClass}
+              />
             </div>
-            <div className="flex flex-col gap-gutter-xs">
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <span className="font-body text-body-md text-on-surface">2학기</span>
-                <span className="font-title text-title-md text-primary tabular-nums">79%</span>
-              </div>
-              <div
-                className="w-full h-2.5 rounded-full bg-surface-container overflow-hidden"
-                role="progressbar"
-                aria-valuenow={79}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label="2학기 달성률"
-              >
-                <div className="h-full bg-primary rounded-full" style={{ width: "79%" }} />
-              </div>
-            </div>
-          </div>
+          ))}
         </div>
-        <div className="lg:col-span-6 lg:pl-gutter-lg lg:border-l border-outline-variant/40 flex flex-col gap-gutter-md">
+        <div className="col-span-6 pl-gutter-lg border-l border-outline-variant/40 flex flex-col gap-gutter-md">
           <h3 className="font-title text-title-md text-on-surface">3학년 · 1학기 월별 평가 현황</h3>
           <div className="flex flex-col gap-gutter-sm">
-            {monthlyRates.map((item) => (
-              <div key={item.caption} className="flex items-center gap-gutter-sm">
+            {monthlyRates.map(({ month, rate, barClass }) => (
+              <div key={month} className="flex items-center gap-gutter-sm">
                 <span className="font-label text-label-md text-on-surface-variant w-8 shrink-0 tabular-nums">
-                  {item.caption}
+                  {month}
                 </span>
-                <div className="flex-1 h-2 rounded-full bg-surface-container overflow-hidden">
-                  {item.content}
-                </div>
+                <ProgressBar value={rate} size="md" barClassName={barClass} />
                 <span className="font-label text-label-md text-on-surface w-10 text-right tabular-nums shrink-0">
-                  {item.value}
+                  {rate}%
                 </span>
               </div>
             ))}
@@ -321,4 +330,8 @@ export default function TeacherDashboardPage() {
       </section>
     </PageMain>
   );
+}
+
+function stageTone(stage: 1 | 2) {
+  return stage === 2 ? "error" : "warning";
 }
