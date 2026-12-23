@@ -45,7 +45,12 @@ export function ListCard({
         >
           {title}
         </span>
-        <span className="font-body text-body-sm text-on-surface-variant tabular-nums truncate">
+        <span
+          className={cn(
+            "font-body text-body-sm text-on-surface-variant truncate",
+            !dense && "tabular-nums",
+          )}
+        >
           {caption}
         </span>
       </span>

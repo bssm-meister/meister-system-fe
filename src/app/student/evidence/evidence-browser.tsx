@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { DialogButton } from "@/components/dialogs/dialog-button";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
+import { usePanelScroll } from "@/components/shell/use-panel-scroll";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Fab } from "@/components/ui/fab";
@@ -13,7 +14,7 @@ import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { SelectableRow, EmptyRow } from "@/components/ui/table-rows";
 import { cn } from "@/lib/cn";
 import { EvidenceDetail } from "./evidence-detail";
-import { evidences, statusConfig, type Evidence, type EvidenceStatus } from "./evidences";
+import { evidences, statusConfig, type EvidenceStatus } from "./evidences";
 
 const statusTabs: Array<{ label: string; statuses?: EvidenceStatus[] }> = [
   { label: "전체" },
@@ -39,7 +40,7 @@ export function EvidenceBrowser() {
   const [area, setArea] = useState("");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(evidences[2]);
-  const detailRef = useRef<HTMLElement>(null);
+  const { panelRef, scrollToPanel } = usePanelScroll();
 
   const { statuses } = statusTabs[tab];
   const visibleEvidences = evidences.filter(
@@ -48,12 +49,6 @@ export function EvidenceBrowser() {
       row.area.startsWith(area) &&
       row.title.toLowerCase().includes(query.trim().toLowerCase()),
   );
-
-  /** 모바일에서는 상세가 목록 아래에 있어 그 자리로 옮겨 준다. */
-  function selectFromCard(evidence: Evidence) {
-    setSelected(evidence);
-    detailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
 
   return (
     <>
@@ -210,7 +205,10 @@ export function EvidenceBrowser() {
                   </Badge>
                 }
                 selected={evidence === selected}
-                onSelect={() => selectFromCard(evidence)}
+                onSelect={() => {
+                  setSelected(evidence);
+                  scrollToPanel();
+                }}
               />
             ))}
             {visibleEvidences.length === 0 ? (
@@ -220,7 +218,7 @@ export function EvidenceBrowser() {
         </section>
         <Fab icon="add" label="증빙 제출" dialog="evidence-submit" />
       </PageMain>
-      <EvidenceDetail ref={detailRef} evidence={selected} />
+      <EvidenceDetail ref={panelRef} evidence={selected} />
     </>
   );
 }

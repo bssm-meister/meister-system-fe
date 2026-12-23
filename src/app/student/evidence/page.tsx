@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "증빙 내역" };
 
 export default function StudentEvidencePage() {
   return (
-    <SplitPage>
+    <SplitPage className="max-lg:pb-8">
       <EvidenceBrowser />
     </SplitPage>
   );
