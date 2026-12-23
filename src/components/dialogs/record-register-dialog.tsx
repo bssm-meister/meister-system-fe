@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { DialogButton, DialogCloseButton } from "@/components/dialogs/dialog-button";
+import { DialogButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
