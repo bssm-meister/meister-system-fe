@@ -398,7 +398,7 @@ export default function TeacherEvidencePage() {
             </p>
           </div>
           <fieldset className="flex flex-col gap-gutter-xs">
-            <legend className="font-label text-label-md text-on-surface mb-1">심사 판정</legend>
+            <legend className="font-label text-label-md text-on-surface">심사 판정</legend>
             <div className="grid grid-cols-3 gap-gutter-xs">
               <RadioCard name="decision" value="approve" label="승인" size="sm" defaultChecked />
               <RadioCard name="decision" value="reject" label="반려" size="sm" />

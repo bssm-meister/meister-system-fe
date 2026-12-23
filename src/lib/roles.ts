@@ -45,7 +45,7 @@ export const roles: Record<Role, RoleConfig> = {
       { href: "/teacher/ai", label: "AI 교사 도우미", icon: "smart_toy" },
     ],
     cta: { label: "실적 등록", icon: "add_circle", dialog: "record-register" },
-    primaryCtaPaths: ["/teacher"],
+    primaryCtaPaths: ["/teacher", "/teacher/students"],
     scope: "정담임 · 2학년 1반",
     user: { name: "이서연 선생님", initials: "이" },
   },

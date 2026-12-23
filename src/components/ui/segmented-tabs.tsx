@@ -104,7 +104,7 @@ export function SegmentedTabs({
             {item.icon ? <Icon name={item.icon} className="text-[16px]" /> : null}
             {item.label}
             {item.count ? (
-              <span className="inline-flex items-center justify-center min-w-5 px-gutter-xs rounded-full bg-warning-container text-on-warning-container text-label-sm">
+              <span className="inline-flex items-center justify-center min-w-5 px-gutter-xs rounded-full bg-warning-container text-on-warning-container text-label-md">
                 {item.count}
               </span>
             ) : null}

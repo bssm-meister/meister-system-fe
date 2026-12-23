@@ -11,11 +11,11 @@ export function RadioCard({ label, size = "md", className, ...props }: RadioCard
     <label
       className={cn(
         "flex items-center py-gutter-sm rounded-md border font-label whitespace-nowrap cursor-pointer transition-colors duration-state-change",
-        "border-outline-variant/60 bg-surface-container-lowest text-on-surface-variant hover:bg-surface-container-low",
+        "border-outline-variant/60 text-on-surface-variant",
         "has-checked:border-primary/40 has-checked:bg-primary-soft has-checked:text-primary",
         size === "md"
-          ? "gap-gutter-sm px-gutter-md min-h-11 text-label-lg"
-          : "justify-center gap-gutter-xs px-gutter-sm min-h-10 text-label-md",
+          ? "gap-gutter-sm px-gutter-md min-h-11 text-label-lg bg-surface-container-lowest hover:bg-surface-container-low"
+          : "justify-center gap-gutter-xs px-gutter-sm min-h-10 text-label-md bg-surface-container-low hover:bg-surface-container",
         className,
       )}
     >
