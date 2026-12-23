@@ -1,17 +1,26 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useDialog } from "@/components/dialogs/dialog-provider";
+import type { DialogId } from "@/components/dialogs/registry";
 import { cn } from "@/lib/cn";
 import { Icon } from "./icon";
 
-export type TabItem = { label: string; count?: string; icon?: string };
+export type TabItem = {
+  label: string;
+  count?: string;
+  icon?: string;
+  /** 내용을 바꾸는 대신 다이얼로그를 여는 탭 */
+  dialog?: DialogId;
+};
 
 type SegmentedTabsProps = {
   /** 스크린 리더가 읽는 탭 묶음 이름 */
   label: string;
   items: TabItem[];
   defaultIndex?: number;
-  size?: "md" | "lg";
+  /** sm은 탭이 많은 관리자 화면용으로 좌우 여백이 좁다 */
+  size?: "sm" | "md" | "lg";
   shape?: "segment" | "pill";
   fullWidth?: boolean;
   scrollable?: boolean;
@@ -31,9 +40,12 @@ export function SegmentedTabs({
   onChange,
 }: SegmentedTabsProps) {
   const [selected, setSelected] = useState(defaultIndex);
+  const { open } = useDialog();
   const listRef = useRef<HTMLDivElement>(null);
 
   function select(index: number) {
+    const { dialog } = items[index];
+    if (dialog) return open(dialog);
     setSelected(index);
     onChange?.(index);
   }
@@ -54,10 +66,12 @@ export function SegmentedTabs({
       aria-label={label}
       onKeyDown={handleKeyDown}
       className={cn(
-        "items-center gap-gutter-xs",
+        "items-center",
         fullWidth ? "flex w-full" : "inline-flex",
         scrollable ? "overflow-x-auto" : "flex-wrap",
-        shape === "segment" && "p-gutter-xs rounded-md bg-surface-container-highest/60",
+        shape === "segment" && "p-gutter-xs rounded-md",
+        shape === "segment" && size !== "md" ? "bg-surface-container" : "gap-gutter-xs",
+        shape === "segment" && size === "md" && "bg-surface-container-highest/60",
         className,
       )}
     >
@@ -72,9 +86,10 @@ export function SegmentedTabs({
             tabIndex={active ? 0 : -1}
             onClick={() => select(index)}
             className={cn(
-              "inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-xs font-label whitespace-nowrap tabular-nums transition-colors duration-state-change",
+              "inline-flex items-center justify-center gap-gutter-xs py-gutter-xs font-label whitespace-nowrap tabular-nums transition-colors duration-state-change",
               "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
               size === "lg" ? "text-label-lg" : "text-label-md",
+              size === "sm" ? "px-gutter-sm" : "px-gutter-md",
               fullWidth && "flex-1",
               shape === "pill" ? "min-h-9 rounded-full shrink-0" : "rounded-sm",
               shape === "pill"
