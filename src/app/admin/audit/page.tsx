@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PageMain } from "@/components/shell/page-layout";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { AuditLog } from "./audit-log";
@@ -7,15 +8,17 @@ export const metadata: Metadata = { title: "감사 로그" };
 
 export default function AdminAuditPage() {
   return (
-    <main className="flex-1 min-w-0 p-gutter-md xl:p-gutter-lg flex flex-col gap-gutter-md">
+    <PageMain compact className="lg:max-xl:p-gutter-md">
       <AuditLog
         aside={
           <aside
             aria-label="스토리지 현황"
-            className="w-[240px] xl:w-[300px] shrink-0 bg-surface-container-lowest rounded-lg p-gutter-md xl:p-gutter-lg flex flex-col gap-gutter-md"
+            className="lg:w-[240px] xl:w-[300px] shrink-0 bg-surface-container-lowest rounded-md lg:rounded-lg max-lg:border border-outline-variant/60 p-gutter-md xl:p-gutter-lg flex flex-col gap-gutter-md"
           >
             <div className="flex items-center justify-between gap-gutter-sm">
-              <h2 className="font-headline text-headline-md text-on-surface">스토리지</h2>
+              <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
+                스토리지
+              </h2>
               <div className="w-8 h-8 rounded-md bg-serenity/30 text-on-serenity flex items-center justify-center shrink-0">
                 <Icon name="storage" className="text-[18px]" />
               </div>
@@ -57,6 +60,6 @@ export default function AdminAuditPage() {
           </aside>
         }
       />
-    </main>
+    </PageMain>
   );
 }
