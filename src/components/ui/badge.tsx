@@ -10,7 +10,7 @@ const tones = {
   primary: "bg-primary-soft text-primary",
   primarySoft: "bg-primary-soft text-on-primary-soft",
   secondary: "bg-secondary-container text-on-secondary-container",
-  serenity: "bg-serenity/30 text-on-serenity dark:text-serenity",
+  serenity: "bg-serenity-soft text-on-serenity-soft",
   neutral: "bg-surface-container text-on-surface-variant",
   plain: "bg-surface-container text-on-surface",
 };

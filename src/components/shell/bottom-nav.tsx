@@ -11,7 +11,7 @@ const tabClass = (current: boolean) =>
   cn(
     "h-full flex flex-col items-center justify-center gap-0.5 rounded-sm",
     "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
-    current ? "text-on-serenity dark:text-serenity" : "text-on-surface-variant",
+    current ? "text-on-serenity-soft" : "text-on-surface-variant",
   );
 
 function TabContent({ icon, label, current }: { icon: string; label: string; current: boolean }) {

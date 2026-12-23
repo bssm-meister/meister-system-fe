@@ -26,7 +26,7 @@ export function UserMessage({ children }: { children: React.ReactNode }) {
 export function AssistantMessage({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-gutter-sm">
-      <div className="w-8 h-8 rounded-sm lg:rounded-md bg-serenity/30 text-on-serenity dark:text-serenity flex items-center justify-center shrink-0 mt-0.5">
+      <div className="w-8 h-8 rounded-sm lg:rounded-md bg-serenity-soft text-on-serenity-soft flex items-center justify-center shrink-0 mt-0.5">
         <Icon name="smart_toy" className="text-[18px]" />
       </div>
       <div className="min-w-0 max-lg:flex-1 lg:max-w-xl rounded-md lg:rounded-lg bg-surface-container-low text-on-surface p-gutter-md flex flex-col gap-gutter-sm lg:gap-gutter-md">

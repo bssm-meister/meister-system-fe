@@ -76,7 +76,7 @@ export function AiAnalysis() {
       >
         <div className="flex items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-xs lg:gap-gutter-sm min-w-0">
-            <div className="lg:w-8 lg:h-8 rounded-md lg:bg-serenity/30 text-primary lg:text-on-serenity lg:dark:text-serenity flex items-center justify-center shrink-0">
+            <div className="lg:w-8 lg:h-8 rounded-md lg:bg-serenity-soft text-primary lg:text-on-serenity-soft flex items-center justify-center shrink-0">
               <Icon name="smart_toy" className="text-[18px]" />
             </div>
             <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface truncate">

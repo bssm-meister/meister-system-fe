@@ -124,7 +124,7 @@ export function SegmentedTabs({
               shape === "segment" && mobileTabs[mobile],
               shape === "pill"
                 ? active
-                  ? "bg-serenity/30 text-on-serenity dark:text-serenity"
+                  ? "bg-serenity-soft text-on-serenity-soft"
                   : "bg-surface-container-lowest text-on-surface-variant hover:text-on-surface"
                 : active
                   ? "bg-surface-container-lowest text-on-surface"

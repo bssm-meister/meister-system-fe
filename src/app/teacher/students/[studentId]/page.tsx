@@ -49,7 +49,7 @@ async function StudentDetail({ params }: { params: Promise<{ studentId: string }
         <Breadcrumb items={["교사", "담당 학생", student.name]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm lg:gap-gutter-md">
           <div className="flex items-center gap-gutter-sm lg:gap-gutter-md min-w-0 max-lg:w-full">
-            <div className="w-12 h-12 rounded-full bg-serenity/40 text-on-serenity dark:text-serenity flex items-center justify-center font-headline text-headline-md shrink-0">
+            <div className="w-12 h-12 rounded-full bg-serenity/40 text-on-serenity-soft flex items-center justify-center font-headline text-headline-md shrink-0">
               {student.name[0]}
             </div>
             <div className="flex lg:flex-wrap items-center gap-gutter-sm min-w-0 max-lg:flex-1 max-lg:justify-between">
@@ -107,7 +107,7 @@ function statsOf(student: Student): Stat[] {
     {
       title: "봉사",
       icon: "volunteer_activism",
-      iconClass: "bg-serenity/30 text-on-serenity dark:text-serenity",
+      iconClass: "bg-serenity-soft text-on-serenity-soft",
       value: `${student.volunteer} / 85h`,
     },
     {

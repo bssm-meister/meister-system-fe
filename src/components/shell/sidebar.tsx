@@ -16,7 +16,7 @@ function NavLink({ item, current }: { item: NavItem; current: boolean }) {
         "flex items-center justify-between px-gutter-md py-gutter-sm rounded-md font-label text-label-lg transition-colors duration-state-change",
         "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
         current
-          ? "bg-serenity/30 text-on-serenity dark:text-serenity"
+          ? "bg-serenity-soft text-on-serenity-soft"
           : "text-on-surface-variant hover:bg-surface-container-low",
       )}
     >
@@ -45,7 +45,7 @@ export function SidebarView({ role, pathname = "" }: { role: Role; pathname?: st
     <aside className="sticky top-0 h-screen w-[248px] shrink-0 overflow-y-auto bg-surface-container-lowest border-r border-outline-variant/40 flex flex-col justify-between gap-gutter-lg p-gutter-md max-lg:hidden">
       <div className="flex flex-col gap-gutter-lg">
         <Link href={home} className="flex items-center gap-gutter-sm px-gutter-sm pt-gutter-xs">
-          <span className="w-9 h-9 rounded-md bg-serenity text-on-serenity flex items-center justify-center shrink-0">
+          <span className="w-9 h-9 rounded-md bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
             <Icon name="verified" className="text-[20px]" />
           </span>
           <span className="min-w-0">

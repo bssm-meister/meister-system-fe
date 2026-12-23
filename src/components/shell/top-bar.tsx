@@ -6,7 +6,7 @@ export function TopBar({ role }: { role: Role }) {
   const { scope, user } = roles[role];
 
   return (
-    <header className="h-16 bg-surface-container-lowest border-b border-outline-variant/40 px-gutter-lg flex items-center justify-between gap-gutter-md shrink-0 max-lg:hidden">
+    <header className="h-16 bg-surface-sunken border-b border-outline-variant/40 px-gutter-lg flex items-center justify-between gap-gutter-md shrink-0 max-lg:hidden">
       <div role="search" className="relative w-full max-w-md">
         <Icon
           name="search"

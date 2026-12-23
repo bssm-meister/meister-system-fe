@@ -26,7 +26,7 @@ export default function CertificatePrintDialog() {
       <div className="grid md:grid-cols-12 gap-gutter-md md:gap-gutter-lg items-stretch">
         <div className="md:col-span-5 rounded-md bg-surface-container-lowest border border-outline-variant/50 p-gutter-md flex flex-col justify-between gap-gutter-md">
           <div className="border border-primary/30 rounded-sm p-gutter-md flex flex-col items-center text-center gap-gutter-sm">
-            <div className="w-8 h-8 rounded-full bg-serenity/30 text-on-serenity flex items-center justify-center">
+            <div className="w-8 h-8 rounded-full bg-serenity-soft text-on-serenity-soft flex items-center justify-center">
               <Icon name="workspace_premium" className="text-[18px]" />
             </div>
             <span className="font-label text-label-sm text-primary">제 2026-0142 호</span>

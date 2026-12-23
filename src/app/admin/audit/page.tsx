@@ -19,7 +19,7 @@ export default function AdminAuditPage() {
               <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
                 스토리지
               </h2>
-              <div className="w-8 h-8 rounded-md bg-serenity/30 text-on-serenity flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-md bg-serenity-soft text-on-serenity-soft flex items-center justify-center shrink-0">
                 <Icon name="storage" className="text-[18px]" />
               </div>
             </div>

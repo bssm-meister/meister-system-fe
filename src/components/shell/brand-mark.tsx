@@ -12,7 +12,7 @@ export function BrandMark({ size = "md" }: { size?: keyof typeof sizes }) {
   return (
     <span
       className={cn(
-        "bg-serenity text-on-serenity inline-flex items-center justify-center shrink-0",
+        "bg-primary-container text-on-primary-container inline-flex items-center justify-center shrink-0",
         sizes[size],
       )}
     >

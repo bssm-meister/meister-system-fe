@@ -1,13 +1,13 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/forms";
 
-@custom-variant dark (&:where(.dark, .dark *));
-
 /* 마이스터 인증제 V2 (Serenity Academic) 색상 토큰 */
 :root {
   color-scheme: light;
   --m-serenity: #92a8d1;
   --m-on-serenity: #1b2e4b;
+  --m-serenity-soft: rgb(146 168 209 / 30%);
+  --m-on-serenity-soft: #1b2e4b;
   --m-primary: #495f84;
   --m-on-primary: #ffffff;
   --m-primary-container: #92a8d1;
@@ -27,6 +27,7 @@
   --m-surface: #faf9fc;
   --m-surface-dim: #dbd9dd;
   --m-surface-bright: #ffffff;
+  --m-surface-sunken: #ffffff;
   --m-surface-container-lowest: #ffffff;
   --m-surface-container-low: #f5f3f6;
   --m-surface-container: #efedf1;
@@ -65,11 +66,13 @@
   --m-on-appeal-container: #2c0051;
 }
 
-.dark {
+/* 다크 모드는 카드가 본문보다 밝고, 입력칸과 상단 바는 가장 어둡다. */
+[data-theme="dark"] {
   color-scheme: dark;
   --m-surface: #131318;
-  --m-surface-container-lowest: #0e0e13;
-  --m-surface-container-low: #1b1b21;
+  --m-surface-sunken: #0e0e13;
+  --m-surface-container-lowest: #1b1b21;
+  --m-surface-container-low: #131318;
   --m-surface-container: #1f1f25;
   --m-surface-container-high: #2a292f;
   --m-surface-container-highest: #35343a;
@@ -90,6 +93,8 @@
   --m-outline-variant: #45464f;
   --m-serenity: #92a8d1;
   --m-on-serenity: #0b2a7f;
+  --m-serenity-soft: #42455a;
+  --m-on-serenity-soft: #dfe2f7;
   --m-success: #6ee798;
   --m-success-container: #12512a;
   --m-on-success-container: #dcfce7;
@@ -129,6 +134,8 @@
 @theme inline {
   --color-serenity: var(--m-serenity);
   --color-on-serenity: var(--m-on-serenity);
+  --color-serenity-soft: var(--m-serenity-soft);
+  --color-on-serenity-soft: var(--m-on-serenity-soft);
   --color-primary: var(--m-primary);
   --color-on-primary: var(--m-on-primary);
   --color-primary-container: var(--m-primary-container);
@@ -148,6 +155,7 @@
   --color-surface: var(--m-surface);
   --color-surface-dim: var(--m-surface-dim);
   --color-surface-bright: var(--m-surface-bright);
+  --color-surface-sunken: var(--m-surface-sunken);
   --color-surface-container-lowest: var(--m-surface-container-lowest);
   --color-surface-container-low: var(--m-surface-container-low);
   --color-surface-container: var(--m-surface-container);
@@ -339,6 +347,14 @@
 /* 원본의 좌우 여백 때문에 화살표와 글자가 겹치지 않게 한다. */
 select:not([size]):not([multiple]) {
   padding-right: 2.25rem;
+}
+
+/* 흰 바탕을 쓰는 입력칸이 다크 모드에서 카드에 묻히지 않게 한다. */
+[data-theme="dark"] :is(input, select, textarea) {
+  &.bg-surface-container-lowest,
+  &:is([type="checkbox"], [type="radio"]):not(:checked) {
+    background-color: var(--m-surface-sunken);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -28,7 +28,7 @@ const stats: Stat[] = [
   {
     title: "상벌점 합산",
     icon: "balance",
-    iconClass: "bg-serenity/30 text-on-serenity dark:text-serenity",
+    iconClass: "bg-serenity-soft text-on-serenity-soft",
     value: "+1",
   },
   {

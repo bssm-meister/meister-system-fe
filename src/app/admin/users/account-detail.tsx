@@ -24,7 +24,7 @@ export function AccountDetail({ account, ref }: AccountDetailProps) {
     >
       <div className="flex items-center lg:items-start justify-between gap-gutter-sm max-lg:pb-gutter-xs max-lg:border-b border-outline-variant/40">
         <div className="flex items-center gap-gutter-sm min-w-0">
-          <div className="w-10 h-10 rounded-full bg-serenity/40 text-on-serenity dark:text-serenity flex items-center justify-center font-title text-title-md shrink-0">
+          <div className="w-10 h-10 rounded-full bg-serenity/40 text-on-serenity-soft flex items-center justify-center font-title text-title-md shrink-0">
             {name[0]}
           </div>
           <div className="flex flex-col min-w-0">
