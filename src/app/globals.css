@@ -1,26 +1,337 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/forms";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* 마이스터 인증제 V2 (Serenity Academic) 색상 토큰 */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --m-serenity: #92a8d1;
+  --m-on-serenity: #1b2e4b;
+  --m-primary: #495f84;
+  --m-on-primary: #ffffff;
+  --m-primary-container: #92a8d1;
+  --m-on-primary-container: #1b2e4b;
+  --m-primary-soft: #ecf0ff;
+  --m-on-primary-soft: #193153;
+  --m-secondary: #575f6f;
+  --m-on-secondary: #ffffff;
+  --m-secondary-container: #dbe2f6;
+  --m-on-secondary-container: #29313f;
+  --m-tertiary: #785924;
+  --m-on-tertiary: #ffffff;
+  --m-tertiary-container: #ffdead;
+  --m-on-tertiary-container: #281900;
+  --m-background: #faf9fc;
+  --m-on-background: #1b1b1e;
+  --m-surface: #faf9fc;
+  --m-surface-dim: #dbd9dd;
+  --m-surface-bright: #ffffff;
+  --m-surface-container-lowest: #ffffff;
+  --m-surface-container-low: #f5f3f6;
+  --m-surface-container: #efedf1;
+  --m-surface-container-high: #e9e7eb;
+  --m-surface-container-highest: #e3e2e5;
+  --m-on-surface: #1b1b1e;
+  --m-surface-variant: #e0e2eb;
+  --m-on-surface-variant: #44474e;
+  --m-outline: #74777f;
+  --m-outline-variant: #c4c6cf;
+  --m-inverse-surface: #303033;
+  --m-inverse-on-surface: #f2f0f3;
+  --m-success: #006d30;
+  --m-on-success: #ffffff;
+  --m-success-container: #dcfce7;
+  --m-on-success-container: #00210a;
+  --m-info: #2151da;
+  --m-on-info: #ffffff;
+  --m-info-container: #dce1ff;
+  --m-on-info-container: #001551;
+  --m-pending: #4b5563;
+  --m-on-pending: #ffffff;
+  --m-pending-container: #e5e7eb;
+  --m-on-pending-container: #1f2937;
+  --m-warning: #9b4500;
+  --m-on-warning: #ffffff;
+  --m-warning-container: #fef3c7;
+  --m-on-warning-container: #451a03;
+  --m-error: #ba1a1a;
+  --m-on-error: #ffffff;
+  --m-error-container: #ffdad6;
+  --m-on-error-container: #410002;
+  --m-appeal: #861fdd;
+  --m-on-appeal: #ffffff;
+  --m-appeal-container: #f3e8ff;
+  --m-on-appeal-container: #2c0051;
+}
+
+.dark {
+  color-scheme: dark;
+  --m-surface: #131318;
+  --m-surface-container-lowest: #0e0e13;
+  --m-surface-container-low: #1b1b21;
+  --m-surface-container: #1f1f25;
+  --m-surface-container-high: #2a292f;
+  --m-surface-container-highest: #35343a;
+  --m-on-surface: #e4e1e9;
+  --m-on-surface-variant: #c6c5d0;
+  --m-primary: #b8c4ff;
+  --m-on-primary: #0b2a7f;
+  --m-primary-container: #2a44b0;
+  --m-on-primary-container: #dce1ff;
+  --m-primary-soft: #1e2c59;
+  --m-on-primary-soft: #dce1ff;
+  --m-secondary: #c6c5d0;
+  --m-secondary-container: #42455a;
+  --m-on-secondary-container: #dfe2f7;
+  --m-tertiary-container: #7f2947;
+  --m-on-tertiary-container: #ffd9e2;
+  --m-outline: #90909a;
+  --m-outline-variant: #45464f;
+  --m-serenity: #92a8d1;
+  --m-on-serenity: #0b2a7f;
+  --m-success: #6ee798;
+  --m-success-container: #12512a;
+  --m-on-success-container: #dcfce7;
+  --m-info: #b8c4ff;
+  --m-info-container: #2a44b0;
+  --m-on-info-container: #dce1ff;
+  --m-pending: #c6c5d0;
+  --m-pending-container: #35343a;
+  --m-on-pending-container: #e4e1e9;
+  --m-warning: #fcd34d;
+  --m-warning-container: #5c4200;
+  --m-on-warning-container: #fef3c7;
+  --m-error: #ffb4ab;
+  --m-error-container: #93000a;
+  --m-on-error-container: #ffdad6;
+  --m-appeal: #e9b9ff;
+  --m-appeal-container: #4f167d;
+  --m-on-appeal-container: #f3e8ff;
+  --m-background: #131318;
+  --m-on-background: #e4e1e9;
+  --m-surface-dim: #131318;
+  --m-surface-bright: #393840;
+  --m-surface-variant: #45464f;
+  --m-on-secondary: #2c2f42;
+  --m-tertiary: #ffb1c5;
+  --m-on-tertiary: #5e1133;
+  --m-inverse-surface: #e4e1e9;
+  --m-inverse-on-surface: #303036;
+  --m-on-success: #003917;
+  --m-on-info: #0b2a7f;
+  --m-on-pending: #2f3036;
+  --m-on-warning: #3f2e00;
+  --m-on-error: #690005;
+  --m-on-appeal: #4a0a78;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-serenity: var(--m-serenity);
+  --color-on-serenity: var(--m-on-serenity);
+  --color-primary: var(--m-primary);
+  --color-on-primary: var(--m-on-primary);
+  --color-primary-container: var(--m-primary-container);
+  --color-on-primary-container: var(--m-on-primary-container);
+  --color-primary-soft: var(--m-primary-soft);
+  --color-on-primary-soft: var(--m-on-primary-soft);
+  --color-secondary: var(--m-secondary);
+  --color-on-secondary: var(--m-on-secondary);
+  --color-secondary-container: var(--m-secondary-container);
+  --color-on-secondary-container: var(--m-on-secondary-container);
+  --color-tertiary: var(--m-tertiary);
+  --color-on-tertiary: var(--m-on-tertiary);
+  --color-tertiary-container: var(--m-tertiary-container);
+  --color-on-tertiary-container: var(--m-on-tertiary-container);
+  --color-background: var(--m-background);
+  --color-on-background: var(--m-on-background);
+  --color-surface: var(--m-surface);
+  --color-surface-dim: var(--m-surface-dim);
+  --color-surface-bright: var(--m-surface-bright);
+  --color-surface-container-lowest: var(--m-surface-container-lowest);
+  --color-surface-container-low: var(--m-surface-container-low);
+  --color-surface-container: var(--m-surface-container);
+  --color-surface-container-high: var(--m-surface-container-high);
+  --color-surface-container-highest: var(--m-surface-container-highest);
+  --color-on-surface: var(--m-on-surface);
+  --color-surface-variant: var(--m-surface-variant);
+  --color-on-surface-variant: var(--m-on-surface-variant);
+  --color-outline: var(--m-outline);
+  --color-outline-variant: var(--m-outline-variant);
+  --color-inverse-surface: var(--m-inverse-surface);
+  --color-inverse-on-surface: var(--m-inverse-on-surface);
+  --color-success: var(--m-success);
+  --color-on-success: var(--m-on-success);
+  --color-success-container: var(--m-success-container);
+  --color-on-success-container: var(--m-on-success-container);
+  --color-info: var(--m-info);
+  --color-on-info: var(--m-on-info);
+  --color-info-container: var(--m-info-container);
+  --color-on-info-container: var(--m-on-info-container);
+  --color-pending: var(--m-pending);
+  --color-on-pending: var(--m-on-pending);
+  --color-pending-container: var(--m-pending-container);
+  --color-on-pending-container: var(--m-on-pending-container);
+  --color-warning: var(--m-warning);
+  --color-on-warning: var(--m-on-warning);
+  --color-warning-container: var(--m-warning-container);
+  --color-on-warning-container: var(--m-on-warning-container);
+  --color-error: var(--m-error);
+  --color-on-error: var(--m-on-error);
+  --color-error-container: var(--m-error-container);
+  --color-on-error-container: var(--m-on-error-container);
+  --color-appeal: var(--m-appeal);
+  --color-on-appeal: var(--m-on-appeal);
+  --color-appeal-container: var(--m-appeal-container);
+  --color-on-appeal-container: var(--m-on-appeal-container);
+  --font-display: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
+  --font-headline: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
+  --font-title: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
+  --font-body: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
+  --font-label: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
+  --font-sans: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
+  --font-mono: var(--font-google-sans-code), var(--font-plex-sans-kr), monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@theme {
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-md: 16px;
+  --radius-lg: 20px;
+  --radius-xl: 24px;
+  --radius-full: 9999px;
+
+  --spacing-gutter-xs: 4px;
+  --spacing-gutter-sm: 8px;
+  --spacing-gutter-md: 16px;
+  --spacing-gutter-lg: 24px;
+  --spacing-gutter-xl: 32px;
+  --spacing-section: 40px;
+  --spacing-page-margin: 24px;
+  --spacing-mobile-margin: 16px;
+
+  --text-display-md: 2.25rem;
+  --text-display-md--line-height: 2.75rem;
+  --text-display-md--letter-spacing: -0.5px;
+  --text-display-md--font-weight: 700;
+  --text-display-md-mobile: 1.75rem;
+  --text-display-md-mobile--line-height: 2.25rem;
+  --text-display-md-mobile--letter-spacing: -0.25px;
+  --text-display-md-mobile--font-weight: 700;
+  --text-headline-lg: 1.5rem;
+  --text-headline-lg--line-height: 2rem;
+  --text-headline-lg--letter-spacing: -0.25px;
+  --text-headline-lg--font-weight: 700;
+  --text-headline-md: 1.25rem;
+  --text-headline-md--line-height: 1.75rem;
+  --text-headline-md--letter-spacing: -0.2px;
+  --text-headline-md--font-weight: 600;
+  --text-title-lg: 1.125rem;
+  --text-title-lg--line-height: 1.625rem;
+  --text-title-lg--letter-spacing: -0.15px;
+  --text-title-lg--font-weight: 600;
+  --text-title-md: 1rem;
+  --text-title-md--line-height: 1.5rem;
+  --text-title-md--letter-spacing: -0.1px;
+  --text-title-md--font-weight: 600;
+  --text-body-lg: 0.9375rem;
+  --text-body-lg--line-height: 1.375rem;
+  --text-body-lg--letter-spacing: 0px;
+  --text-body-lg--font-weight: 400;
+  --text-body-md: 0.875rem;
+  --text-body-md--line-height: 1.25rem;
+  --text-body-md--letter-spacing: 0px;
+  --text-body-md--font-weight: 400;
+  --text-body-sm: 0.8125rem;
+  --text-body-sm--line-height: 1.125rem;
+  --text-body-sm--letter-spacing: 0px;
+  --text-body-sm--font-weight: 400;
+  --text-label-lg: 0.875rem;
+  --text-label-lg--line-height: 1.25rem;
+  --text-label-lg--letter-spacing: 0px;
+  --text-label-lg--font-weight: 600;
+  --text-label-md: 0.75rem;
+  --text-label-md--line-height: 1rem;
+  --text-label-md--letter-spacing: 0.1px;
+  --text-label-md--font-weight: 500;
+  --text-label-sm: 0.6875rem;
+  --text-label-sm--line-height: 0.875rem;
+  --text-label-sm--letter-spacing: 0.2px;
+  --text-label-sm--font-weight: 500;
+  --text-mono-sm: 0.75rem;
+  --text-mono-sm--line-height: 1rem;
+  --text-mono-sm--letter-spacing: 0px;
+  --text-mono-sm--font-weight: 500;
+
+  --transition-duration-state-change: 120ms;
+  --transition-duration-surface-enter: 240ms;
+  --transition-duration-surface-exit: 160ms;
+  --ease-state-change: ease-out;
+  --ease-surface-enter: cubic-bezier(0.2, 0, 0, 1);
+  --ease-surface-exit: cubic-bezier(0.3, 0, 1, 1);
+
+  --animate-dialog-in: dialog-in 240ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-sheet-in: sheet-in 240ms cubic-bezier(0.2, 0, 0, 1);
+
+  @keyframes dialog-in {
+    from {
+      opacity: 0;
+      transform: scale(0.97);
+    }
+  }
+
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer base {
+  /* Stitch 원본은 Tailwind v3 기준이라 기본 테두리색과 버튼 커서를 맞춘다. */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--m-outline-variant);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  body {
+    background: var(--m-surface-container-low);
+    color: var(--m-on-surface);
+    word-break: keep-all;
+  }
+}
+
+.material-symbols-rounded {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 1em;
+  height: 1em;
+  line-height: 1 !important;
+  box-sizing: content-box;
+  overflow: hidden;
+  white-space: nowrap;
+  direction: ltr;
+  vertical-align: middle;
+  font-variation-settings: "FILL" 1, "wght" 500;
+  user-select: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
 }
