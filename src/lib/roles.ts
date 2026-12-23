@@ -67,6 +67,13 @@ export const roles: Record<Role, RoleConfig> = {
   },
 };
 
+/** 주소가 어느 역할의 화면인지 찾는다. */
+export function findRole(pathname: string) {
+  return (Object.keys(roles) as Role[]).find(
+    (role) => pathname === roles[role].home || pathname.startsWith(`${roles[role].home}/`),
+  );
+}
+
 /** 역할 홈은 정확히 일치할 때만, 나머지는 하위 경로까지 현재 메뉴로 본다. */
 export function isCurrentNav(href: string, pathname: string, home: string) {
   return href === home ? pathname === home : pathname === href || pathname.startsWith(`${href}/`);
