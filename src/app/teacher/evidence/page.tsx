@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -150,14 +151,7 @@ export default function TeacherEvidencePage() {
     <div className="flex-1 flex min-w-0">
       <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-md">
         <div className="flex flex-col gap-gutter-sm">
-          <nav
-            aria-label="경로"
-            className="flex items-center gap-gutter-xs font-label text-label-md text-on-surface-variant"
-          >
-            <span>교사</span>
-            <span aria-hidden="true">›</span>
-            <span className="text-on-surface">증빙 심사</span>
-          </nav>
+          <Breadcrumb items={["교사", "증빙 심사"]} />
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
             <h1 className="font-headline text-headline-lg text-on-surface">증빙 심사</h1>
             <div className="flex flex-wrap items-center gap-gutter-xs">

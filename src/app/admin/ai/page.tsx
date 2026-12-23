@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
@@ -48,14 +49,7 @@ export default function AdminAiPage() {
   return (
     <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
       <div className="flex flex-col gap-gutter-sm">
-        <nav
-          aria-label="경로"
-          className="flex items-center gap-gutter-xs font-label text-label-md text-on-surface-variant"
-        >
-          <span>관리자</span>
-          <span aria-hidden="true">›</span>
-          <span className="text-on-surface">AI 분석</span>
-        </nav>
+        <Breadcrumb items={["관리자", "AI 분석"]} />
         <div className="flex flex-wrap items-center gap-gutter-md">
           <h1 className="font-headline text-headline-lg text-on-surface">AI 분석</h1>
           <SegmentedTabs

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { EmptyRow } from "@/components/ui/table-rows";
 import { cn } from "@/lib/cn";
@@ -114,14 +115,7 @@ export function AuditLog({ aside }: { aside: React.ReactNode }) {
   return (
     <>
       <div className="flex flex-col gap-gutter-sm">
-        <nav
-          aria-label="경로"
-          className="flex items-center gap-gutter-xs font-label text-label-md text-on-surface-variant"
-        >
-          <span>관리자</span>
-          <span aria-hidden="true">›</span>
-          <span className="text-on-surface">감사 로그</span>
-        </nav>
+        <Breadcrumb items={["관리자", "감사 로그"]} />
         <div className="flex flex-wrap items-center gap-gutter-md">
           <h1 className="font-headline text-headline-lg text-on-surface">감사 로그</h1>
           <SegmentedTabs label="감사 로그 종류" size="sm" items={kindTabs} onChange={setTab} />

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -167,16 +168,7 @@ export default function StudentDetailPage() {
   return (
     <main className="flex-1 min-w-0 p-gutter-lg flex flex-col gap-gutter-lg">
       <div className="flex flex-col gap-gutter-sm">
-        <nav
-          aria-label="경로"
-          className="flex items-center gap-gutter-xs font-label text-label-md text-on-surface-variant"
-        >
-          <span>교사</span>
-          <span aria-hidden="true">›</span>
-          <span>담당 학생</span>
-          <span aria-hidden="true">›</span>
-          <span className="text-on-surface">김민준</span>
-        </nav>
+        <Breadcrumb items={["교사", "담당 학생", "김민준"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-md">
             <div className="w-12 h-12 rounded-full bg-serenity/40 text-on-serenity flex items-center justify-center font-headline text-headline-md shrink-0">

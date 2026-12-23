@@ -1,3 +1,4 @@
+import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { DialogId } from "@/components/dialogs/registry";
@@ -23,14 +24,7 @@ export function MyPage({ role }: { role: Role }) {
   return (
     <main className="flex-1 min-w-0 px-mobile-margin py-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md lg:gap-gutter-lg">
       <div className="flex flex-col gap-gutter-sm">
-        <nav
-          aria-label="경로"
-          className="flex items-center gap-gutter-xs font-label text-label-md text-on-surface-variant max-lg:hidden"
-        >
-          <span>{chips[0]}</span>
-          <span aria-hidden="true">›</span>
-          <span className="text-on-surface">마이페이지</span>
-        </nav>
+        <Breadcrumb items={[chips[0], "마이페이지"]} />
         <h1 className="font-headline text-display-md-mobile lg:text-headline-lg text-on-surface">
           마이페이지
         </h1>
