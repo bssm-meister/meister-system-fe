@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
-import { StatCard, type Stat } from "@/components/ui/stat-card";
+import { ListCard } from "@/components/ui/list-card";
+import { StatCard, StatTile, type Stat } from "@/components/ui/stat-card";
 import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = { title: "상벌점" };
@@ -93,15 +95,17 @@ const rows: Array<{
   },
 ];
 
-const ruleCaps: Array<{ text: string; value: string; badgeTone: BadgeTone; className?: string }> = [
-  { text: "교내 대회 운영 지원", value: "+6", badgeTone: "primary", className: "first:pt-0" },
-  { text: "학급 환경 정리 우수", value: "+3", badgeTone: "primary" },
-  { text: "방과후 자율학습 모범", value: "+2", badgeTone: "primary" },
-  { text: "수업 중 휴대전화 사용", value: "−5", badgeTone: "error" },
-  { text: "무단 지각 · 외출", value: "−5", badgeTone: "error" },
-  { text: "기숙사 점호 불참", value: "−3", badgeTone: "error" },
-  { text: "복장 · 단정 규정 미준수", value: "−2", badgeTone: "error", className: "last:pb-0" },
+const rules = [
+  { item: "교내 대회 운영 지원", points: 6 },
+  { item: "학급 환경 정리 우수", points: 3 },
+  { item: "방과후 자율학습 모범", points: 2 },
+  { item: "수업 중 휴대전화 사용", points: -5 },
+  { item: "무단 지각 · 외출", points: -5 },
+  { item: "기숙사 점호 불참", points: -3 },
+  { item: "복장 · 단정 규정 미준수", points: -2 },
 ];
+
+const tileClasses = ["bg-primary-soft/60", "bg-error-container/60", "bg-surface-container-low"];
 
 export default function StudentPointsPage() {
   return (
@@ -113,40 +117,67 @@ export default function StudentPointsPage() {
         </div>
         <section
           aria-label="상벌점 요약 지표"
-          className="grid grid-cols-4 gap-gutter-md items-stretch"
+          className="grid grid-cols-4 gap-gutter-md items-stretch max-lg:hidden"
         >
           {stats.map((stat) => (
             <StatCard key={stat.title} {...stat} />
           ))}
         </section>
-        <section
-          aria-label="벌점 알림 기준 안내"
-          className="bg-surface-container-lowest rounded-lg px-gutter-lg py-gutter-md"
-        >
-          <dl className="divide-y divide-outline-variant/40">
-            <div className="py-gutter-sm first:pt-0 flex items-center justify-between gap-gutter-md">
+        <Card aria-label="벌점 알림 기준 안내" className="gap-gutter-sm lg:py-gutter-md!">
+          <div className="grid grid-cols-3 gap-gutter-sm lg:hidden">
+            {stats.slice(0, 3).map((stat, index) => (
+              <StatTile
+                key={stat.title}
+                label={stat.title}
+                value={stat.value}
+                valueClass={stat.valueClass}
+                size="lg"
+                className={tileClasses[index]}
+              />
+            ))}
+          </div>
+          <dl className="divide-y divide-outline-variant/40 max-lg:pt-gutter-xs">
+            <div className="py-gutter-xs lg:pt-0 lg:pb-gutter-sm flex items-center justify-between gap-gutter-sm">
               <dt className="font-label text-label-md text-on-surface-variant">알림 기준</dt>
-              <dd className="font-body text-body-md text-on-surface tabular-nums">
+              <dd className="font-body text-body-sm lg:text-body-md text-on-surface tabular-nums">
                 10점 · 20점 정담임·부담임
               </dd>
             </div>
-            <div className="py-gutter-sm last:pb-0 flex items-center justify-between gap-gutter-md">
-              <dt className="font-label text-label-md text-on-surface-variant">다음 단계까지</dt>
-              <dd className="font-title text-title-md text-warning tabular-nums">2점</dd>
+            <div className="pt-gutter-xs lg:pt-gutter-sm flex items-center justify-between gap-gutter-sm">
+              <dt className="font-label text-label-md text-on-surface-variant">
+                다음 단계까지<span className="lg:hidden"> (누적 벌점 8점)</span>
+              </dt>
+              <dd className="font-label text-label-lg lg:font-title lg:text-title-md text-warning tabular-nums">
+                2점
+              </dd>
             </div>
           </dl>
-        </section>
+        </Card>
         <section
           aria-label="부여 이력"
-          className="bg-surface-container-lowest rounded-lg overflow-hidden flex flex-col"
+          className="lg:bg-surface-container-lowest lg:rounded-lg overflow-hidden flex flex-col max-lg:gap-gutter-sm"
         >
-          <div className="px-gutter-lg py-gutter-md border-b border-outline-variant/40 flex items-center justify-between gap-gutter-sm">
-            <h2 className="font-title text-title-lg text-on-surface">부여 이력</h2>
+          <div className="lg:px-gutter-lg lg:py-gutter-md lg:border-b border-outline-variant/40 flex items-center justify-between gap-gutter-sm">
+            <h2 className="font-title text-title-md lg:text-title-lg text-on-surface">부여 이력</h2>
             <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-              4건
+              {rows.length}건
             </span>
           </div>
-          <div>
+          <div className="flex flex-col gap-gutter-sm lg:hidden">
+            {rows.map((item) => (
+              <ListCard
+                key={item.date}
+                title={item.item}
+                caption={`${item.date} · ${item.grantedBy}`}
+                trailing={
+                  <Badge tone={item.kindTone} size="sm" className="text-label-md! tabular-nums">
+                    {item.kind} {item.score}
+                  </Badge>
+                }
+              />
+            ))}
+          </div>
+          <div className="max-lg:hidden">
             <table className="w-full border-collapse text-left">
               <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
                 <tr>
@@ -198,25 +229,27 @@ export default function StudentPointsPage() {
         </section>
       </PageMain>
       <SidePanel label="생활규정 주요 항목 패널" className="lg:w-[380px]">
-        <div className="flex flex-col gap-gutter-lg">
-          <div className="pb-gutter-md border-b border-outline-variant/40">
-            <span className="font-label text-label-md text-on-surface-variant">생활규정 기준</span>
-            <h2 className="font-headline text-headline-md text-on-surface mt-0.5">
+        <div className="flex flex-col gap-gutter-sm lg:gap-gutter-lg">
+          <div className="pb-gutter-xs lg:pb-gutter-md border-b border-outline-variant/40">
+            <span className="font-label text-label-sm lg:text-label-md text-on-surface-variant">
+              생활규정 기준
+            </span>
+            <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface lg:mt-0.5">
               생활규정 주요 항목
             </h2>
           </div>
           <ul className="divide-y divide-outline-variant/40">
-            {ruleCaps.map((item) => (
+            {rules.map(({ item, points }) => (
               <li
-                key={item.text}
-                className={cn(
-                  "py-gutter-sm flex items-center justify-between gap-gutter-sm",
-                  item.className,
-                )}
+                key={item}
+                className="py-gutter-xs lg:py-gutter-sm first:pt-0 last:pb-0 flex items-center justify-between gap-gutter-sm"
               >
-                <span className="font-body text-body-md text-on-surface">{item.text}</span>
-                <Badge tone={item.badgeTone} className="tabular-nums shrink-0">
-                  {item.value}
+                <span className="font-body text-body-md text-on-surface">{item}</span>
+                <Badge
+                  tone={points > 0 ? "primary" : "error"}
+                  className="tabular-nums shrink-0 max-lg:py-0.5"
+                >
+                  {points > 0 ? `+${points}` : `−${-points}`}
                 </Badge>
               </li>
             ))}
@@ -224,7 +257,7 @@ export default function StudentPointsPage() {
         </div>
         <div
           role="note"
-          className="rounded-lg bg-info-container/60 p-gutter-md flex items-start gap-gutter-sm"
+          className="rounded-lg bg-info-container/60 p-gutter-md flex items-start gap-gutter-sm max-lg:hidden"
         >
           <Icon name="info" className="text-[18px] text-info mt-0.5 shrink-0" />
           <p className="font-body text-body-sm text-on-info-container text-pretty">
