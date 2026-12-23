@@ -48,7 +48,9 @@ export function DialogFrame({
       className={cn(
         "m-auto w-full max-h-[calc(100dvh-48px)] flex flex-col overflow-y-auto bg-surface-container-high text-on-surface shadow-xl",
         "rounded-[28px] animate-dialog-in backdrop:bg-black/[0.32]",
-        "max-md:mb-0 max-md:max-w-none! max-md:max-h-[92dvh] max-md:rounded-b-none max-md:animate-sheet-in",
+        "max-md:mb-0 max-md:max-w-none! max-md:max-h-[92dvh] max-md:rounded-t-xl max-md:rounded-b-none max-md:bg-surface-container-low max-md:animate-sheet-in",
+        // 시트 위쪽의 손잡이
+        "max-md:before:absolute max-md:before:top-3 max-md:before:left-1/2 max-md:before:-translate-x-1/2 max-md:before:w-9 max-md:before:h-1 max-md:before:rounded-full max-md:before:bg-outline-variant",
         className,
       )}
     >
