@@ -1,4 +1,5 @@
 import { BrandMark } from "@/components/shell/brand-mark";
+import { PlainBar } from "@/components/shell/plain-bar";
 import { cn } from "@/lib/cn";
 import { Stepper } from "./stepper";
 
@@ -28,7 +29,9 @@ export function AuthPage({
   return (
     <div className="min-h-screen flex flex-col bg-surface md:bg-surface-container-low">
       {mobileHeader === "bar" ? (
-        <MobileBar user={user} />
+        <PlainBar className="md:hidden">
+          {user ? <UserAvatar user={user} className="w-8 h-8" /> : null}
+        </PlainBar>
       ) : (
         <MobileHero compact={mobileHeader === "heroCompact"} />
       )}
@@ -108,18 +111,6 @@ function MobileHero({ compact }: { compact: boolean }) {
         <p className="font-display text-display-md">마이스터 인증제</p>
       </div>
     </div>
-  );
-}
-
-function MobileBar({ user }: { user: AuthPageProps["user"] }) {
-  return (
-    <header className="sticky top-0 z-20 h-14 px-mobile-margin flex items-center justify-between gap-gutter-sm bg-surface-container-lowest border-b border-outline-variant/40 md:hidden">
-      <div className="flex items-center gap-gutter-sm min-w-0">
-        <BrandMark size="sm" />
-        <span className="font-title text-title-md truncate">마이스터 인증제</span>
-      </div>
-      {user ? <UserAvatar user={user} className="w-8 h-8" /> : null}
-    </header>
   );
 }
 
