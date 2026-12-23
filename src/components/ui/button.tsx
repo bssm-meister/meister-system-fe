@@ -34,6 +34,8 @@ type ButtonStyle = {
   size?: keyof typeof sizes;
   label?: keyof typeof labels;
   pill?: boolean;
+  /** 모바일에서 제목 옆에 놓일 만큼 작게 만든다 */
+  smallOnMobile?: boolean;
   className?: string;
 };
 
@@ -42,6 +44,7 @@ export function buttonClass({
   size = "md",
   label = "lg",
   pill = false,
+  smallOnMobile = false,
   className,
 }: ButtonStyle = {}) {
   return cn(
@@ -53,6 +56,8 @@ export function buttonClass({
     variants[variant],
     sizes[size],
     labels[label],
+    smallOnMobile &&
+      "gap-gutter-xs max-lg:min-h-9 max-lg:px-gutter-sm max-lg:py-gutter-xs max-lg:rounded-sm max-lg:text-label-md",
     className,
   );
 }
@@ -70,13 +75,14 @@ export function Button({
   size,
   label,
   pill,
+  smallOnMobile,
   className,
   dialog,
   closesDialog,
   type = "button",
   ...props
 }: ButtonProps) {
-  const classes = buttonClass({ variant, size, label, pill, className });
+  const classes = buttonClass({ variant, size, label, pill, smallOnMobile, className });
 
   if (dialog) return <DialogButton dialog={dialog} className={classes} {...props} />;
   if (closesDialog) return <DialogCloseButton className={classes} {...props} />;

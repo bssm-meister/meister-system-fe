@@ -1,7 +1,7 @@
 import { cn } from "@/lib/cn";
 
 type ListCardProps = {
-  title: string;
+  title: React.ReactNode;
   caption: React.ReactNode;
   /** 카드를 누르는 것과 따로 동작하는 왼쪽 체크박스 */
   leading?: React.ReactNode;
