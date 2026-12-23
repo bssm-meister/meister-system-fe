@@ -1,0 +1,73 @@
+import type { DialogId } from "@/components/dialogs/registry";
+
+export type Role = "student" | "teacher" | "admin";
+
+export type NavItem = {
+  href: string;
+  label: string;
+  icon: string;
+  badge?: number;
+};
+
+export type RoleConfig = {
+  home: string;
+  nav: NavItem[];
+  cta: { label: string; icon: string; dialog: DialogId };
+  /** 화면에 주 버튼이 따로 없어 메뉴의 버튼을 강조하는 경로 */
+  primaryCtaPaths: string[];
+  scope: string;
+  user: { name: string; caption?: string; initials: string };
+};
+
+export const roles: Record<Role, RoleConfig> = {
+  student: {
+    home: "/student",
+    nav: [
+      { href: "/student", label: "내 현황", icon: "dashboard" },
+      { href: "/student/evidence", label: "증빙 내역", icon: "fact_check", badge: 1 },
+      { href: "/student/volunteer", label: "봉사시간", icon: "volunteer_activism" },
+      { href: "/student/points", label: "상벌점", icon: "stars" },
+      { href: "/student/ai", label: "AI 인증 코치", icon: "smart_toy" },
+    ],
+    cta: { label: "증빙 제출", icon: "upload_file", dialog: "evidence-submit" },
+    primaryCtaPaths: ["/student", "/student/points"],
+    scope: "학생 · 2학년 1반",
+    user: { name: "김서연", caption: "2114", initials: "서연" },
+  },
+  teacher: {
+    home: "/teacher",
+    nav: [
+      { href: "/teacher", label: "대시보드", icon: "dashboard" },
+      { href: "/teacher/evidence", label: "증빙 심사", icon: "fact_check", badge: 12 },
+      { href: "/teacher/volunteer", label: "봉사시간", icon: "volunteer_activism" },
+      { href: "/teacher/students", label: "담당 학생", icon: "groups" },
+      { href: "/teacher/points", label: "상벌점 관리", icon: "stars" },
+      { href: "/teacher/ai", label: "AI 교사 도우미", icon: "smart_toy" },
+    ],
+    cta: { label: "실적 등록", icon: "add_circle", dialog: "record-register" },
+    primaryCtaPaths: ["/teacher"],
+    scope: "정담임 · 2학년 1반",
+    user: { name: "이서연 선생님", initials: "이" },
+  },
+  admin: {
+    home: "/admin",
+    nav: [
+      { href: "/admin", label: "대시보드", icon: "dashboard" },
+      { href: "/admin/criteria", label: "인증 기준", icon: "tune" },
+      { href: "/admin/promotion", label: "진급·졸업", icon: "school" },
+      { href: "/admin/users", label: "사용자·명단", icon: "manage_accounts" },
+      { href: "/admin/import", label: "NEIS·일괄 등록", icon: "upload_file" },
+      { href: "/admin/audit", label: "감사 로그", icon: "history" },
+      { href: "/admin/ai", label: "AI 분석", icon: "smart_toy" },
+    ],
+    cta: { label: "학년도 생성", icon: "add_circle", dialog: "year-create" },
+    primaryCtaPaths: ["/admin", "/admin/ai"],
+    scope: "관리자",
+    user: { name: "관리자", initials: "관" },
+  },
+};
+
+/** 역할 홈은 정확히 일치할 때만, 나머지는 하위 경로까지 현재 메뉴로 본다. */
+export function isCurrentNav(href: string, pathname: string, home: string) {
+  return href === home ? pathname === home : pathname === href || pathname.startsWith(`${href}/`);
+}
