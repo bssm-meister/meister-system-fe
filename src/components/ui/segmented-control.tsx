@@ -15,6 +15,7 @@ type SegmentedControlProps = {
   items: Segment[];
   defaultIndex?: number;
   size?: "md" | "lg";
+  onChange?: (index: number) => void;
 };
 
 /** 둘 중 하나를 고르는 입력. 선택 상태는 라디오가 갖고 있어 폼 값으로도 쓸 수 있다. */
@@ -23,6 +24,7 @@ export function SegmentedControl({
   items,
   defaultIndex = 0,
   size = "md",
+  onChange,
 }: SegmentedControlProps) {
   const name = useId();
   const segment = cn(
@@ -62,6 +64,7 @@ export function SegmentedControl({
               name={name}
               value={item.label}
               defaultChecked={index === defaultIndex}
+              onChange={onChange ? () => onChange(index) : undefined}
               className="peer sr-only"
             />
             <Icon name="check" className="hidden peer-checked:block text-[16px] text-primary" />
