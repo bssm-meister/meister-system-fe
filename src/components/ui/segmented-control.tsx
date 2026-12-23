@@ -8,6 +8,8 @@ export type Segment = {
   label: string;
   /** 같은 자리에서 다른 다이얼로그로 넘어가는 선택지 */
   dialog?: DialogId;
+  /** 벌점처럼 고르면 붉게 보여야 하는 선택지 */
+  tone?: "error";
 };
 
 type SegmentedControlProps = {
@@ -56,7 +58,8 @@ export function SegmentedControl({
             key={item.label}
             className={cn(
               segment,
-              "relative has-checked:bg-surface-container-lowest has-checked:text-on-surface has-focus-visible:ring-2 has-focus-visible:ring-primary",
+              "relative has-checked:bg-surface-container-lowest has-focus-visible:ring-2 has-focus-visible:ring-primary",
+              item.tone === "error" ? "has-checked:text-error" : "has-checked:text-on-surface",
             )}
           >
             <input
@@ -67,7 +70,13 @@ export function SegmentedControl({
               onChange={onChange ? () => onChange(index) : undefined}
               className="peer sr-only"
             />
-            <Icon name="check" className="hidden peer-checked:block text-[16px] text-primary" />
+            <Icon
+              name="check"
+              className={cn(
+                "hidden peer-checked:block text-[16px]",
+                item.tone === "error" ? "text-error" : "text-primary",
+              )}
+            />
             {item.label}
           </label>
         ),
