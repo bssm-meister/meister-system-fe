@@ -1,3 +1,4 @@
+import type { CertificateData } from "@/components/dialogs/certificate-print-dialog";
 import type { EvidenceDetailData } from "@/components/dialogs/evidence-detail-dialog";
 import type { BadgeTone } from "@/components/ui/badge";
 
@@ -111,6 +112,13 @@ export const evidences: Evidence[] = [
     submittedAt: "2026.11.21",
   },
 ];
+
+/** 인증서 인쇄 다이얼로그에 넘길 값 */
+export const certificate: CertificateData = {
+  student: "김서연",
+  score: "714 / 900",
+  grade: "S등급 · 인증 수여",
+};
 
 /** 증빙 상세 다이얼로그에 넘길 값 */
 export function toEvidenceDetail(evidence: Evidence): EvidenceDetailData {

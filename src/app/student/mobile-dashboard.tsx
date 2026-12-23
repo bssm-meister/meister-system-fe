@@ -2,9 +2,10 @@ import Link from "next/link";
 import { DialogButton } from "@/components/dialogs/dialog-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Fab } from "@/components/ui/fab";
 import { Icon } from "@/components/ui/icon";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import { areas, evidences, toEvidenceDetail } from "./certification";
+import { areas, certificate, evidences, toEvidenceDetail } from "./certification";
 
 const recentEvidences = evidences.slice(0, 3);
 
@@ -137,6 +138,7 @@ export function MobileDashboard() {
           ))}
         </ul>
       </section>
+      <Fab icon="print" label="인증서" dialog="certificate-print" dialogData={certificate} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { DialogButton } from "@/components/dialogs/dialog-button";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle, SplitPage } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { cn } from "@/lib/cn";
-import { areas } from "./certification";
+import { areas, certificate } from "./certification";
 import { EvidenceWorkspace } from "./evidence-workspace";
 import { MobileDashboard } from "./mobile-dashboard";
 
@@ -115,9 +116,19 @@ export default function StudentDashboardPage() {
         >
           <div className="flex items-center justify-between">
             <h2 className="font-headline text-headline-md text-on-surface">5개 영역별 인증 점수</h2>
-            <span className="font-body text-body-md text-on-surface-variant tabular-nums">
-              합계 714 / 900점
-            </span>
+            <div className="flex items-center gap-gutter-md">
+              <DialogButton
+                dialog="certificate-print"
+                dialogData={certificate}
+                className="inline-flex items-center gap-gutter-xs font-label text-label-lg text-primary hover:underline"
+              >
+                <Icon name="print" className="text-[18px]" />
+                인증서 인쇄
+              </DialogButton>
+              <span className="font-body text-body-md text-on-surface-variant tabular-nums">
+                합계 714 / 900점
+              </span>
+            </div>
           </div>
           <div className="grid grid-cols-5 gap-gutter-sm items-stretch">
             {areas.map((area) => (

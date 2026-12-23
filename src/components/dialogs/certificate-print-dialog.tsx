@@ -1,16 +1,28 @@
+"use client";
+
 import { Button } from "@/components/ui/button";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { cn } from "@/lib/cn";
 
-const items = [
-  { caption: "성명", label: "김민준", className: "text-on-surface" },
-  { caption: "종합 점수", label: "714 / 900", className: "text-primary tabular-nums" },
-  { caption: "등급", label: "S등급 · 인증 수여", className: "text-success" },
-];
+export type CertificateData = { student: string; score: string; grade: string };
+
+const example: CertificateData = {
+  student: "김민준",
+  score: "714 / 900",
+  grade: "S등급 · 인증 수여",
+};
 
 export default function CertificatePrintDialog() {
+  const { student, score, grade } = useDialogData(example);
+  const items = [
+    { caption: "성명", label: student, className: "text-on-surface" },
+    { caption: "종합 점수", label: score, className: "text-primary tabular-nums" },
+    { caption: "등급", label: grade, className: "text-success" },
+  ];
+
   return (
     <DialogFrame
       labelledBy="cert-print-title"
@@ -83,7 +95,7 @@ export default function CertificatePrintDialog() {
         <Button variant="text" size="compact" pill closesDialog>
           취소
         </Button>
-        <Button variant="primary" size="md" pill className="gap-gutter-sm">
+        <Button variant="primary" size="md" pill closesDialog className="gap-gutter-sm">
           <Icon name="print" className="text-[18px]" />
           인쇄
         </Button>
