@@ -1,38 +1,13 @@
 import type { Metadata } from "next";
-import { Breadcrumb } from "@/components/shell/breadcrumb";
-import { PageMain, PageTitle } from "@/components/shell/page-layout";
-import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
-import { SegmentedTabs } from "@/components/ui/segmented-tabs";
-import { VolunteerTable } from "./volunteer-table";
+import { PageMain } from "@/components/shell/page-layout";
+import { VolunteerHours } from "./volunteer-hours";
 
 export const metadata: Metadata = { title: "봉사시간" };
 
 export default function TeacherVolunteerPage() {
   return (
     <PageMain>
-      <div className="flex flex-col gap-gutter-sm">
-        <Breadcrumb items={["교사", "봉사시간"]} />
-        <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-          <div className="flex flex-wrap items-center gap-gutter-md">
-            <PageTitle>봉사시간</PageTitle>
-            <SegmentedTabs
-              label="봉사시간 관리 보기"
-              size="lg"
-              items={[
-                { label: "학생별 누적" },
-                { label: "신청 심사", count: "7" },
-                { label: "직접 부여·징계 봉사" },
-              ]}
-            />
-          </div>
-          <Button variant="primary" size="md" dialog="volunteer-grant" className="gap-gutter-xs">
-            <Icon name="group_add" className="text-[18px]" />
-            봉사시간 일괄 부여
-          </Button>
-        </div>
-      </div>
-      <VolunteerTable />
+      <VolunteerHours />
     </PageMain>
   );
 }
