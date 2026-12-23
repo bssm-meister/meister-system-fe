@@ -2,15 +2,20 @@ import dynamic from "next/dynamic";
 
 export const dialogRegistry = {
   "appeal-create": dynamic(() => import("./appeal-create-dialog")),
+  "appeal-review": dynamic(() => import("./appeal-review-dialog")),
   "certificate-print": dynamic(() => import("./certificate-print-dialog")),
+  "committee-confirm": dynamic(() => import("./committee-confirm-dialog")),
   "delete-confirm": dynamic(() => import("./delete-confirm-dialog")),
   "email-change": dynamic(() => import("./email-change-dialog")),
   "email-otp": dynamic(() => import("./email-otp-dialog")),
   "evidence-detail": dynamic(() => import("./evidence-detail-dialog")),
   "evidence-resubmit": dynamic(() => import("./evidence-resubmit-dialog")),
+  "evidence-review": dynamic(() => import("./evidence-review-dialog")),
   "evidence-submit": dynamic(() => import("./evidence-submit-dialog")),
   "password-change": dynamic(() => import("./password-change-dialog")),
+  "record-register": dynamic(() => import("./record-register-dialog")),
   "session-expired": dynamic(() => import("./session-expired-dialog")),
+  "temp-item-create": dynamic(() => import("./temp-item-create-dialog")),
   "terms-view": dynamic(() => import("./terms-view-dialog")),
 };
 
