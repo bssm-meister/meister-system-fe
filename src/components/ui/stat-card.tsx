@@ -24,20 +24,25 @@ export function StatCard({
   valueClass = "text-on-surface",
 }: Stat) {
   return (
-    <article className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm">
+    <article className="h-full bg-surface-container-lowest rounded-md lg:rounded-lg max-lg:border border-outline-variant/60 p-gutter-md flex flex-col justify-between gap-1 lg:gap-gutter-sm">
       <div className="flex items-center justify-between gap-gutter-xs">
         <div className="flex flex-col text-on-surface-variant">
-          <span className="font-title text-title-md">{title}</span>
+          <span className="font-label text-label-md lg:font-title lg:text-title-md">{title}</span>
           {scope ? <span className="font-label text-label-md">{scope}</span> : null}
         </div>
         <div
-          className={cn("w-8 h-8 rounded-md flex items-center justify-center shrink-0", iconClass)}
+          className={cn(
+            "w-8 h-8 rounded-md flex items-center justify-center shrink-0 max-lg:hidden",
+            iconClass,
+          )}
         >
           <Icon name={icon} className="text-[18px]" />
         </div>
       </div>
       <div className="flex items-baseline gap-gutter-xs tabular-nums whitespace-nowrap">
-        <span className={cn("font-headline text-headline-lg", valueClass)}>{value}</span>
+        <span className={cn("font-headline text-headline-md lg:text-headline-lg", valueClass)}>
+          {value}
+        </span>
         {unit ? (
           <span className="font-title text-title-md text-on-surface-variant">{unit}</span>
         ) : null}
