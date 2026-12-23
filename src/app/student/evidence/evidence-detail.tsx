@@ -1,0 +1,197 @@
+import { SidePanel } from "@/components/shell/page-layout";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/cn";
+import { statusConfig, type Evidence } from "./evidences";
+
+const steps = ["온라인 입력", "확인 평가", "인증위 심의", "학교장 수여"];
+
+export function EvidenceDetail({
+  evidence,
+  ref,
+}: {
+  evidence: Evidence;
+  ref?: React.Ref<HTMLElement>;
+}) {
+  const { tone, completedSteps, action } = statusConfig[evidence.status];
+
+  return (
+    <SidePanel ref={ref} label="선택된 증빙 상세 패널" className="lg:w-[400px]">
+      <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
+        <div className="flex items-start justify-between gap-gutter-sm pb-gutter-sm lg:pb-gutter-md border-b border-outline-variant/40">
+          <div className="flex flex-col gap-0.5 lg:gap-gutter-xs min-w-0">
+            <span className="font-label text-label-md text-on-surface-variant">증빙 상세 정보</span>
+            <h2 className="font-title text-title-lg lg:font-headline lg:text-headline-lg text-on-surface text-balance">
+              {evidence.title}
+            </h2>
+          </div>
+          <Badge tone={tone} className="shrink-0 whitespace-nowrap lg:mt-1">
+            {evidence.status}
+          </Badge>
+        </div>
+        <div className="flex flex-col gap-gutter-xs">
+          <span className="font-label text-label-md text-on-surface-variant max-lg:hidden">
+            인증 진행 단계
+          </span>
+          <ol aria-label="인증 진행 단계" className="grid grid-cols-4 gap-gutter-xs">
+            {steps.map((step, index) => (
+              <Step
+                key={step}
+                number={index + 1}
+                label={step}
+                completed={index < completedSteps}
+                nextCompleted={index + 1 < completedSteps}
+                last={index === steps.length - 1}
+              />
+            ))}
+          </ol>
+        </div>
+        <dl className="grid grid-cols-2 gap-gutter-sm lg:gap-gutter-md bg-surface-container-low rounded-md lg:rounded-lg p-gutter-md">
+          <Meta label="영역/항목" strong>
+            {evidence.area} / {evidence.item}
+          </Meta>
+          <Meta label="제출일">{evidence.submittedAt}</Meta>
+          <Meta label="인정 점수" strong>
+            {evidence.score === undefined ? "심사 전" : `${evidence.score}점`}
+          </Meta>
+          <Meta label="심사 교사">이서연</Meta>
+        </dl>
+        <div className="flex flex-col gap-gutter-xs">
+          <span className="font-label text-label-md text-on-surface-variant max-lg:hidden">
+            첨부파일
+          </span>
+          <div className="flex items-center justify-between gap-gutter-sm p-gutter-sm lg:p-gutter-md rounded-md bg-surface-container-low">
+            <div className="flex items-center gap-gutter-sm min-w-0">
+              <div className="w-8 h-8 rounded-sm bg-primary-soft text-primary flex items-center justify-center shrink-0">
+                <Icon name="description" className="text-[18px]" />
+              </div>
+              <div className="min-w-0">
+                <div className="font-body text-body-md text-on-surface truncate">
+                  {evidence.file.name}
+                </div>
+                <div className="font-label text-label-md text-on-surface-variant tabular-nums">
+                  {evidence.file.size}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="첨부파일 열기"
+              className="max-lg:px-gutter-sm max-lg:py-gutter-xs font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap"
+            >
+              <span className="max-lg:hidden">첨부파일 </span>열기
+            </button>
+          </div>
+          <p className="font-body text-body-sm text-on-surface-variant max-lg:hidden">
+            첨부파일은 60초 동안 유효한 일회용 링크로 열립니다.
+          </p>
+        </div>
+        <div className="flex flex-col gap-gutter-sm max-lg:hidden">
+          <span className="font-label text-label-md text-on-surface-variant">처리 이력</span>
+          <ul className="divide-y divide-outline-variant/40">
+            {evidence.history.map((entry) => (
+              <li
+                key={entry.at}
+                className="py-gutter-sm first:pt-0 last:pb-0 flex items-start justify-between gap-gutter-sm"
+              >
+                <div className="flex flex-col gap-gutter-xs">
+                  <span className="font-body text-body-sm text-on-surface">{entry.text}</span>
+                  <span className="font-label text-label-md text-on-surface-variant">
+                    {entry.by}
+                  </span>
+                </div>
+                <span className="font-label text-label-md text-on-surface-variant tabular-nums shrink-0">
+                  {entry.at}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+      {action ? (
+        <div className="lg:pt-gutter-md lg:border-t lg:border-outline-variant/40">
+          <Button
+            variant="secondary"
+            size="compact"
+            dialog={action.dialog}
+            className={cn("w-full", action.destructive && "text-error!")}
+          >
+            {action.label}
+          </Button>
+        </div>
+      ) : null}
+    </SidePanel>
+  );
+}
+
+function Step({
+  number,
+  label,
+  completed,
+  nextCompleted,
+  last,
+}: {
+  number: number;
+  label: string;
+  completed: boolean;
+  nextCompleted: boolean;
+  last: boolean;
+}) {
+  return (
+    <li className="flex flex-col gap-gutter-xs">
+      <div className="flex items-center gap-gutter-xs">
+        <span
+          className={cn(
+            "w-5 h-5 lg:w-6 lg:h-6 rounded-full inline-flex items-center justify-center font-label text-label-sm lg:text-label-md tabular-nums shrink-0",
+            completed
+              ? "bg-success text-on-success"
+              : "bg-surface-container-high text-on-surface-variant",
+          )}
+        >
+          {completed ? <Icon name="check" className="text-[13px] lg:text-[14px]" /> : number}
+        </span>
+        {last ? null : (
+          <span
+            className={cn("flex-1 h-0.5", nextCompleted ? "bg-success" : "bg-outline-variant/40")}
+          />
+        )}
+      </div>
+      <span
+        className={cn(
+          "font-label text-label-sm lg:text-label-md lg:leading-tight",
+          completed ? "text-on-surface" : "text-on-surface-variant",
+        )}
+      >
+        {label}
+        {completed ? <span className="sr-only"> 완료</span> : null}
+      </span>
+    </li>
+  );
+}
+
+function Meta({
+  label,
+  strong = false,
+  children,
+}: {
+  label: string;
+  strong?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <dt className="font-label text-label-sm lg:text-label-md text-on-surface-variant">{label}</dt>
+      <dd
+        className={cn(
+          "text-on-surface mt-0.5 tabular-nums",
+          strong
+            ? "font-label text-label-lg lg:font-title lg:text-title-md"
+            : "font-body text-body-md",
+        )}
+      >
+        {children}
+      </dd>
+    </div>
+  );
+}

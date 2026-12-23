@@ -60,16 +60,18 @@ type SidePanelProps = {
   label: string;
   /** 데스크톱에서의 폭. lg: 접두사를 붙여 넘긴다. */
   className?: string;
+  ref?: React.Ref<HTMLElement>;
   children: React.ReactNode;
 };
 
-export function SidePanel({ label, className, children }: SidePanelProps) {
+export function SidePanel({ label, className, ref, children }: SidePanelProps) {
   return (
     <aside
+      ref={ref}
       aria-label={label}
       className={cn(
         "bg-surface-container-lowest border-outline-variant/60 flex flex-col",
-        "max-lg:mx-mobile-margin max-lg:mb-gutter-md max-lg:p-gutter-md max-lg:rounded-md max-lg:border max-lg:gap-gutter-md",
+        "max-lg:mx-mobile-margin max-lg:mb-gutter-md max-lg:p-gutter-md max-lg:rounded-md max-lg:border max-lg:gap-gutter-md max-lg:scroll-mt-[72px]",
         "lg:shrink-0 lg:justify-between lg:gap-gutter-lg lg:p-gutter-lg lg:border-l lg:border-outline-variant/40",
         className,
       )}
