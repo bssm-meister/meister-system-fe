@@ -3,32 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePanelScroll } from "@/components/shell/use-panel-scroll";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { SelectableRow, EmptyRow } from "@/components/ui/table-rows";
 import { cn } from "@/lib/cn";
-
-type Status = "인증 가능" | "검토중" | "보완 필요";
-
-type Student = {
-  no: string;
-  id: string;
-  name: string;
-  total: number;
-  threeYearTotal: string;
-  volunteer: number;
-  demerit: number;
-  status: Status;
-  areas: Array<{ name: string; score: number; grade: string }>;
-};
-
-const statusTone: Record<Status, BadgeTone> = {
-  "인증 가능": "success",
-  검토중: "info",
-  "보완 필요": "warning",
-};
+import { statusTone, students, type Student } from "./students";
 
 const columns = [
   { caption: "번호" },
@@ -41,145 +22,6 @@ const columns = [
   { caption: "인증 상태" },
 ];
 
-const students: Student[] = [
-  {
-    no: "02",
-    id: "2102",
-    name: "강민서",
-    total: 798,
-    threeYearTotal: "1,612",
-    volunteer: 79,
-    demerit: 2,
-    status: "검토중",
-    areas: [
-      { name: "직업기초능력", score: 84, grade: "A" },
-      { name: "전문기술역량", score: 262, grade: "S" },
-      { name: "인성/직업의식", score: 164, grade: "A" },
-      { name: "인문학적 소양", score: 172, grade: "S" },
-      { name: "외국어 능력", score: 116, grade: "B" },
-    ],
-  },
-  {
-    no: "04",
-    id: "2104",
-    name: "정우진",
-    total: 642,
-    threeYearTotal: "1,290",
-    volunteer: 48,
-    demerit: 21,
-    status: "보완 필요",
-    areas: [
-      { name: "직업기초능력", score: 70, grade: "B" },
-      { name: "전문기술역량", score: 218, grade: "A" },
-      { name: "인성/직업의식", score: 138, grade: "B" },
-      { name: "인문학적 소양", score: 152, grade: "A" },
-      { name: "외국어 능력", score: 64, grade: "미달" },
-    ],
-  },
-  {
-    no: "07",
-    id: "2107",
-    name: "김민준",
-    total: 714,
-    threeYearTotal: "1,448",
-    volunteer: 62,
-    demerit: 8,
-    status: "보완 필요",
-    areas: [
-      { name: "직업기초능력", score: 76, grade: "A" },
-      { name: "전문기술역량", score: 248, grade: "S" },
-      { name: "인성/직업의식", score: 150, grade: "A" },
-      { name: "인문학적 소양", score: 168, grade: "S" },
-      { name: "외국어 능력", score: 72, grade: "미달" },
-    ],
-  },
-  {
-    no: "08",
-    id: "2108",
-    name: "박서준",
-    total: 756,
-    threeYearTotal: "1,520",
-    volunteer: 55,
-    demerit: 3,
-    status: "검토중",
-    areas: [
-      { name: "직업기초능력", score: 80, grade: "A" },
-      { name: "전문기술역량", score: 250, grade: "S" },
-      { name: "인성/직업의식", score: 158, grade: "A" },
-      { name: "인문학적 소양", score: 160, grade: "A" },
-      { name: "외국어 능력", score: 108, grade: "B" },
-    ],
-  },
-  {
-    no: "12",
-    id: "2112",
-    name: "한소희",
-    total: 824,
-    threeYearTotal: "1,690",
-    volunteer: 90,
-    demerit: 12,
-    status: "인증 가능",
-    areas: [
-      { name: "직업기초능력", score: 88, grade: "S" },
-      { name: "전문기술역량", score: 272, grade: "S" },
-      { name: "인성/직업의식", score: 168, grade: "A" },
-      { name: "인문학적 소양", score: 174, grade: "S" },
-      { name: "외국어 능력", score: 122, grade: "A" },
-    ],
-  },
-  {
-    no: "14",
-    id: "2114",
-    name: "김서연",
-    total: 842,
-    threeYearTotal: "1,734",
-    volunteer: 92,
-    demerit: 0,
-    status: "인증 가능",
-    areas: [
-      { name: "직업기초능력", score: 92, grade: "S" },
-      { name: "전문기술역량", score: 280, grade: "S" },
-      { name: "인성/직업의식", score: 170, grade: "A" },
-      { name: "인문학적 소양", score: 176, grade: "S" },
-      { name: "외국어 능력", score: 124, grade: "A" },
-    ],
-  },
-  {
-    no: "15",
-    id: "2115",
-    name: "최유진",
-    total: 868,
-    threeYearTotal: "1,786",
-    volunteer: 104,
-    demerit: 0,
-    status: "인증 가능",
-    areas: [
-      { name: "직업기초능력", score: 94, grade: "S" },
-      { name: "전문기술역량", score: 286, grade: "S" },
-      { name: "인성/직업의식", score: 176, grade: "S" },
-      { name: "인문학적 소양", score: 180, grade: "S" },
-      { name: "외국어 능력", score: 132, grade: "A" },
-    ],
-  },
-  {
-    no: "19",
-    id: "2119",
-    name: "오태민",
-    total: 690,
-    threeYearTotal: "1,396",
-    volunteer: 86,
-    demerit: 6,
-    status: "보완 필요",
-    areas: [
-      { name: "직업기초능력", score: 74, grade: "B" },
-      { name: "전문기술역량", score: 236, grade: "A" },
-      { name: "인성/직업의식", score: 144, grade: "B" },
-      { name: "인문학적 소양", score: 148, grade: "A" },
-      { name: "외국어 능력", score: 88, grade: "미달" },
-    ],
-  },
-];
-
 function shortArea(student: Student) {
   return student.areas.find((area) => area.grade === "미달")?.name;
 }
@@ -189,7 +31,7 @@ function summary(student: Student) {
   const area = shortArea(student);
   return [
     `당해 ${student.total}`,
-    area ? `미달 ${area}` : `누적 ${student.threeYearTotal}`,
+    area ? `미달 ${area}` : `누적 ${student.threeYearTotal.toLocaleString("ko-KR")}`,
     student.demerit >= 10 ? `벌점 ${student.demerit}` : `봉사 ${student.volunteer}h`,
   ].join(" · ");
 }
@@ -329,7 +171,7 @@ export function StudentRoster() {
                   </td>
                   <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
                     <span className="font-body text-body-md text-on-surface-variant tabular-nums">
-                      {item.threeYearTotal}
+                      {item.threeYearTotal.toLocaleString("ko-KR")}
                     </span>
                   </td>
                   <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
