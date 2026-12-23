@@ -1,3 +1,4 @@
+import type { EvidenceDetailData } from "@/components/dialogs/evidence-detail-dialog";
 import type { BadgeTone } from "@/components/ui/badge";
 
 /** 5개 공식 인증 영역의 점수 */
@@ -110,3 +111,23 @@ export const evidences: Evidence[] = [
     submittedAt: "2026.11.21",
   },
 ];
+
+/** 증빙 상세 다이얼로그에 넘길 값 */
+export function toEvidenceDetail(evidence: Evidence): EvidenceDetailData {
+  const { area, item, fileName, status, statusTone, score, submittedAt } = evidence;
+  const history: EvidenceDetailData["history"] = [{ label: "제출", at: submittedAt }];
+  if (status !== "제출완료") history.push({ label: "심사 중" });
+  if (status !== "제출완료" && status !== "검토중") history.push({ label: status });
+
+  return {
+    title: item,
+    area,
+    submittedAt,
+    status,
+    statusTone,
+    score,
+    reviewer: "박지훈",
+    fileName,
+    history,
+  };
+}

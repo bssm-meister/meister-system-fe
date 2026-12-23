@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { StaticForm } from "@/components/ui/static-form";
 import { SelectableRow, EmptyRow } from "@/components/ui/table-rows";
 import { cn } from "@/lib/cn";
-import { evidences } from "./certification";
+import { evidences, toEvidenceDetail } from "./certification";
 
 const columns: Array<{
   caption: string;
@@ -135,6 +135,7 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
                     <td className="px-gutter-md py-gutter-md text-right whitespace-nowrap">
                       <DialogButton
                         dialog="evidence-detail"
+                        dialogData={toEvidenceDetail(item)}
                         className="font-label text-label-lg text-primary hover:underline"
                       >
                         상세 보기

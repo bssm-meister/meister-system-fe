@@ -4,7 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ProgressBar } from "@/components/ui/progress-bar";
-import { areas, evidences } from "./certification";
+import { areas, evidences, toEvidenceDetail } from "./certification";
 
 const recentEvidences = evidences.slice(0, 3);
 
@@ -110,6 +110,7 @@ export function MobileDashboard() {
             <li key={evidence.item}>
               <DialogButton
                 dialog="evidence-detail"
+                dialogData={toEvidenceDetail(evidence)}
                 className="w-full text-left bg-surface-container-lowest rounded-lg p-gutter-md flex items-center justify-between gap-gutter-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
               >
                 <span className="min-w-0 flex flex-col gap-gutter-xs">
