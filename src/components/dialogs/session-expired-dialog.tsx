@@ -1,8 +1,14 @@
-import { Button } from "@/components/ui/button";
+"use client";
+
+import Link from "next/link";
+import { buttonClass } from "@/components/ui/button";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
+import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 
 export default function SessionExpiredDialog() {
+  const { close } = useDialog();
+
   return (
     <DialogFrame
       labelledBy="session-expired-title"
@@ -24,10 +30,14 @@ export default function SessionExpiredDialog() {
         오래 사용하지 않아 로그인이 끝났습니다.
       </p>
       <DialogFooter>
-        <Button variant="primary" size="md" pill className="gap-gutter-sm">
+        <Link
+          href="/login"
+          onClick={close}
+          className={buttonClass({ pill: true, className: "gap-gutter-sm" })}
+        >
           <Icon name="login" className="text-[18px]" />
           다시 로그인
-        </Button>
+        </Link>
       </DialogFooter>
     </DialogFrame>
   );
