@@ -1,17 +1,22 @@
 import { Suspense } from "react";
 import { DialogProvider } from "@/components/dialogs/dialog-provider";
 import type { Role } from "@/lib/roles";
+import { MobileBar, MobileBarView } from "./mobile-bar";
 import { Sidebar, SidebarView } from "./sidebar";
 import { TopBar } from "./top-bar";
 
+/** 데스크톱은 사이드바와 상단바, 그보다 좁으면 모바일 상단바와 하단 탭으로 감싼다. */
 export function AppShell({ role, children }: { role: Role; children: React.ReactNode }) {
   return (
     <DialogProvider>
-      <div className="min-h-screen flex bg-surface-container-low">
+      <div className="min-h-dvh flex bg-surface lg:bg-surface-container-low">
         <Suspense fallback={<SidebarView role={role} />}>
           <Sidebar role={role} />
         </Suspense>
         <div className="flex-1 min-w-0 flex flex-col">
+          <Suspense fallback={<MobileBarView role={role} />}>
+            <MobileBar role={role} />
+          </Suspense>
           <TopBar role={role} />
           {children}
         </div>

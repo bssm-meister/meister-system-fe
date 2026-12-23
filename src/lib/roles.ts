@@ -13,6 +13,8 @@ export type RoleConfig = {
   home: string;
   nav: NavItem[];
   cta: { label: string; icon: string; dialog: DialogId };
+  /** 모바일 상단바에 뒤로 가기를 보이는 하위 화면 */
+  detail?: { parent: string; title: string };
   /** 화면에 주 버튼이 따로 없어 메뉴의 버튼을 강조하는 경로 */
   primaryCtaPaths: string[];
   scope: string;
@@ -45,6 +47,7 @@ export const roles: Record<Role, RoleConfig> = {
       { href: "/teacher/ai", label: "AI 교사 도우미", icon: "smart_toy" },
     ],
     cta: { label: "실적 등록", icon: "add_circle", dialog: "record-register" },
+    detail: { parent: "/teacher/students", title: "학생 상세" },
     primaryCtaPaths: ["/teacher", "/teacher/students", "/teacher/mypage"],
     scope: "정담임 · 2학년 1반",
     user: { name: "이서연 선생님", initials: "이" },
