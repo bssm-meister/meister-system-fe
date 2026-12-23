@@ -1,12 +1,36 @@
+"use client";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 
+const verdicts = ["전입", "전출", "유급", "휴학", "자퇴"];
+
+const example: {
+  name: string;
+  code: string;
+  previousClass?: string;
+  nextClass?: string;
+  verdict: string;
+  memo?: string;
+} = {
+  name: "박지성",
+  code: "1218",
+  previousClass: "1학년 2반 18번 · 소프트웨어개발과",
+  nextClass: "2학년 1반 19번",
+  verdict: "전입",
+  memo: "2026학년도 2학년 1반 편입학 배정 확인 완료",
+};
+
 export default function PromotionDetailDialog() {
+  const { name, code, previousClass, nextClass, verdict, memo } = useDialogData(example);
+  const [, classNo = "", number = ""] = nextClass?.match(/(\d+)반 (\d+)번/) ?? [];
+
   return (
     <DialogFrame
       labelledBy="promo-review-title"
@@ -39,17 +63,17 @@ export default function PromotionDetailDialog() {
         <div className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-sm">
             <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">
-              박
+              {name[0]}
             </div>
             <div className="flex flex-col">
               <div className="flex items-center gap-gutter-xs">
-                <span className="font-title text-title-md text-on-surface">박지성</span>
+                <span className="font-title text-title-md text-on-surface">{name}</span>
                 <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                  1218
+                  {code}
                 </span>
               </div>
               <span className="font-label text-label-md text-on-surface-variant">
-                기존 1학년 2반 18번 · 소프트웨어개발과
+                {previousClass ? `기존 ${previousClass}` : "기존 학적 없음"}
               </span>
             </div>
           </div>
@@ -59,13 +83,8 @@ export default function PromotionDetailDialog() {
           <span className="font-label text-label-md text-on-surface">변동 구분</span>
           <SegmentedControl
             label="변동 구분"
-            items={[
-              { label: "전입" },
-              { label: "전출" },
-              { label: "유급" },
-              { label: "휴학" },
-              { label: "자퇴" },
-            ]}
+            defaultIndex={verdicts.indexOf(verdict)}
+            items={verdicts.map((label) => ({ label }))}
           />
         </div>
         <div className="grid grid-cols-2 gap-gutter-md">
@@ -76,7 +95,7 @@ export default function PromotionDetailDialog() {
             <input
               id="promo-class"
               type="number"
-              defaultValue="1"
+              defaultValue={classNo}
               className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
@@ -87,7 +106,7 @@ export default function PromotionDetailDialog() {
             <input
               id="promo-number"
               type="number"
-              defaultValue="19"
+              defaultValue={Number(number) || ""}
               className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
@@ -100,7 +119,8 @@ export default function PromotionDetailDialog() {
             id="promo-memo"
             rows={2}
             className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
-            defaultValue="2026학년도 2학년 1반 편입학 배정 확인 완료"
+            defaultValue={memo}
+            placeholder="확인한 내용을 적어 주세요"
           />
         </div>
         <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
