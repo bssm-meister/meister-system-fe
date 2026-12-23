@@ -3,9 +3,12 @@ import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
-import { StatCard, type Stat } from "@/components/ui/stat-card";
+import { ListCard } from "@/components/ui/list-card";
+import { StatCard, StatTile, type Stat } from "@/components/ui/stat-card";
 import { cn } from "@/lib/cn";
+import { WaveProgress } from "./wave-progress";
 
 export const metadata: Metadata = { title: "봉사시간" };
 
@@ -58,8 +61,7 @@ const rows: Array<{
   sourceTone: BadgeTone;
   status: string;
   statusTone: BadgeTone;
-  certificate: React.ReactNode;
-  certificateClass?: string;
+  hasCertificate?: boolean;
 }> = [
   {
     activity: "복지관 급식 지원",
@@ -71,15 +73,7 @@ const rows: Array<{
     sourceTone: "primary",
     status: "대기",
     statusTone: "warning",
-    certificate: (
-      <button
-        type="button"
-        className="inline-flex items-center gap-gutter-xs font-label text-label-md text-primary hover:underline"
-      >
-        <Icon name="description" className="text-[16px]" />
-        <span>확인서.pdf</span>
-      </button>
-    ),
+    hasCertificate: true,
   },
   {
     activity: "학교 축제 운영 지원",
@@ -91,8 +85,6 @@ const rows: Array<{
     sourceTone: "serenity",
     status: "승인",
     statusTone: "success",
-    certificate: "—",
-    certificateClass: "font-body text-body-sm text-on-surface-variant",
   },
   {
     activity: "지역 아동센터 학습 멘토링",
@@ -104,15 +96,7 @@ const rows: Array<{
     sourceTone: "primary",
     status: "승인",
     statusTone: "success",
-    certificate: (
-      <button
-        type="button"
-        className="inline-flex items-center gap-gutter-xs font-label text-label-md text-primary hover:underline"
-      >
-        <Icon name="description" className="text-[16px]" />
-        <span>확인서.pdf</span>
-      </button>
-    ),
+    hasCertificate: true,
   },
   {
     activity: "SW 진로체험 박람회 안내",
@@ -124,8 +108,6 @@ const rows: Array<{
     sourceTone: "neutral",
     status: "승인",
     statusTone: "success",
-    certificate: "—",
-    certificateClass: "font-body text-body-sm text-on-surface-variant",
   },
   {
     activity: "도서관 서가 정리 봉사",
@@ -137,36 +119,31 @@ const rows: Array<{
     sourceTone: "primary",
     status: "반려",
     statusTone: "error",
-    certificate: (
-      <button
-        type="button"
-        className="inline-flex items-center gap-gutter-xs font-label text-label-md text-primary hover:underline"
-      >
-        <Icon name="description" className="text-[16px]" />
-        <span>확인서.pdf</span>
-      </button>
-    ),
+    hasCertificate: true,
   },
 ];
 
 export default function StudentVolunteerPage() {
   return (
     <PageMain>
-      <div className="flex flex-col gap-gutter-sm">
+      <div className="flex flex-col gap-gutter-md lg:gap-gutter-sm">
         <Breadcrumb items={["학생", "봉사시간"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <PageTitle>봉사시간</PageTitle>
-          <div className="flex items-center gap-gutter-sm shrink-0">
+          <div className="max-lg:w-full max-lg:grid max-lg:grid-cols-2 lg:flex lg:items-center gap-gutter-sm shrink-0">
             <Button
               variant="secondary"
               size="compact"
               dialog="volunteer-apply"
-              className="gap-gutter-xs"
+              className="gap-gutter-xs max-lg:min-h-11 max-lg:px-gutter-sm max-lg:rounded-full max-lg:border-outline-variant max-lg:text-label-md"
             >
-              <Icon name="edit_document" className="text-[18px] text-primary" />
-              사전 계획서 신청 (비포털)
+              <Icon name="edit_document" className="text-[18px] text-primary max-lg:hidden" />
+              사전 계획서 신청<span className="max-lg:hidden">&nbsp;(비포털)</span>
             </Button>
-            <Button variant="primary" size="md" dialog="volunteer-apply" className="gap-gutter-xs">
+            <Button
+              dialog="volunteer-apply"
+              className="max-lg:order-first gap-gutter-xs max-lg:min-h-11 max-lg:px-gutter-md max-lg:rounded-full"
+            >
               <Icon name="add" className="text-[18px]" />
               봉사활동 신청
             </Button>
@@ -175,74 +152,62 @@ export default function StudentVolunteerPage() {
       </div>
       <section
         aria-label="봉사시간 요약 지표"
-        className="grid grid-cols-4 gap-gutter-md items-stretch"
+        className="grid grid-cols-4 gap-gutter-md items-stretch max-lg:hidden"
       >
         {stats.map((stat) => (
           <StatCard key={stat.title} {...stat} />
         ))}
       </section>
-      <section
-        aria-label="봉사시간 달성 진행률"
-        className="bg-surface-container-lowest rounded-lg p-gutter-lg flex flex-col gap-gutter-sm"
-      >
-        <div className="flex items-center justify-between gap-gutter-md">
-          <div className="flex items-center gap-gutter-sm">
-            <h2 className="font-title text-title-lg text-on-surface">인증 봉사시간 달성률</h2>
+      <Card aria-label="봉사시간 달성 진행률" className="gap-gutter-sm">
+        <div className="flex items-center justify-between gap-gutter-sm lg:gap-gutter-md">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:gap-gutter-sm">
+            <h2 className="font-title text-title-md lg:text-title-lg text-on-surface">
+              인증 봉사시간 달성률
+            </h2>
             <span className="font-body text-body-sm text-on-surface-variant">
               졸업 권장 기준 85h
             </span>
           </div>
-          <span className="font-title text-title-lg text-primary tabular-nums whitespace-nowrap">
+          <span className="font-headline text-headline-md lg:font-title lg:text-title-lg text-primary tabular-nums whitespace-nowrap shrink-0">
             62 / 85h
           </span>
         </div>
-        <div
-          role="progressbar"
-          aria-valuenow={62}
-          aria-valuemin={0}
-          aria-valuemax={85}
-          aria-label="인증 봉사시간 62 / 85시간"
-          className="w-full h-5 flex items-center overflow-hidden"
-        >
-          <svg
-            viewBox="0 0 1000 20"
-            preserveAspectRatio="none"
-            className="w-full h-5"
-            aria-hidden="true"
-          >
-            <defs>
-              <clipPath id="wave-fill-clip">
-                <rect x="0" y="0" width="729" height="20" />
-              </clipPath>
-            </defs>
-            <path
-              d="M0 10 Q 12.5 3, 25 10 T 50 10 T 75 10 T 100 10 T 125 10 T 150 10 T 175 10 T 200 10 T 225 10 T 250 10 T 275 10 T 300 10 T 325 10 T 350 10 T 375 10 T 400 10 T 425 10 T 450 10 T 475 10 T 500 10 T 525 10 T 550 10 T 575 10 T 600 10 T 625 10 T 650 10 T 675 10 T 700 10 T 725 10 T 750 10 T 775 10 T 800 10 T 825 10 T 850 10 T 875 10 T 900 10 T 925 10 T 950 10 T 975 10 T 1000 10"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="5"
-              strokeLinecap="round"
-              className="text-surface-container-highest"
+        <WaveProgress value={62} max={85} label="인증 봉사시간 62 / 85시간" />
+        <div className="grid grid-cols-2 gap-gutter-sm pt-gutter-xs lg:hidden">
+          {stats.map(({ title, value, unit }) => (
+            <StatTile
+              key={title}
+              label={title}
+              value={unit ? `${value} ${unit}` : value}
+              valueClass={title === "승인 대기" ? "text-warning" : undefined}
             />
-            <path
-              clipPath="url(#wave-fill-clip)"
-              d="M0 10 Q 12.5 3, 25 10 T 50 10 T 75 10 T 100 10 T 125 10 T 150 10 T 175 10 T 200 10 T 225 10 T 250 10 T 275 10 T 300 10 T 325 10 T 350 10 T 375 10 T 400 10 T 425 10 T 450 10 T 475 10 T 500 10 T 525 10 T 550 10 T 575 10 T 600 10 T 625 10 T 650 10 T 675 10 T 700 10 T 725 10 T 750 10 T 775 10 T 800 10 T 825 10 T 850 10 T 875 10 T 900 10 T 925 10 T 950 10 T 975 10 T 1000 10"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="5"
-              strokeLinecap="round"
-              className="text-primary"
-            />
-          </svg>
+          ))}
         </div>
-      </section>
+      </Card>
       <section aria-label="내 봉사활동 이력" className="flex flex-col gap-gutter-sm">
         <div className="flex items-center justify-between gap-gutter-sm">
-          <h2 className="font-headline text-headline-md text-on-surface">내 봉사활동 이력</h2>
+          <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
+            내 봉사활동 이력
+          </h2>
           <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-            총 5건
+            총 {rows.length}건
           </span>
         </div>
-        <div className="bg-surface-container-lowest rounded-lg overflow-hidden">
+        <div className="flex flex-col gap-gutter-sm lg:hidden">
+          {rows.map((item) => (
+            <ListCard
+              key={item.activity}
+              title={item.activity}
+              caption={`${item.activityDate} · ${item.place} · ${item.approvedHours} · ${item.source}`}
+              trailing={
+                <Badge tone={item.statusTone} size="sm">
+                  {item.status}
+                </Badge>
+              }
+            />
+          ))}
+        </div>
+        <div className="bg-surface-container-lowest rounded-lg overflow-hidden max-lg:hidden">
           <table className="w-full border-collapse text-left">
             <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
               <tr>
@@ -287,13 +252,18 @@ export default function StudentVolunteerPage() {
                   <td className="px-gutter-md py-gutter-md whitespace-nowrap">
                     <Badge tone={item.statusTone}>{item.status}</Badge>
                   </td>
-                  <td
-                    className={cn(
-                      "px-gutter-md py-gutter-md text-right whitespace-nowrap",
-                      item.certificateClass,
+                  <td className="px-gutter-md py-gutter-md text-right whitespace-nowrap font-body text-body-sm text-on-surface-variant">
+                    {item.hasCertificate ? (
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-gutter-xs font-label text-label-md text-primary hover:underline"
+                      >
+                        <Icon name="description" className="text-[16px]" />
+                        확인서.pdf
+                      </button>
+                    ) : (
+                      "—"
                     )}
-                  >
-                    {item.certificate}
                   </td>
                 </tr>
               ))}
@@ -303,7 +273,7 @@ export default function StudentVolunteerPage() {
       </section>
       <div
         role="note"
-        className="rounded-lg bg-info-container/60 p-gutter-md flex items-center gap-gutter-sm"
+        className="rounded-lg bg-info-container/60 p-gutter-md flex items-center gap-gutter-sm max-lg:hidden"
       >
         <Icon name="info" className="text-[18px] text-info shrink-0" />
         <p className="font-body text-body-sm text-on-info-container">
