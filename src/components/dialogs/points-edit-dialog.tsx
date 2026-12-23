@@ -1,11 +1,29 @@
+"use client";
+
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/cn";
+import { formatPoints, kindTextClass, kindTone, type PointRecord } from "@/lib/points";
+
+const example: PointRecord = {
+  id: "example",
+  date: "2026.11.25",
+  name: "김민준",
+  studentId: "2107",
+  kind: "벌점",
+  item: "기숙사 점호 불참",
+  points: 3,
+  grantedBy: "이서연·정담임",
+};
 
 export default function PointsEditDialog() {
+  const { date, name, studentId, kind, item, points } = useDialogData(example);
+
   return (
     <DialogFrame
       labelledBy="points-edit-title"
@@ -39,19 +57,19 @@ export default function PointsEditDialog() {
           <span className="font-label text-label-md text-on-surface-variant">대상 학생</span>
           <span className="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-surface-container-lowest border border-outline-variant/60 text-on-surface">
             <span className="w-5 h-5 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-sm">
-              김
+              {name[0]}
             </span>
-            <span className="font-label text-label-md tabular-nums">김민준 2107</span>
+            <span className="font-label text-label-md tabular-nums">
+              {name} {studentId}
+            </span>
           </span>
         </div>
         <div className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
           <div className="flex flex-col">
             <span className="font-label text-label-md text-on-surface-variant">생활규정 항목</span>
-            <span className="font-title text-title-md text-on-surface">
-              기숙사 · 점호 불참 (DM-04)
-            </span>
+            <span className="font-title text-title-md text-on-surface">{item}</span>
           </div>
-          <Badge tone="error">벌점</Badge>
+          <Badge tone={kindTone[kind]}>{kind}</Badge>
         </div>
         <div className="grid grid-cols-2 gap-gutter-md">
           <div className="flex flex-col gap-gutter-xs">
@@ -60,9 +78,17 @@ export default function PointsEditDialog() {
             </label>
             <input
               id="edit-score"
+              name="points"
               type="text"
-              defaultValue="−3"
-              className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-error tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+              inputMode="numeric"
+              required
+              pattern="[+−\-]?[0-9]{1,2}"
+              title="두 자리 이하의 숫자로 입력하세요"
+              defaultValue={formatPoints(kind, points)}
+              className={cn(
+                "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20",
+                kindTextClass[kind],
+              )}
             />
           </div>
           <div className="flex flex-col gap-gutter-xs">
@@ -71,8 +97,12 @@ export default function PointsEditDialog() {
             </label>
             <input
               id="edit-date"
+              name="date"
               type="text"
-              defaultValue="2026.11.25"
+              required
+              pattern="[0-9]{4}\.[0-9]{2}\.[0-9]{2}"
+              title="2026.11.25처럼 입력하세요"
+              defaultValue={date}
               className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
@@ -89,7 +119,7 @@ export default function PointsEditDialog() {
             required
             rows={2}
             className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
-            defaultValue="사감 교사 확인 결과 외박 신청서 전달 착오로 발생일 및 사유 정정"
+            placeholder="예: 사감 교사 확인 결과 발생일을 바로잡음"
           />
         </div>
         <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">

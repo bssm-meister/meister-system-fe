@@ -1,10 +1,18 @@
+"use client";
+
 import { Button } from "@/components/ui/button";
 import { DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFrame } from "@/components/dialogs/dialog-frame";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 
+/** 지울 기록을 한 줄로 적은 말 */
+export type DeleteConfirmData = { target: string };
+
 export default function DeleteConfirmDialog() {
+  const { target } = useDialogData<DeleteConfirmData>({ target: "김민준 2107 · 점호 불참 −3점" });
+
   return (
     <DialogFrame
       labelledBy="points-delete-title"
@@ -36,7 +44,7 @@ export default function DeleteConfirmDialog() {
           id="points-delete-desc"
           className="font-body text-body-md text-on-surface-variant text-pretty tabular-nums"
         >
-          김민준 2107 · 점호 불참 −3점이 지워지고 합산 점수가 다시 계산됩니다.
+          {target}이 지워지고 합산 점수가 다시 계산됩니다.
         </p>
         <div className="flex flex-col gap-gutter-xs">
           <div className="flex items-center justify-between">
@@ -50,7 +58,7 @@ export default function DeleteConfirmDialog() {
             required
             rows={2}
             className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
-            defaultValue="중복 등록된 기숙사 점호 불참 기록 삭제"
+            placeholder="예: 중복 등록된 기록 삭제"
           />
         </div>
         <footer className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
