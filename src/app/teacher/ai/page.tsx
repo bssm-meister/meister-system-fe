@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
+import { ChatPanel, UserMessage } from "@/components/ai/chat-panel";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { StaticForm } from "@/components/ui/static-form";
 import { cn } from "@/lib/cn";
 
 export const metadata: Metadata = { title: "AI 교사 도우미" };
@@ -82,93 +81,51 @@ export default function TeacherAiPage() {
             </Badge>
           </div>
         </div>
-        <section
-          aria-label="AI 교사 도우미 대화"
-          className="flex-1 bg-surface-container-lowest rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-lg"
+        <ChatPanel
+          label="AI 교사 도우미 대화"
+          placeholder="담당 학급의 증빙 심사, 봉사시간, 벌점 현황을 물어보세요"
+          suggestions={["이번 주 심사할 증빙", "벌점 1단계 넘은 학생", "봉사시간 미달 학생은?"]}
         >
-          <div id="chat-thread" className="flex flex-col gap-gutter-lg">
-            <div className="flex justify-end">
-              <div className="max-w-lg rounded-lg bg-primary-container text-on-primary-container px-gutter-md py-gutter-sm">
-                <p className="font-body text-body-md text-pretty">벌점 1단계 넘은 학생</p>
-              </div>
+          <UserMessage>벌점 1단계 넘은 학생</UserMessage>
+          <div className="flex items-start gap-gutter-sm">
+            <div className="w-8 h-8 rounded-md bg-serenity/30 text-on-serenity flex items-center justify-center shrink-0 mt-0.5">
+              <Icon name="smart_toy" className="text-[18px]" />
             </div>
-            <div className="flex items-start gap-gutter-sm">
-              <div className="w-8 h-8 rounded-md bg-serenity/30 text-on-serenity flex items-center justify-center shrink-0 mt-0.5">
-                <Icon name="smart_toy" className="text-[18px]" />
-              </div>
-              <div className="max-w-xl rounded-lg bg-surface-container-low text-on-surface p-gutter-md flex flex-col gap-gutter-md">
-                <p className="font-body text-body-md text-pretty">
-                  2학년 1반에서 누적 벌점 10점(1단계) 이상인 학생은 총 3명입니다.
-                </p>
-                <div className="rounded-md bg-surface-container-lowest p-gutter-md flex flex-col gap-gutter-sm divide-y divide-outline-variant/30">
-                  {warnedStudents.map((item) => (
-                    <div
-                      key={item.title}
-                      className={cn(
-                        "flex items-center justify-between gap-gutter-sm",
-                        item.className2,
-                      )}
-                    >
-                      <div className="flex items-center gap-gutter-xs">
-                        <span className="font-title text-title-md text-on-surface">
-                          {item.title}
-                        </span>
-                        <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                          {item.caption}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-gutter-sm tabular-nums">
-                        <span className={cn("font-title text-title-md", item.className)}>
-                          {item.title2}
-                        </span>
-                        <Badge tone={item.badgeTone}>{item.text}</Badge>
-                      </div>
+            <div className="max-w-xl rounded-lg bg-surface-container-low text-on-surface p-gutter-md flex flex-col gap-gutter-md">
+              <p className="font-body text-body-md text-pretty">
+                2학년 1반에서 누적 벌점 10점(1단계) 이상인 학생은 총 3명입니다.
+              </p>
+              <div className="rounded-md bg-surface-container-lowest p-gutter-md flex flex-col gap-gutter-sm divide-y divide-outline-variant/30">
+                {warnedStudents.map((item) => (
+                  <div
+                    key={item.title}
+                    className={cn(
+                      "flex items-center justify-between gap-gutter-sm",
+                      item.className2,
+                    )}
+                  >
+                    <div className="flex items-center gap-gutter-xs">
+                      <span className="font-title text-title-md text-on-surface">{item.title}</span>
+                      <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+                        {item.caption}
+                      </span>
                     </div>
-                  ))}
-                </div>
-                <p className="font-body text-body-md text-pretty">
-                  [상벌점 관리] 또는 [담당 학생]에서 최근 부여 이력과 알림 수신 현황을 바로 확인할
-                  수 있습니다.
-                </p>
+                    <div className="flex items-center gap-gutter-sm tabular-nums">
+                      <span className={cn("font-title text-title-md", item.className)}>
+                        {item.title2}
+                      </span>
+                      <Badge tone={item.badgeTone}>{item.text}</Badge>
+                    </div>
+                  </div>
+                ))}
               </div>
+              <p className="font-body text-body-md text-pretty">
+                [상벌점 관리] 또는 [담당 학생]에서 최근 부여 이력과 알림 수신 현황을 바로 확인할 수
+                있습니다.
+              </p>
             </div>
           </div>
-          <div className="flex flex-col gap-gutter-sm pt-gutter-md border-t border-outline-variant/40">
-            <div className="flex flex-wrap items-center gap-gutter-xs" aria-label="추천 질문">
-              <button
-                type="button"
-                className="inline-flex items-center px-gutter-md py-gutter-xs rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high font-label text-label-md transition-colors duration-state-change"
-              >
-                이번 주 심사할 증빙
-              </button>
-              <button
-                type="button"
-                className="inline-flex items-center px-gutter-md py-gutter-xs rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high font-label text-label-md transition-colors duration-state-change"
-              >
-                벌점 1단계 넘은 학생
-              </button>
-              <button
-                type="button"
-                className="inline-flex items-center px-gutter-md py-gutter-xs rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high font-label text-label-md transition-colors duration-state-change"
-              >
-                봉사시간 미달 학생은?
-              </button>
-            </div>
-            <StaticForm className="flex items-center gap-gutter-sm">
-              <input
-                id="chat-input"
-                type="text"
-                placeholder="담당 학급의 증빙 심사, 봉사시간, 벌점 현황을 물어보세요"
-                aria-label="질문 입력"
-                className="flex-1 px-gutter-md py-gutter-sm min-h-10 rounded-md bg-surface-container-low border-0 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:ring-2 focus:ring-primary/40"
-              />
-              <Button variant="primary" size="md" type="submit" className="gap-gutter-xs shrink-0">
-                <Icon name="send" className="text-[18px]" />
-                보내기
-              </Button>
-            </StaticForm>
-          </div>
-        </section>
+        </ChatPanel>
       </main>
       <aside
         aria-label="담당 학급 현황 패널"
