@@ -18,6 +18,7 @@ export const dialogRegistry = {
   "graduate-cleanup": dynamic(() => import("./graduate-cleanup-dialog")),
   "invite-code": dynamic(() => import("./invite-code-dialog")),
   "item-edit": dynamic(() => import("./item-edit-dialog")),
+  "more-menu": dynamic(() => import("./more-menu-dialog")),
   "neis-preview": dynamic(() => import("./neis-preview-dialog")),
   "orphan-cleanup": dynamic(() => import("./orphan-cleanup-dialog")),
   "password-change": dynamic(() => import("./password-change-dialog")),

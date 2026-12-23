@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { DialogProvider } from "@/components/dialogs/dialog-provider";
 import type { Role } from "@/lib/roles";
+import { BottomNav, BottomNavView } from "./bottom-nav";
 import { MobileBar, MobileBarView } from "./mobile-bar";
 import { Sidebar, SidebarView } from "./sidebar";
 import { TopBar } from "./top-bar";
@@ -13,13 +14,16 @@ export function AppShell({ role, children }: { role: Role; children: React.React
         <Suspense fallback={<SidebarView role={role} />}>
           <Sidebar role={role} />
         </Suspense>
-        <div className="flex-1 min-w-0 flex flex-col">
+        <div className="flex-1 min-w-0 flex flex-col max-lg:pb-24">
           <Suspense fallback={<MobileBarView role={role} />}>
             <MobileBar role={role} />
           </Suspense>
           <TopBar role={role} />
           {children}
         </div>
+        <Suspense fallback={<BottomNavView role={role} />}>
+          <BottomNav role={role} />
+        </Suspense>
       </div>
     </DialogProvider>
   );
