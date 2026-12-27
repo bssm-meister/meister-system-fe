@@ -1,0 +1,185 @@
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../client";
+import type { Codebook, ThresholdMode, YearStatus, YearView } from "../types";
+
+export type AreaUpdateInput = {
+  name?: string;
+  weight?: number;
+  ratio?: number;
+  max_score?: number;
+  description?: string | null;
+};
+
+export type AreaWeightEntry = {
+  area_id: number;
+  weight: number;
+};
+
+export type AreaWeightBatchInput = {
+  areas: AreaWeightEntry[];
+};
+
+export type AreaItemInput = {
+  name: string;
+  category?: string | null;
+  scoring_type: number;
+  max_score: number;
+  rule_config: Record<string, unknown>;
+  display_order?: number;
+  [key: string]: unknown;
+};
+
+export type TempItemInput = {
+  area_id: number;
+  name: string;
+  max_score: number;
+  target_grade?: number | null;
+};
+
+/** BE-2: PERCENT 레거시 + RAW_SCORE 확장 급간 입력 */
+export type ThresholdInput = {
+  area_id: number;
+  grade: number;
+  area_name?: string | null;
+  mode?: ThresholdMode;
+  s_threshold_pct?: number | null;
+  a_threshold_pct?: number | null;
+  b_threshold_pct?: number | null;
+  s_min_score?: number | null;
+  a_min_score?: number | null;
+  b_min_score?: number | null;
+};
+
+export type ThresholdLevelInput = {
+  area_id: number;
+  grade_level: "S" | "A" | "B";
+  min_score: number;
+  max_score?: number | null;
+};
+
+export type ThresholdBatchInput = {
+  year: number;
+  grade?: number | null;
+  mode?: ThresholdMode;
+  thresholds: ThresholdInput[] | ThresholdLevelInput[];
+};
+
+export type ThresholdView = {
+  area_id: number;
+  grade: number;
+  area_name?: string | null;
+  s_threshold_pct: number;
+  a_threshold_pct: number;
+  b_threshold_pct: number;
+  s_min_score?: number | null;
+  a_min_score?: number | null;
+  b_min_score?: number | null;
+};
+
+export type ThresholdSaveResult = {
+  year: number;
+  grade: number | null;
+  saved_count: number;
+  updated_at: string;
+};
+
+export type CriteriaItem = {
+  item_id: number;
+  area_id: number;
+  name: string;
+  scoring_type?: number;
+  max_score?: number;
+  is_active?: boolean;
+  is_temporary?: boolean;
+  rule_config?: Record<string, unknown>;
+  [key: string]: unknown;
+};
+
+export type CriteriaArea = {
+  area_id: number;
+  name: string;
+  area_name?: string;
+  weight?: number | null;
+  ratio?: number | null;
+  max_score: number;
+  display_order?: number;
+  description?: string | null;
+  items?: CriteriaItem[];
+  [key: string]: unknown;
+};
+
+export type CriteriaTree = {
+  year: number;
+  grade?: number;
+  areas: CriteriaArea[];
+  [key: string]: unknown;
+};
+
+export type CreateYearInput = {
+  year: number;
+  status?: YearStatus;
+};
+
+export type ChangeYearInput = {
+  status: YearStatus;
+  is_activated?: boolean;
+};
+
+export type ChangedYear = {
+  year: number;
+  status: YearStatus;
+  is_activated: boolean;
+  updated_at: string;
+};
+
+export type CopyYearResult = {
+  target_year: number;
+  source_year: number;
+  copied_areas_count: number;
+  copied_items_count: number;
+  copied_teacher_mappings_count: number;
+  copied_thresholds_count: number;
+};
+
+export const criteriaApi = {
+  codebook: () => apiGet<Codebook>("/codebook"),
+
+  listYears: () => apiGet<YearView[]>("/years"),
+
+  createYear: (body: CreateYearInput) => apiPost<CreateYearInput>("/years", body),
+
+  changeYear: (year: number, body: ChangeYearInput) =>
+    apiPatch<ChangedYear>(`/years/${year}`, body),
+
+  copyFromYear: (targetYear: number, sourceYear: number) =>
+    apiPost<CopyYearResult>(`/years/${targetYear}/copy-from/${sourceYear}`),
+
+  getTree: (query?: { year?: number; grade?: number; include_inactive?: boolean }) =>
+    apiGet<CriteriaTree>("/criteria", query),
+
+  updateArea: (areaId: number, body: AreaUpdateInput) =>
+    apiPatch<CriteriaArea>(`/criteria/areas/${areaId}`, body),
+
+  updateAreaWeights: (year: number, grade: number, body: AreaWeightBatchInput) =>
+    apiPatch<unknown>(`/years/${year}/criteria/areas/weights`, body, { query: { grade } }),
+
+  createItem: (areaId: number, body: AreaItemInput) =>
+    apiPost<CriteriaItem>(`/criteria/areas/${areaId}/items`, body),
+
+  updateItem: (itemId: number, body: Partial<AreaItemInput>) =>
+    apiPatch<CriteriaItem>(`/criteria/items/${itemId}`, body),
+
+  deactivateItem: (itemId: number) =>
+    apiDelete<unknown>(`/criteria/items/${itemId}`),
+
+  createTemporaryItem: (body: TempItemInput) =>
+    apiPost<CriteriaItem>("/criteria/items/temporary", body),
+
+  getThresholds: (query: { year: number; grade?: number }) =>
+    apiGet<ThresholdView[]>("/criteria/grade-thresholds", query),
+
+  saveThresholds: (body: ThresholdBatchInput) =>
+    apiPut<ThresholdSaveResult>("/criteria/grade-thresholds", body),
+
+  deleteThreshold: (areaId: number, query: { year: number; grade: number }) =>
+    apiDelete<unknown>(`/criteria/grade-thresholds/${areaId}`, { query }),
+};

@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
 import { isCurrentNav, roles, type NavItem, type Role } from "@/lib/roles";
 
@@ -34,11 +35,28 @@ function NavLink({ item, current }: { item: NavItem; current: boolean }) {
 }
 
 export function Sidebar({ role }: { role: Role }) {
-  return <SidebarView role={role} pathname={usePathname()} />;
+  const pathname = usePathname();
+  const router = useRouter();
+  const { logout } = useAuth();
+
+  const handleLogout = async () => {
+    await logout();
+    router.replace("/login");
+  };
+
+  return <SidebarView role={role} pathname={pathname} onLogout={handleLogout} />;
 }
 
 /** 동적 경로에서는 주소가 정해지기 전에 pathname 없이 먼저 그린다. */
-export function SidebarView({ role, pathname = "" }: { role: Role; pathname?: string }) {
+export function SidebarView({
+  role,
+  pathname = "",
+  onLogout,
+}: {
+  role: Role;
+  pathname?: string;
+  onLogout?: () => void;
+}) {
   const { nav, cta, home, primaryCtaPaths } = roles[role];
 
   return (
@@ -74,11 +92,21 @@ export function SidebarView({ role, pathname = "" }: { role: Role; pathname?: st
           ))}
         </nav>
       </div>
-      <div className="pt-gutter-md border-t border-outline-variant/40">
+      <div className="pt-gutter-md border-t border-outline-variant/40 flex flex-col gap-gutter-xs">
         <NavLink
           item={{ href: `${home}/mypage`, label: "마이페이지", icon: "account_circle" }}
           current={pathname === `${home}/mypage`}
         />
+        {onLogout ? (
+          <button
+            type="button"
+            onClick={onLogout}
+            className="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md font-label text-label-lg text-on-surface-variant hover:bg-surface-container-low transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Icon name="logout" className="text-[20px]" />
+            로그아웃
+          </button>
+        ) : null}
       </div>
     </aside>
   );

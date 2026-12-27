@@ -5,9 +5,11 @@ import { buttonClass } from "@/components/ui/button";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
+import { useAuth } from "@/lib/api/auth-store";
 
 export default function SessionExpiredDialog() {
   const { close } = useDialog();
+  const { dismissSessionExpired } = useAuth();
 
   return (
     <DialogFrame
@@ -32,7 +34,10 @@ export default function SessionExpiredDialog() {
       <DialogFooter>
         <Link
           href="/login"
-          onClick={close}
+          onClick={() => {
+            dismissSessionExpired();
+            close();
+          }}
           className={buttonClass({ pill: true, className: "gap-gutter-sm" })}
         >
           <Icon name="login" className="text-[18px]" />

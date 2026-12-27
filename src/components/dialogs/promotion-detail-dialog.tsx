@@ -1,34 +1,99 @@
 "use client";
 
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
-import { useDialogData } from "@/components/dialogs/dialog-provider";
+import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { adminApi, ApiError } from "@/lib/api";
+import type { PromotionStudentReviewInput } from "@/lib/api/endpoints/admin";
 
-const verdicts = ["전입", "전출", "유급", "휴학", "자퇴"];
+type EnrollmentStatus = PromotionStudentReviewInput["enrollment_status"];
 
-const example: {
+const statusOptions: Array<{ value: EnrollmentStatus; label: string }> = [
+  { value: "ENROLLED", label: "재학" },
+  { value: "LEAVE", label: "휴학" },
+  { value: "DROPOUT", label: "자퇴" },
+  { value: "TRANSFERRED_OUT", label: "전출" },
+  { value: "GRADUATED", label: "졸업" },
+];
+
+export type PromotionDetailDialogData = {
+  studentId?: number | null;
+  rosterToken?: string;
   name: string;
   code: string;
   previousClass?: string;
   nextClass?: string;
-  verdict: string;
+  verdict?: string;
   memo?: string;
-} = {
-  name: "박지성",
-  code: "1218",
-  previousClass: "1학년 2반 18번 · 소프트웨어개발과",
-  nextClass: "2학년 1반 19번",
-  verdict: "전입",
-  memo: "2026학년도 2학년 1반 편입학 배정 확인 완료",
+  onSaved?: () => void;
 };
 
+const fallbackData: PromotionDetailDialogData = {
+  name: "학생",
+  code: "-",
+  verdict: "ENROLLED",
+};
+
+function resolveInitialStatus(verdict?: string): EnrollmentStatus {
+  const normalized = (verdict ?? "").toUpperCase();
+  const matched = statusOptions.find(
+    (option) => option.value === normalized || option.label === verdict,
+  );
+  if (matched) return matched.value;
+  if (normalized.includes("TRANSFER") || verdict === "전출") return "TRANSFERRED_OUT";
+  if (normalized.includes("LEAVE") || verdict === "휴학") return "LEAVE";
+  if (normalized.includes("DROP") || verdict === "자퇴") return "DROPOUT";
+  if (normalized.includes("GRAD") || verdict === "졸업") return "GRADUATED";
+  return "ENROLLED";
+}
+
 export default function PromotionDetailDialog() {
-  const { name, code, previousClass, nextClass, verdict, memo } = useDialogData(example);
-  const [, classNo = "", number = ""] = nextClass?.match(/(\d+)반 (\d+)번/) ?? [];
+  const data = useDialogData<PromotionDetailDialogData>(fallbackData);
+  const { close } = useDialog();
+
+  const [status, setStatus] = useState<EnrollmentStatus>(() =>
+    resolveInitialStatus(data.verdict),
+  );
+  const [reason, setReason] = useState<string>(data.memo ?? "");
+  const [isSaving, setIsSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const initialIndex = Math.max(
+    0,
+    statusOptions.findIndex((option) => option.value === status),
+  );
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSaving) return;
+    setError(null);
+
+    if (!data.studentId || !data.rosterToken) {
+      setError("학생 식별자 또는 반편성 토큰(roster_token)이 없어 저장할 수 없습니다.");
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await adminApi.reviewPromotionStudent(data.studentId, {
+        roster_token: data.rosterToken,
+        enrollment_status: status,
+        reason: reason.trim() || null,
+      });
+      data.onSaved?.();
+      close();
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "학적 변동 검수 저장 중 오류가 발생했습니다.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  }
 
   return (
     <DialogFrame
@@ -40,84 +105,81 @@ export default function PromotionDetailDialog() {
         titleId="promo-review-title"
         title="진급 변동자 상세 검수"
         descriptionId="promo-review-desc"
-        description="학적 변동 사유를 확인하고 진급 반·번호를 수동 지정합니다"
+        description="학생의 학적 상태와 변동 사유를 검수해 기록합니다"
       />
-      <DialogForm className="flex flex-col gap-gutter-md">
-        <div className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
-          <div className="flex items-center gap-gutter-sm">
-            <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">
-              {name[0]}
-            </div>
-            <div className="flex flex-col">
-              <div className="flex items-center gap-gutter-xs">
-                <span className="font-title text-title-md text-on-surface">{name}</span>
-                <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                  {code}
+      <form
+        aria-busy={isSaving}
+        onSubmit={(e) => void handleSubmit(e)}
+        className="flex flex-col gap-gutter-md"
+      >
+        {error ? (
+          <div
+            role="alert"
+            className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
+          >
+            <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
+            <span className="min-w-0 break-words">{error}</span>
+          </div>
+        ) : null}
+        <fieldset disabled={isSaving} className="contents">
+          <div className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
+            <div className="flex items-center gap-gutter-sm min-w-0">
+              <div className="w-9 h-9 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md shrink-0">
+                {data.name[0] ?? "학"}
+              </div>
+              <div className="flex flex-col min-w-0">
+                <div className="flex items-center gap-gutter-xs">
+                  <span className="font-title text-title-md text-on-surface truncate">
+                    {data.name}
+                  </span>
+                  <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+                    {data.code}
+                  </span>
+                </div>
+                <span className="font-label text-label-md text-on-surface-variant truncate">
+                  {data.previousClass ? `기존 ${data.previousClass}` : "기존 학적 없음"}
+                  {data.nextClass ? ` → ${data.nextClass}` : ""}
                 </span>
               </div>
-              <span className="font-label text-label-md text-on-surface-variant">
-                {previousClass ? `기존 ${previousClass}` : "기존 학적 없음"}
-              </span>
             </div>
+            <Badge tone="warning" className="shrink-0 whitespace-nowrap">
+              검수 필요
+            </Badge>
           </div>
-          <Badge tone="warning" className="shrink-0 whitespace-nowrap">
-            검수 필요
-          </Badge>
-        </div>
-        <div className="flex flex-col gap-gutter-xs">
-          <span className="font-label text-label-md text-on-surface">변동 구분</span>
-          <SegmentedControl
-            label="변동 구분"
-            defaultIndex={verdicts.indexOf(verdict)}
-            items={verdicts.map((label) => ({ label }))}
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-gutter-md">
           <div className="flex flex-col gap-gutter-xs">
-            <label htmlFor="promo-class" className="font-label text-label-md text-on-surface">
-              반
-            </label>
-            <input
-              id="promo-class"
-              type="number"
-              defaultValue={classNo}
-              className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+            <span className="font-label text-label-md text-on-surface">학적 상태</span>
+            <SegmentedControl
+              label="학적 상태"
+              defaultIndex={initialIndex}
+              items={statusOptions.map((option) => ({ label: option.label }))}
+              onChange={(idx) => setStatus(statusOptions[idx]?.value ?? "ENROLLED")}
             />
           </div>
           <div className="flex flex-col gap-gutter-xs">
-            <label htmlFor="promo-number" className="font-label text-label-md text-on-surface">
-              번호
+            <label htmlFor="promo-memo" className="font-label text-label-md text-on-surface">
+              변동 사유 (최대 255자)
             </label>
-            <input
-              id="promo-number"
-              type="number"
-              defaultValue={Number(number) || ""}
-              className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+            <textarea
+              id="promo-memo"
+              rows={3}
+              maxLength={255}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
+              placeholder="확인한 학적 변동 사유를 적어 주세요"
             />
           </div>
-        </div>
-        <div className="flex flex-col gap-gutter-xs">
-          <label htmlFor="promo-memo" className="font-label text-label-md text-on-surface">
-            메모
-          </label>
-          <textarea
-            id="promo-memo"
-            rows={2}
-            className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
-            defaultValue={memo}
-            placeholder="확인한 내용을 적어 주세요"
-          />
-        </div>
-        <DialogFooter>
-          <Button variant="text" size="compact" pill closesDialog>
-            취소
-          </Button>
-          <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
-            <Icon name="check_circle" className="text-[18px]" />
-            확정
-          </Button>
-        </DialogFooter>
-      </DialogForm>
+          <DialogFooter>
+            <Button variant="text" size="compact" pill closesDialog>
+              취소
+            </Button>
+            <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
+              <Icon name="check_circle" className="text-[18px]" />
+              {isSaving ? "저장 중..." : "저장"}
+            </Button>
+          </DialogFooter>
+        </fieldset>
+      </form>
     </DialogFrame>
   );
 }

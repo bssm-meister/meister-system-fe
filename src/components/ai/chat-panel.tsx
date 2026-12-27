@@ -1,58 +1,146 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { ApiError } from "@/lib/api";
+
+export type ChatReplyPayload = {
+  reply: string;
+  conversationId?: string;
+  analysisSource?: string;
+  fallbackUsed?: boolean;
+  extra?: React.ReactNode;
+};
+
+type ChatMessageEntry = {
+  id: string;
+  role: "user" | "assistant";
+  content: React.ReactNode;
+  analysisSource?: string;
+  fallbackUsed?: boolean;
+  extra?: React.ReactNode;
+};
 
 type ChatPanelProps = {
   label: string;
   placeholder: string;
   suggestions: string[];
-  /** 처음부터 보이는 대화 */
-  children: React.ReactNode;
+  /** 처음부터 보이는 환영/예시 대화 */
+  children?: React.ReactNode;
+  /** 실제 AI API 호출 핸들러 */
+  onSend?: (message: string, conversationId: string | null) => Promise<ChatReplyPayload>;
+  disabled?: boolean;
+  disabledReason?: string;
 };
 
 export function UserMessage({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex justify-end">
       <div className="max-w-[85%] lg:max-w-lg rounded-md lg:rounded-lg bg-primary-container text-on-primary-container px-gutter-md py-gutter-sm">
-        <p className="font-body text-body-md text-pretty">{children}</p>
+        <p className="font-body text-body-md text-pretty whitespace-pre-wrap">{children}</p>
       </div>
     </div>
   );
 }
 
 /** AI의 답변. 글과 카드를 함께 담는다. */
-export function AssistantMessage({ children }: { children: React.ReactNode }) {
+export function AssistantMessage({
+  children,
+  analysisSource,
+  fallbackUsed,
+}: {
+  children: React.ReactNode;
+  analysisSource?: string;
+  fallbackUsed?: boolean;
+}) {
   return (
     <div className="flex items-start gap-gutter-sm">
       <div className="w-8 h-8 rounded-sm lg:rounded-md bg-serenity-soft text-on-serenity-soft flex items-center justify-center shrink-0 mt-0.5">
         <Icon name="smart_toy" className="text-[18px]" />
       </div>
-      <div className="min-w-0 max-lg:flex-1 lg:max-w-xl rounded-md lg:rounded-lg bg-surface-container-low text-on-surface p-gutter-md flex flex-col gap-gutter-sm lg:gap-gutter-md">
+      <div className="min-w-0 max-lg:flex-1 lg:max-w-xl rounded-md lg:rounded-lg bg-surface-container-low text-on-surface p-gutter-md flex flex-col gap-gutter-sm">
         {children}
+        {analysisSource ? (
+          <div className="flex flex-wrap items-center gap-gutter-xs pt-1 border-t border-outline-variant/30">
+            <Badge tone={fallbackUsed ? "warning" : "serenity"} size="sm">
+              {fallbackUsed ? `규칙 기반 대체 (${analysisSource})` : analysisSource}
+            </Badge>
+          </div>
+        ) : null}
       </div>
     </div>
   );
 }
 
-/** 상담 대화. 모바일에서는 입력창이 하단 탭 위에 붙어 있어 화면 아래쪽에 여백이 더 필요하다. */
-export function ChatPanel({ label, placeholder, suggestions, children }: ChatPanelProps) {
-  const [messages, setMessages] = useState<string[]>([]);
+/** 상담 대화 패널 (실제 AI API 비동기 통신 + conversation_id 유지). */
+export function ChatPanel({
+  label,
+  placeholder,
+  suggestions,
+  children,
+  onSend,
+  disabled = false,
+  disabledReason,
+}: ChatPanelProps) {
+  const [messages, setMessages] = useState<ChatMessageEntry[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [messages, isSending]);
 
   function fillDraft(text: string) {
     setDraft(text);
     inputRef.current?.focus();
   }
 
-  function sendMessage(event: React.FormEvent) {
+  async function sendMessage(event: React.FormEvent) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text) return;
-    setMessages((current) => [...current, text]);
+    if (!text || isSending || disabled) return;
+
+    setError(null);
+    const userEntry: ChatMessageEntry = {
+      id: `u-${Date.now()}`,
+      role: "user",
+      content: text,
+    };
+    setMessages((current) => [...current, userEntry]);
     setDraft("");
+
+    if (!onSend) return;
+
+    setIsSending(true);
+    try {
+      const response = await onSend(text, conversationId);
+      if (response.conversationId) {
+        setConversationId(response.conversationId);
+      }
+      setMessages((current) => [
+        ...current,
+        {
+          id: `a-${Date.now()}`,
+          role: "assistant",
+          content: <p className="font-body text-body-md text-pretty whitespace-pre-wrap">{response.reply}</p>,
+          analysisSource: response.analysisSource,
+          fallbackUsed: response.fallbackUsed,
+          extra: response.extra,
+        },
+      ]);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "AI 답변을 생성하는 중 오류가 발생했습니다.",
+      );
+    } finally {
+      setIsSending(false);
+    }
   }
 
   return (
@@ -60,13 +148,43 @@ export function ChatPanel({ label, placeholder, suggestions, children }: ChatPan
       aria-label={label}
       className="flex-1 lg:bg-surface-container-lowest lg:rounded-lg lg:p-gutter-lg flex flex-col lg:justify-between gap-gutter-md lg:gap-gutter-lg"
     >
-      <div role="log" className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
+      <div role="log" className="flex flex-col gap-gutter-md lg:gap-gutter-lg overflow-y-auto">
         {children}
-        {messages.map((message, index) => (
-          <UserMessage key={index}>{message}</UserMessage>
-        ))}
+        {messages.map((message) =>
+          message.role === "user" ? (
+            <UserMessage key={message.id}>{message.content}</UserMessage>
+          ) : (
+            <AssistantMessage
+              key={message.id}
+              analysisSource={message.analysisSource}
+              fallbackUsed={message.fallbackUsed}
+            >
+              {message.content}
+              {message.extra}
+            </AssistantMessage>
+          ),
+        )}
+        {isSending ? (
+          <AssistantMessage>
+            <p className="font-body text-body-sm text-on-surface-variant">
+              답변을 생성하는 중입니다...
+            </p>
+          </AssistantMessage>
+        ) : null}
+        {error ? (
+          <div
+            role="alert"
+            className="rounded-md bg-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-error"
+          >
+            {error}
+          </div>
+        ) : null}
+        <div ref={endRef} />
       </div>
       <div className="flex flex-col gap-gutter-sm lg:pt-gutter-md lg:border-t border-outline-variant/40">
+        {disabledReason ? (
+          <p className="font-body text-body-sm text-warning">{disabledReason}</p>
+        ) : null}
         <div
           role="group"
           aria-label="추천 질문"
@@ -76,28 +194,31 @@ export function ChatPanel({ label, placeholder, suggestions, children }: ChatPan
             <button
               key={suggestion}
               type="button"
+              disabled={disabled || isSending}
               onClick={() => fillDraft(suggestion)}
-              className="inline-flex items-center px-gutter-sm lg:px-gutter-md py-gutter-xs rounded-full lg:rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high font-label text-label-md transition-colors duration-state-change"
+              className="inline-flex items-center px-gutter-sm lg:px-gutter-md py-gutter-xs rounded-full lg:rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high font-label text-label-md transition-colors disabled:opacity-50"
             >
               {suggestion}
             </button>
           ))}
         </div>
         <form
-          onSubmit={sendMessage}
+          onSubmit={(e) => void sendMessage(e)}
           className="flex items-center gap-gutter-sm max-lg:fixed max-lg:bottom-16 max-lg:inset-x-0 max-lg:z-20 max-lg:px-mobile-margin max-lg:py-gutter-sm max-lg:bg-surface-container-lowest max-lg:border-t border-outline-variant/60"
         >
           <input
             ref={inputRef}
             type="text"
+            disabled={disabled || isSending}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             placeholder={placeholder}
             aria-label="질문 입력"
-            className="flex-1 min-w-0 px-gutter-md py-gutter-sm min-h-10 rounded-full lg:rounded-md bg-surface-container-low border border-outline-variant/60 lg:border-0 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:ring-2 focus:ring-primary/40"
+            className="flex-1 min-w-0 px-gutter-md py-gutter-sm min-h-10 rounded-full lg:rounded-md bg-surface-container-low border border-outline-variant/60 lg:border-0 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:ring-2 focus:ring-primary/40 disabled:opacity-60"
           />
           <Button
             type="submit"
+            disabled={disabled || isSending || !draft.trim()}
             className="gap-gutter-xs shrink-0 max-lg:w-10 max-lg:px-0 max-lg:rounded-full"
           >
             <Icon name="send" className="text-[18px]" />

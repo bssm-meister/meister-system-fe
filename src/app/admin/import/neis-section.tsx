@@ -1,149 +1,305 @@
 "use client";
 
+import { useCallback, useEffect, useState } from "react";
+import NeisExportDialog from "@/components/dialogs/neis-export-dialog";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
+import {
+  adminApi,
+  ApiError,
+  tasksApi,
+  useAcademicYear,
+} from "@/lib/api";
+import type { SchoolClass, SchoolInfo } from "@/lib/api/endpoints/admin";
 import { cn } from "@/lib/cn";
-
-const students = [
-  { number: "01", name: "강민서", studentId: "2101" },
-  { number: "04", name: "정우진", studentId: "2104" },
-  { number: "07", name: "김민준", studentId: "2107" },
-  { number: "12", name: "한소희", studentId: "2112" },
-].map((student) => ({ ...student, neisKey: `NEIS-2026-${student.studentId}` }));
-
-const classSize = 32;
-
-const filters = [
-  {
-    label: "학교 선택",
-    options: ["부산소프트웨어마이스터고"],
-    className: "max-lg:hidden",
-  },
-  { label: "학년도 선택", options: ["2026 학년도", "2025 학년도"], className: "max-lg:col-span-2" },
-  { label: "학년 선택", options: ["1학년", "2학년", "3학년"], initial: "2학년" },
-  { label: "반 선택", options: ["1반", "2반", "3반", "4반"] },
-];
+import type { SessionBatchEntry } from "./excel-sections";
 
 const cellClass = "px-gutter-md py-gutter-sm whitespace-nowrap";
 const headClass = cn(cellClass, "font-label text-label-md text-on-surface-variant");
 
-export function NeisSection() {
+export function NeisSection({
+  onTaskCreated,
+}: {
+  onTaskCreated?: (entry: SessionBatchEntry) => void;
+}) {
   const { open } = useDialog();
+  const { year: activeYear, years } = useAcademicYear();
 
-  function registerClass() {
-    open("batch-progress", {
+  const [schoolInfo, setSchoolInfo] = useState<SchoolInfo | null>(null);
+  const [selectedYear, setSelectedYear] = useState<number>(activeYear);
+  const [grade, setGrade] = useState<number | "">("");
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [exportOpen, setExportOpen] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const yearOptions = years.includes(selectedYear) ? years : [selectedYear, ...years];
+
+  const loadClasses = useCallback(async (yr: number, gr: number | "") => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const rows = await adminApi.neisClasses({
+        year: yr,
+        grade: gr === "" ? undefined : gr,
+      });
+      setClasses(Array.isArray(rows) ? rows : []);
+    } catch (err) {
+      setClasses([]);
+      setError(err instanceof ApiError ? err.message : "NEIS 학급 목록을 불러오지 못했습니다.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void adminApi
+      .neisSchoolInfo()
+      .then((info) => setSchoolInfo(info))
+      .catch(() => setSchoolInfo(null));
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadClasses(selectedYear, grade);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [grade, loadClasses, selectedYear]);
+
+  function openPreview(targetGrade: number, targetClassNo: number) {
+    open("neis-preview", {
       data: {
-        title: "학급 학생 등록 중",
-        done: 20,
-        total: classSize,
-        unit: "명",
-        logs: [
-          `[22:08:11] 2학년 1반 명단 검증 완료 (${classSize}명)`,
-          "[22:08:14] 강민서(2101) 등록",
-          "[22:08:15] 정우진(2104) 등록",
-          "[22:08:16] 김민준(2107) 등록 중...",
-        ],
+        year: selectedYear,
+        grade: targetGrade,
+        classNo: targetClassNo,
+        onSynced: () => void loadClasses(selectedYear, grade),
       },
     });
+  }
+
+  async function enqueueSync(targetGrade: number, targetClassNo: number) {
+    if (isSyncing) return;
+    setIsSyncing(true);
+    setError(null);
+    try {
+      const task = await tasksApi.create({
+        task_type: "NEIS_SYNC",
+        payload: {
+          year: selectedYear,
+          grade: targetGrade,
+          class_no: targetClassNo,
+          dry_run: false,
+        },
+      });
+      const label = `${selectedYear}학년도 ${targetGrade}-${targetClassNo} NEIS 동기화`;
+      onTaskCreated?.({
+        taskId: task.task_id,
+        label,
+        kind: "NEIS 동기화",
+        unit: "명",
+      });
+      open("batch-progress", {
+        data: {
+          taskId: task.task_id,
+          title: label,
+          unit: "명",
+          onComplete: () => void loadClasses(selectedYear, grade),
+        },
+      });
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "NEIS 동기화 작업 등록에 실패했습니다.");
+    } finally {
+      setIsSyncing(false);
+    }
   }
 
   return (
     <Card aria-label="NEIS 학급 조회" className="gap-gutter-sm lg:gap-gutter-md">
       <CardHeader title="NEIS 학급 조회" divided={false}>
-        <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-          총 {classSize}명 조회됨
-        </span>
-      </CardHeader>
-      <div className="max-lg:grid max-lg:grid-cols-4 lg:flex lg:flex-wrap lg:items-center gap-gutter-xs lg:gap-gutter-sm">
-        {filters.map(({ label, options, initial, className }) => (
-          <select
-            key={label}
-            aria-label={label}
-            defaultValue={initial}
-            className={cn(
-              "min-h-10 pl-gutter-sm lg:pl-gutter-md pr-6 lg:pr-gutter-xl py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-low font-label text-label-md lg:text-label-lg text-on-surface tabular-nums focus:outline-hidden focus:ring-2 focus:ring-primary/40",
-              className,
-            )}
+        <div className="flex flex-wrap items-center gap-gutter-xs">
+          {schoolInfo ? (
+            <Badge tone={schoolInfo.api_status === "OK" ? "success" : "info"}>
+              {schoolInfo.school_name} ({schoolInfo.school_code}) · {schoolInfo.api_status}
+            </Badge>
+          ) : null}
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setExportOpen(true)}
+            className="gap-gutter-xs"
           >
-            {options.map((option) => (
-              <option key={option}>{option}</option>
-            ))}
-          </select>
-        ))}
+            <Icon name="download" className="text-[16px] text-primary" />
+            생기부 검토용 내보내기
+          </Button>
+        </div>
+      </CardHeader>
+
+      <div className="flex flex-wrap items-center gap-gutter-xs lg:gap-gutter-sm">
+        <select
+          aria-label="학년도 선택"
+          value={selectedYear}
+          onChange={(e) => setSelectedYear(Number(e.target.value))}
+          className="min-h-10 px-gutter-md rounded-md border border-outline-variant/60 bg-surface-container-low font-label text-label-md tabular-nums"
+        >
+          {yearOptions.map((y) => (
+            <option key={y} value={y}>
+              {y}학년도
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="학년 선택"
+          value={grade}
+          onChange={(e) => setGrade(e.target.value ? Number(e.target.value) : "")}
+          className="min-h-10 px-gutter-md rounded-md border border-outline-variant/60 bg-surface-container-low font-label text-label-md"
+        >
+          <option value="">전체 학년</option>
+          <option value={1}>1학년</option>
+          <option value={2}>2학년</option>
+          <option value={3}>3학년</option>
+        </select>
         <Button
           variant="tonal"
           size="compact"
-          dialog="neis-preview"
-          className="gap-gutter-xs max-lg:col-span-4 max-lg:mt-gutter-xs max-lg:rounded-sm"
+          disabled={isLoading}
+          onClick={() => void loadClasses(selectedYear, grade)}
+          className="gap-gutter-xs"
         >
-          <Icon name="search" className="text-[18px]" />
-          조회
+          <Icon name="refresh" className="text-[18px]" />
+          새로고침
         </Button>
-      </div>
-      <ul className="flex flex-col gap-gutter-xs pt-gutter-xs lg:hidden">
-        {students.map(({ number, name, studentId, neisKey }) => (
-          <li
-            key={studentId}
-            className="rounded-sm bg-surface-container-low p-gutter-sm flex items-center justify-between gap-gutter-sm"
-          >
-            <div className="flex flex-col min-w-0">
-              <span className="font-label text-label-lg text-on-surface">
-                {number} · {name} ({studentId})
-              </span>
-              <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                {neisKey}
-              </span>
-            </div>
-            <Badge tone="primary" size="sm">
-              신규 등록
-            </Badge>
-          </li>
-        ))}
-      </ul>
-      <table className="w-full border-collapse text-left max-lg:hidden">
-        <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
-          <tr>
-            {["번호", "이름", "학번", "NEIS 고유 키"].map((column) => (
-              <th key={column} scope="col" className={headClass}>
-                {column}
-              </th>
-            ))}
-            <th scope="col" className={cn(headClass, "text-right")}>
-              등록 상태
-            </th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface tabular-nums">
-          {students.map(({ number, name, studentId, neisKey }) => (
-            <tr key={studentId}>
-              <td className={cn(cellClass, "text-on-surface-variant")}>{number}</td>
-              <td className={cn(cellClass, "font-title text-title-md")}>{name}</td>
-              <td className={cellClass}>{studentId}</td>
-              <td className={cn(cellClass, "font-mono text-label-md text-on-surface-variant")}>
-                {neisKey}
-              </td>
-              <td className={cn(cellClass, "text-right")}>
-                <Badge tone="primary">신규 등록</Badge>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="flex flex-wrap items-center justify-between gap-gutter-sm lg:pt-gutter-xs">
-        <span className="font-body text-body-sm text-on-surface-variant tabular-nums max-lg:hidden">
-          2학년 1반 전체 {classSize}명 중 상위 {students.length}명 미리보기
-        </span>
         <Button
-          onClick={registerClass}
-          className="gap-gutter-xs tabular-nums max-lg:w-full max-lg:min-h-11 max-lg:rounded-sm"
+          variant="secondary"
+          size="compact"
+          onClick={() => openPreview(grade === "" ? 1 : grade, 1)}
+          className="gap-gutter-xs ml-auto"
         >
-          <Icon name="group_add" className="text-[18px]" />
-          학급 학생 일괄 등록 ({classSize}명)
+          <Icon name="difference" className="text-[18px] text-primary" />
+          XLSX 명렬 비교 미리보기
         </Button>
       </div>
+
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-md bg-error-container px-gutter-md py-gutter-sm text-error font-body text-body-sm"
+        >
+          {error}
+        </div>
+      ) : null}
+
+      <ul className="flex flex-col gap-gutter-xs lg:hidden">
+        {isLoading ? (
+          <li className="text-body-sm text-on-surface-variant">학급 목록을 불러오는 중...</li>
+        ) : classes.length === 0 ? (
+          <li className="text-body-sm text-on-surface-variant">조회된 학급이 없습니다.</li>
+        ) : (
+          classes.map((cls) => (
+            <li
+              key={`${cls.grade}-${cls.class_no}`}
+              className="rounded-sm bg-surface-container-low p-gutter-sm flex items-center justify-between gap-gutter-sm"
+            >
+              <div className="flex flex-col min-w-0">
+                <span className="font-label text-label-lg text-on-surface">
+                  {cls.grade}학년 {cls.class_no}반 ({cls.class_name})
+                </span>
+                <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                  담임: {cls.homeroom_teacher ?? "미지정"} · 학생 {cls.student_count}명
+                </span>
+              </div>
+              <Button
+                variant="tonal"
+                size="sm"
+                onClick={() => openPreview(cls.grade, cls.class_no)}
+              >
+                비교
+              </Button>
+            </li>
+          ))
+        )}
+      </ul>
+
+      <div className="max-lg:hidden overflow-x-auto">
+        <table className="w-full border-collapse text-left">
+          <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
+            <tr>
+              <th scope="col" className={headClass}>
+                학년/반
+              </th>
+              <th scope="col" className={headClass}>
+                학급명
+              </th>
+              <th scope="col" className={headClass}>
+                담임 교사
+              </th>
+              <th scope="col" className={cn(headClass, "text-right")}>
+                등록 학생
+              </th>
+              <th scope="col" className={cn(headClass, "text-right")}>
+                작업
+              </th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface tabular-nums">
+            {isLoading ? (
+              <tr>
+                <td colSpan={5} className="px-gutter-md py-gutter-lg text-center text-on-surface-variant">
+                  NEIS 학급 목록을 불러오는 중입니다...
+                </td>
+              </tr>
+            ) : classes.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-gutter-md py-gutter-lg text-center text-on-surface-variant">
+                  조회된 학급이 없습니다.
+                </td>
+              </tr>
+            ) : (
+              classes.map((cls) => (
+                <tr key={`${cls.grade}-${cls.class_no}`}>
+                  <td className={cn(cellClass, "font-title text-title-md")}>
+                    {cls.grade}학년 {cls.class_no}반
+                  </td>
+                  <td className={cellClass}>{cls.class_name}</td>
+                  <td className={cellClass}>{cls.homeroom_teacher ?? "미지정"}</td>
+                  <td className={cn(cellClass, "text-right")}>{cls.student_count}명</td>
+                  <td className={cn(cellClass, "text-right")}>
+                    <div className="inline-flex items-center gap-gutter-xs">
+                      <Button
+                        variant="tonal"
+                        size="sm"
+                        onClick={() => openPreview(cls.grade, cls.class_no)}
+                      >
+                        미리보기
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={isSyncing}
+                        onClick={() => void enqueueSync(cls.grade, cls.class_no)}
+                      >
+                        배치 동기화
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {exportOpen ? (
+        <NeisExportDialog
+          year={selectedYear}
+          grade={grade}
+          onClose={() => setExportOpen(false)}
+        />
+      ) : null}
     </Card>
   );
 }

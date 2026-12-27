@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
@@ -30,21 +31,15 @@ export default function AdminCriteriaPage() {
             </div>
           </div>
           <div className="flex items-center gap-gutter-sm">
-            <Button
-              variant="secondary"
-              size="compact"
-              dialog="year-create"
-              className="max-lg:hidden"
-            >
-              이전 학년도 기준 복제
-            </Button>
             <Button variant="secondary" size="compact" dialog="year-create" smallOnMobile>
-              학년도 생성
+              학년도 생성 · 복제
             </Button>
           </div>
         </div>
       </div>
-      <CriteriaWorkspace />
+      <Suspense fallback={<div className="p-gutter-lg text-on-surface-variant">불러오는 중...</div>}>
+        <CriteriaWorkspace />
+      </Suspense>
     </PageMain>
   );
 }

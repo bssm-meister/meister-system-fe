@@ -1,74 +1,31 @@
-import type { Account } from "@/lib/user-account";
+import type { BadgeTone } from "@/components/ui/badge";
+import type { DelegatedPermission } from "@/lib/api";
+import type { AdminAccount } from "@/lib/api/endpoints/admin";
 
-export const accounts: Account[] = [
-  {
-    loginId: "t_lsy",
-    name: "이서연",
-    kind: "교사",
-    position: "정담임",
-    classroom: "2학년 1반",
-    email: "lsy@bssm.hs.kr",
-    status: "활성",
-    lastLogin: "2026.11.24 09:12",
-    delegations: ["실적 Excel 업로드", "인증위원회 심의"],
-  },
-  {
-    loginId: "t_khs",
-    name: "김현수",
-    kind: "교사",
-    position: "부담임",
-    classroom: "2학년 1반",
-    email: "khs@bssm.hs.kr",
-    status: "활성",
-    lastLogin: "2026.11.23 17:40",
-    delegations: ["실적 Excel 업로드"],
-  },
-  {
-    loginId: "t_cyn",
-    name: "최유나",
-    kind: "교사",
-    position: "일반교사",
-    email: "cyn@bssm.hs.kr",
-    status: "활성",
-    lastLogin: "2026.11.22 14:05",
-  },
-  {
-    loginId: "t_kdh",
-    name: "김도현",
-    kind: "교사",
-    position: "일반교사",
-    email: "kdh@bssm.hs.kr",
-    status: "활성",
-    lastLogin: "2026.11.21 11:30",
-  },
-  {
-    loginId: "minjun26",
-    name: "김민준",
-    studentId: "2107",
-    kind: "학생",
-    classroom: "2학년 1반",
-    email: "minjun26@bssm.hs.kr",
-    status: "활성",
-    lastLogin: "2026.11.24 08:45",
-  },
-  {
-    loginId: "seoyeon26",
-    name: "김서연",
-    studentId: "2114",
-    kind: "학생",
-    classroom: "2학년 1반",
-    email: "seoyeon26@bssm.hs.kr",
-    status: "활성",
-    lastLogin: "2026.11.23 20:15",
-  },
-  {
-    loginId: "woojin26",
-    name: "정우진",
-    studentId: "2104",
-    kind: "학생",
-    classroom: "2학년 1반",
-    email: "woojin26@bssm.hs.kr",
-    status: "휴면",
-    lastLogin: "2026.11.18 16:20",
-  },
-];
+export const DELEGATION_LABELS: Record<DelegatedPermission, string> = {
+  EXCEL_UPLOAD: "실적 Excel 업로드",
+  BATCH_CONFIRM: "2단계 일괄 확정",
+  COMMITTEE_DELIBERATE: "인증위원회 심의",
+  DEMERIT_ALERT_RECEIVER: "벌점 알림 수신",
+};
+
+export function formatAccountClassroom(account: AdminAccount): string | null {
+  if (account.grade && account.class_no) {
+    return account.number
+      ? `${account.grade}학년 ${account.class_no}반 ${account.number}번`
+      : `${account.grade}학년 ${account.class_no}반`;
+  }
+  return null;
+}
+
+export function accountRoleLabel(account: AdminAccount): string {
+  if (account.role === "admin") return "관리자";
+  if (account.role === "student") return "학생";
+  return account.position ? `교사·${account.position}` : "교사";
+}
+
+export function accountRoleTone(account: AdminAccount): BadgeTone {
+  if (account.role === "admin") return "info";
+  if (account.role === "student") return "primary";
+  return account.position === "일반교사" ? "plain" : "serenity";
+}

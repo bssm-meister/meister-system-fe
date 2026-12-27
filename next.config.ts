@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
+const beApiOrigin = (process.env.BE_API_ORIGIN ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -11,6 +12,14 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api/v2/:path*",
+        destination: `${beApiOrigin}/api/v2/:path*`,
+      },
+    ];
   },
 };
 

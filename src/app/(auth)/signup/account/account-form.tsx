@@ -1,40 +1,208 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { AuthActions } from "@/components/auth/auth-actions";
+import { Note } from "@/components/auth/note";
 import { TextField } from "@/components/auth/text-field";
 import { DialogButton } from "@/components/dialogs/dialog-button";
+import { Badge } from "@/components/ui/badge";
+import { buttonClass } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { ApiError, authApi } from "@/lib/api";
+import type { RegisterInput } from "@/lib/api/endpoints/auth";
+import { readSignupFlow, writeSignupFlow, type SignupFlowState } from "../../auth-flow-storage";
+
+const TERMS_VERSION = "2026-12-21";
+const PRIVACY_VERSION = "2026-12-21";
 
 const consents = [
-  { id: "terms", label: "[필수] 이용약관 동의", version: "버전 2026-12-21" },
-  { id: "privacy", label: "[필수] 개인정보 수집·이용 동의", version: "버전 2026-12-21" },
-];
+  { id: "terms", label: "[필수] 이용약관 동의", version: `버전 ${TERMS_VERSION}`, kind: "terms" },
+  {
+    id: "privacy",
+    label: "[필수] 개인정보 수집·이용 동의",
+    version: `버전 ${PRIVACY_VERSION}`,
+    kind: "privacy",
+  },
+] as const;
 
 const checkbox =
   "w-5 h-5 md:w-4 md:h-4 rounded-xs border-outline text-primary focus:ring-primary shrink-0";
 
+let cachedFlowRaw: string | null | undefined;
+let cachedFlow: SignupFlowState | null = null;
+
+function subscribeNoop() {
+  return () => {};
+}
+
+function getSignupFlowSnapshot(): SignupFlowState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem("meister_signup_flow");
+    if (raw !== cachedFlowRaw) {
+      cachedFlowRaw = raw;
+      cachedFlow = readSignupFlow();
+    }
+    return cachedFlow;
+  } catch {
+    return null;
+  }
+}
+
+function formatModeLabel(flow: SignupFlowState): string {
+  if (flow.mode === "roster") {
+    if (flow.roster_role === "student" && flow.student_number) {
+      return `학생 (${flow.student_number})`;
+    }
+    return "교사 명단";
+  }
+  if (flow.mode === "admin") return "관리자 코드";
+  return "초대 코드";
+}
+
 export function AccountForm() {
   const router = useRouter();
-  const [agreed, setAgreed] = useState<string[]>(["terms"]);
+  const flow = useSyncExternalStore(subscribeNoop, getSignupFlowSnapshot, () => null);
+  const [agreed, setAgreed] = useState<string[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const allAgreed = agreed.length === consents.length;
 
+  if (!flow || !flow.verified || !flow.register_token) {
+    return (
+      <div className="flex flex-col gap-gutter-md">
+        <Note tone="warning">
+          이메일 인증 정보가 없거나 만료되었습니다. 이전 단계에서 다시 인증해 주세요.
+        </Note>
+        <Link
+          href="/signup"
+          className={buttonClass({
+            variant: "primary",
+            size: "lg",
+            className: "w-full max-md:rounded-full",
+          })}
+        >
+          인증 단계로 돌아가기
+        </Link>
+      </div>
+    );
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSubmitting || !allAgreed || !flow?.register_token) return;
+
+    const formData = new FormData(event.currentTarget);
+    const id = String(formData.get("username") ?? "").trim();
+    const password = String(formData.get("password") ?? "");
+    const passwordConfirm = String(formData.get("passwordConfirm") ?? "");
+
+    if (id.length < 3 || !/^[A-Za-z0-9_.-]+$/.test(id)) {
+      setErrorMessage("아이디는 영문, 숫자, _, ., - 만 사용하여 3자 이상 입력해 주세요.");
+      return;
+    }
+    if (password !== passwordConfirm) {
+      setErrorMessage("비밀번호 확인이 일치하지 않습니다.");
+      return;
+    }
+
+    // 선택된 가입 방식의 필드만 정확히 포함한다.
+    let payload: RegisterInput;
+    const common = {
+      id,
+      password,
+      name: flow.name,
+      email: flow.email,
+      register_token: flow.register_token,
+      terms_agreed: true as const,
+      terms_version: TERMS_VERSION,
+      privacy_agreed: true as const,
+      privacy_version: PRIVACY_VERSION,
+    };
+
+    if (flow.mode === "roster") {
+      if (flow.roster_role === "student") {
+        payload = {
+          ...common,
+          roster_role: "student",
+          student_number: flow.student_number,
+        };
+      } else {
+        payload = {
+          ...common,
+          roster_role: "teacher",
+        };
+      }
+    } else if (flow.mode === "invitation") {
+      payload = {
+        ...common,
+        invitation_code: flow.invitation_code,
+      };
+    } else {
+      payload = {
+        ...common,
+        admin_registration_code: flow.admin_registration_code,
+      };
+    }
+
+    setIsSubmitting(true);
+    setErrorMessage(null);
+
+    try {
+      await authApi.register(payload);
+      writeSignupFlow(null);
+      router.replace("/login?registered=1");
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        setErrorMessage(err.message);
+      } else if (err instanceof Error && err.message.trim()) {
+        setErrorMessage(err.message);
+      } else {
+        setErrorMessage("회원가입 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        router.push("/login");
-      }}
-      className="flex flex-col gap-gutter-md"
-    >
+    <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md" aria-busy={isSubmitting}>
+      <div className="bg-surface-container-low rounded-md px-gutter-md py-gutter-sm md:py-gutter-md flex items-center justify-between gap-gutter-sm max-md:border max-md:border-outline-variant/60">
+        <div className="flex items-center gap-gutter-sm min-w-0">
+          <div
+            aria-hidden="true"
+            className="w-10 h-10 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-lg shrink-0 max-md:hidden"
+          >
+            {flow.name.slice(0, 1) || "회"}
+          </div>
+          <div className="min-w-0">
+            <p className="font-title text-label-lg md:text-title-md text-on-surface truncate tabular-nums">
+              {flow.name} · {formatModeLabel(flow)}
+            </p>
+            <p className="font-body text-body-sm text-on-surface-variant truncate max-md:hidden">
+              {flow.email}
+            </p>
+          </div>
+        </div>
+        <Badge tone="success" className="shrink-0">
+          이메일 인증됨
+        </Badge>
+      </div>
       <TextField
         id="account-id"
         name="username"
         label="아이디"
         autoComplete="username"
-        defaultValue="minjun26"
+        placeholder="영문/숫자 3~50자"
+        minLength={3}
+        maxLength={50}
         required
-        helper="로그인할 때 쓰는 아이디 · 이미 쓰는 아이디는 쓸 수 없습니다"
+        helper="영문, 숫자, 밑줄(_), 점(.), 하이픈(-) 사용 가능"
+        onChange={() => {
+          if (errorMessage) setErrorMessage(null);
+        }}
       />
       <TextField
         id="account-password"
@@ -44,9 +212,13 @@ export function AccountForm() {
         autoComplete="new-password"
         placeholder="비밀번호를 입력하세요"
         minLength={8}
+        maxLength={72}
         required
         revealable
         helper="영문 대소문자·숫자·특수문자를 섞어 8자 이상"
+        onChange={() => {
+          if (errorMessage) setErrorMessage(null);
+        }}
       />
       <TextField
         id="account-password-confirm"
@@ -56,8 +228,12 @@ export function AccountForm() {
         autoComplete="new-password"
         placeholder="비밀번호를 한 번 더 입력하세요"
         minLength={8}
+        maxLength={72}
         required
         revealable
+        onChange={() => {
+          if (errorMessage) setErrorMessage(null);
+        }}
       />
       <fieldset className="bg-surface-container-low rounded-md p-gutter-md flex flex-col gap-gutter-sm">
         <legend className="sr-only">약관 동의</legend>
@@ -73,7 +249,7 @@ export function AccountForm() {
           </span>
         </label>
         <div className="border-t border-outline-variant/50" />
-        {consents.map(({ id, label, version }) => (
+        {consents.map(({ id, label, version, kind }) => (
           <div key={id} className="flex items-start md:items-center justify-between gap-gutter-sm">
             <label className="flex items-start gap-gutter-sm cursor-pointer min-w-0">
               <input
@@ -98,6 +274,7 @@ export function AccountForm() {
             </label>
             <DialogButton
               dialog="terms-view"
+              dialogData={{ type: kind }}
               aria-label={`${label} 내용 보기`}
               className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             >
@@ -106,13 +283,22 @@ export function AccountForm() {
           </div>
         ))}
       </fieldset>
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
+        >
+          <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
+          <span className="min-w-0 break-words">{errorMessage}</span>
+        </div>
+      ) : null}
       <div className="flex flex-col gap-gutter-xs">
         <AuthActions
           back={{ label: "이전", href: "/signup" }}
           submit={{
-            label: "가입 완료",
+            label: isSubmitting ? "가입 중..." : "가입 완료",
             icon: "check",
-            disabled: !allAgreed,
+            disabled: !allAgreed || isSubmitting,
             describedBy: allAgreed ? undefined : "consent-error",
           }}
         />

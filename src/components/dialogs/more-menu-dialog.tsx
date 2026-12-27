@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { DialogButton, DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogFrame } from "@/components/dialogs/dialog-frame";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
+import { roleHomePath, useAuth } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { findRole, roles } from "@/lib/roles";
 
@@ -55,11 +57,29 @@ function RowContent({
 
 /** 모바일 하단 탭에 담지 못한 메뉴 */
 export default function MoreMenuDialog() {
+  const router = useRouter();
+  const pathname = usePathname();
   const { close } = useDialog();
-  const role = findRole(usePathname());
+  const { role: authRole, logout } = useAuth();
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const role = authRole ?? findRole(pathname);
   if (!role) return null;
 
-  const { nav, home, shortcuts = [] } = roles[role];
+  const { nav, shortcuts = [] } = roles[role];
+  const home = roleHomePath(role);
+
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await logout();
+      close();
+      router.replace("/login");
+    } finally {
+      setLoggingOut(false);
+    }
+  }
 
   return (
     <DialogFrame padded={false} labelledBy="more-menu-title" className="max-w-[440px]">
@@ -104,9 +124,14 @@ export default function MoreMenuDialog() {
         >
           <RowContent icon="person" label="마이페이지" tone="muted" />
         </Link>
-        <Link href="/login" className={cn(rowClass, "hover:bg-error-container/40")}>
-          <RowContent icon="logout" label="로그아웃" tone="error" />
-        </Link>
+        <button
+          type="button"
+          disabled={loggingOut}
+          onClick={() => void handleLogout()}
+          className={cn(rowClass, "hover:bg-error-container/40 disabled:opacity-60")}
+        >
+          <RowContent icon="logout" label={loggingOut ? "로그아웃 중..." : "로그아웃"} tone="error" />
+        </button>
       </nav>
     </DialogFrame>
   );
