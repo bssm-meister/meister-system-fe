@@ -1,29 +1,107 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
+import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { cn } from "@/lib/cn";
+import { ApiError, volunteerApi } from "@/lib/api";
+import type { VolunteerImportPreview } from "@/lib/api/endpoints/volunteer";
 
-const columns: Array<{ caption: string; className?: string }> = [
-  { caption: "행", className: "whitespace-nowrap" },
-  { caption: "학번", className: "whitespace-nowrap" },
-  { caption: "오류 사유" },
-];
-
-const rows: Array<{ col1: string; studentNo: string; reason: string; reasonClass?: string }> = [
-  { col1: "42", studentNo: "2199", reason: "존재하지 않는 학번" },
-  {
-    col1: "118",
-    studentNo: "2205",
-    reason: "1일 인정 상한(8시간) 초과",
-    reasonClass: "tabular-nums",
-  },
-  { col1: "275", studentNo: "2314", reason: "활동일 형식 오류 (YYYY.MM.DD)" },
-];
+export type VolunteerImportDialogData = {
+  onSaved?: (appliedCount: number) => void;
+};
 
 export default function VolunteerImportDialog() {
+  const { close } = useDialog();
+  const data = useDialogData<VolunteerImportDialogData>({});
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [sourceType, setSourceType] = useState<"1365" | "NEIS">("1365");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<VolunteerImportPreview | null>(null);
+  const [skipErrors, setSkipErrors] = useState(true);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function runPreview(file: File, source: "1365" | "NEIS") {
+    setError(null);
+    setPreview(null);
+    if (!file.name.toLowerCase().endsWith(".xlsx")) {
+      setError("확장자가 .xlsx인 Excel 파일만 업로드할 수 있습니다.");
+      return;
+    }
+    setIsPreviewing(true);
+    try {
+      const result = await volunteerApi.uploadExcel(file, source);
+      setPreview(result);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "엑셀 파일 검증 중 오류가 발생했습니다. 파일 형식을 확인해 주세요.",
+      );
+    } finally {
+      setIsPreviewing(false);
+    }
+  }
+
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0] ?? null;
+    setSelectedFile(file);
+    if (file) {
+      void runPreview(file, sourceType);
+    } else {
+      setPreview(null);
+    }
+  }
+
+  function handleSourceChange(index: number) {
+    const next: "1365" | "NEIS" = index === 1 ? "NEIS" : "1365";
+    setSourceType(next);
+    if (selectedFile) {
+      void runPreview(selectedFile, next);
+    }
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!preview || isConfirming || isPreviewing) return;
+    setError(null);
+
+    if (preview.error_rows_count > 0 && !skipErrors) {
+      setError("오류 행을 수정해 다시 업로드하거나, 오류 건너뛰기를 선택해 주세요.");
+      return;
+    }
+    if (preview.valid_rows_count === 0) {
+      setError("반영할 수 있는 정상 행이 없습니다.");
+      return;
+    }
+
+    setIsConfirming(true);
+    try {
+      const result = await volunteerApi.confirmExcel({
+        preview_token: preview.preview_token,
+        skip_errors: skipErrors,
+      });
+      data.onSaved?.(result.applied_count);
+      close();
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "일괄 반영 중 오류가 발생했습니다. 미리보기를 다시 수행해 주세요.",
+      );
+    } finally {
+      setIsConfirming(false);
+    }
+  }
+
+  const busy = isPreviewing || isConfirming;
+
   return (
     <DialogFrame
       labelledBy="vol-excel-title"
@@ -34,110 +112,157 @@ export default function VolunteerImportDialog() {
         titleId="vol-excel-title"
         title="봉사시간 Excel 일괄 업로드"
         descriptionId="vol-excel-desc"
-        description="업로드한 엑셀을 검증해 반영 가능한 행과 오류 행을 구분합니다"
+        description="업로드한 엑셀(.xlsx)을 검증해 반영 가능한 행과 오류 행을 구분합니다"
       />
-      <DialogForm className="flex flex-col gap-gutter-md">
-        <SegmentedControl
-          label="연동 양식"
-          size="lg"
-          items={[{ label: "1365" }, { label: "NEIS" }]}
-        />
-        <div className="rounded-md bg-surface-container-low px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
-          <div className="flex items-center gap-gutter-sm min-w-0">
-            <div className="w-9 h-9 rounded-sm bg-success-container text-on-success-container flex items-center justify-center shrink-0">
-              <Icon name="table_view" className="text-[18px]" />
-            </div>
-            <span className="font-title text-title-md text-on-surface tabular-nums truncate">
-              1365_봉사실적_2026-11.xlsx · 412행
-            </span>
+      <form
+        aria-busy={busy}
+        onSubmit={(event) => void handleSubmit(event)}
+        className="flex flex-col gap-gutter-md"
+      >
+        {error ? (
+          <div
+            role="alert"
+            className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
+          >
+            <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
+            <span className="min-w-0 break-words">{error}</span>
           </div>
-          <button
-            type="button"
-            className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap"
-          >
-            파일 변경
-          </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-gutter-xs">
-          <Badge tone="pending" className="tabular-nums">
-            전체 412행
-          </Badge>
-          <Badge tone="success" className="tabular-nums">
-            반영 가능 398
-          </Badge>
-          <Badge tone="error" className="tabular-nums">
-            오류 14
-          </Badge>
-        </div>
-        <div className="border-t border-b border-outline-variant/40 overflow-hidden">
-          <table className="w-full border-collapse text-left">
-            <thead className="bg-surface-container-low/70 border-b border-outline-variant/40">
-              <tr>
-                {columns.map((item) => (
-                  <th
-                    key={item.caption}
-                    scope="col"
-                    className={cn(
-                      "px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant",
-                      item.className,
-                    )}
-                  >
-                    {item.caption}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-outline-variant/30">
-              {rows.map((item) => (
-                <tr key={item.col1}>
-                  <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                    {item.col1}
-                  </td>
-                  <td className="px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface tabular-nums">
-                    {item.studentNo}
-                  </td>
-                  <td
-                    className={cn(
-                      "px-gutter-md py-gutter-sm font-body text-body-sm text-error",
-                      item.reasonClass,
-                    )}
-                  >
-                    {item.reason}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-          <label className="inline-flex items-center gap-gutter-sm cursor-pointer">
+        ) : null}
+        <fieldset disabled={busy} className="contents">
+          <SegmentedControl
+            label="연동 양식"
+            size="lg"
+            defaultIndex={0}
+            items={[{ label: "1365" }, { label: "NEIS" }]}
+            onChange={handleSourceChange}
+          />
+          <div className="rounded-md bg-surface-container-low px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md">
+            <div className="flex items-center gap-gutter-sm min-w-0">
+              <div className="w-9 h-9 rounded-sm bg-success-container text-on-success-container flex items-center justify-center shrink-0">
+                <Icon name="table_view" className="text-[18px]" />
+              </div>
+              <span className="font-title text-title-md text-on-surface tabular-nums truncate">
+                {selectedFile
+                  ? `${selectedFile.name}${preview ? ` · ${preview.total_rows}행` : ""}`
+                  : "업로드할 .xlsx 파일을 선택해 주세요"}
+              </span>
+            </div>
             <input
-              type="checkbox"
-              defaultChecked
-              className="rounded border-outline-variant text-primary focus:ring-primary"
+              ref={fileInputRef}
+              type="file"
+              accept=".xlsx"
+              onChange={handleFileChange}
+              className="sr-only"
+              aria-label="봉사시간 엑셀 파일 선택"
             />
-            <span className="font-body text-body-md text-on-surface tabular-nums">
-              오류 14행은 건너뛰고 나머지만 반영
-            </span>
-          </label>
-          <button
-            type="button"
-            className="inline-flex items-center gap-gutter-xs text-primary font-label hover:underline whitespace-nowrap"
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap"
+            >
+              {selectedFile ? "파일 변경" : "파일 선택"}
+            </button>
+          </div>
+          <div
+            role="note"
+            className="rounded-md bg-info-container/60 text-on-info-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm"
           >
-            <Icon name="download" className="text-[18px]" />
-            <span className="font-label text-label-md">오류 리포트 CSV 받기</span>
-          </button>
-        </div>
+            <Icon name="info" className="text-[18px] text-info shrink-0 mt-0.5" />
+            <p className="font-body text-body-sm text-pretty">
+              활동일은 <strong className="font-mono">YYYY-MM-DD</strong> 형식으로 정규화해 입력해
+              주세요. 학생 매칭은 학번 추측 없이 <strong className="font-mono">student_uid</strong>
+              로만 수행됩니다.
+            </p>
+          </div>
+          {isPreviewing ? (
+            <p className="font-body text-body-sm text-on-surface-variant">파일을 검증하는 중입니다...</p>
+          ) : null}
+          {preview ? (
+            <>
+              <div className="flex flex-wrap items-center gap-gutter-xs">
+                <Badge tone="pending" className="tabular-nums">
+                  전체 {preview.total_rows}행
+                </Badge>
+                <Badge tone="success" className="tabular-nums">
+                  반영 가능 {preview.valid_rows_count}
+                </Badge>
+                <Badge tone="error" className="tabular-nums">
+                  오류 {preview.error_rows_count}
+                </Badge>
+              </div>
+              {preview.errors.length > 0 ? (
+                <div className="border-t border-b border-outline-variant/40 overflow-hidden max-h-60 overflow-y-auto">
+                  <table className="w-full border-collapse text-left">
+                    <thead className="bg-surface-container-low/70 border-b border-outline-variant/40">
+                      <tr>
+                        <th
+                          scope="col"
+                          className="px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant whitespace-nowrap"
+                        >
+                          행
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant"
+                        >
+                          오류 사유
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-outline-variant/30">
+                      {preview.errors.map((item) => (
+                        <tr key={`${item.row}-${item.reason}`}>
+                          <td className="px-gutter-md py-gutter-sm font-mono text-mono-sm text-on-surface-variant tabular-nums">
+                            {item.row}
+                          </td>
+                          <td className="px-gutter-md py-gutter-sm font-body text-body-sm text-error">
+                            {item.reason}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+              {preview.error_rows_count > 0 ? (
+                <label className="inline-flex items-center gap-gutter-sm cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={skipErrors}
+                    onChange={(event) => setSkipErrors(event.target.checked)}
+                    className="rounded border-outline-variant text-primary focus:ring-primary"
+                  />
+                  <span className="font-body text-body-md text-on-surface tabular-nums">
+                    오류 {preview.error_rows_count}행은 건너뛰고 나머지만 반영
+                  </span>
+                </label>
+              ) : null}
+            </>
+          ) : null}
+        </fieldset>
         <DialogFooter>
-          <Button variant="text" size="compact" pill closesDialog>
+          <Button variant="text" size="compact" pill closesDialog disabled={busy}>
             취소
           </Button>
-          <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
+          <Button
+            variant="primary"
+            size="md"
+            pill
+            type="submit"
+            disabled={busy || !preview || preview.valid_rows_count === 0}
+            className="gap-gutter-sm"
+          >
             <Icon name="upload_file" className="text-[18px]" />
-            <span className="font-label text-label-lg tabular-nums">398건 반영</span>
+            <span className="font-label text-label-lg tabular-nums">
+              {isConfirming
+                ? "반영 중..."
+                : preview
+                  ? `${preview.valid_rows_count}건 반영`
+                  : "반영"}
+            </span>
           </Button>
         </DialogFooter>
-      </DialogForm>
+      </form>
     </DialogFrame>
   );
 }
