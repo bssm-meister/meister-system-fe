@@ -4,7 +4,7 @@ import type { Role } from "@/lib/roles";
 import { BottomNav, BottomNavView } from "./bottom-nav";
 import { MobileBar, MobileBarView } from "./mobile-bar";
 import { Sidebar, SidebarView } from "./sidebar";
-import { TopBar } from "./top-bar";
+import { TopBar, TopBarView } from "./top-bar";
 
 /** 데스크톱은 사이드바와 상단바, 그보다 좁으면 모바일 상단바와 하단 탭으로 감싼다. */
 export function AppShell({ role, children }: { role: Role; children: React.ReactNode }) {
@@ -18,7 +18,9 @@ export function AppShell({ role, children }: { role: Role; children: React.React
           <Suspense fallback={<MobileBarView role={role} />}>
             <MobileBar role={role} />
           </Suspense>
-          <TopBar role={role} />
+          <Suspense fallback={<TopBarView role={role} />}>
+            <TopBar role={role} />
+          </Suspense>
           {children}
         </div>
         <Suspense fallback={<BottomNavView role={role} />}>

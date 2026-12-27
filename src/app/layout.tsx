@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Google_Sans_Code, Google_Sans_Flex, IBM_Plex_Sans_KR } from "next/font/google";
+import { ShellProviders } from "@/components/shell/shell-providers";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -49,7 +50,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:wght,FILL@100..700,0..1&display=block"
         />
       </head>
-      <body className="font-body antialiased">{children}</body>
+      <body className="font-body antialiased">
+        <ShellProviders>{children}</ShellProviders>
+      </body>
     </html>
   );
 }
