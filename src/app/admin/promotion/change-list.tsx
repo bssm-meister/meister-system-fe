@@ -6,6 +6,7 @@ import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FilePicker } from "@/components/ui/file-picker";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
@@ -315,10 +316,10 @@ export function ChangeList() {
       ) : null}
 
       {step === 0 ? (
-        <Card aria-label="1단계 진급 준비">
+        <Card aria-label="1단계 진급 준비" className="gap-gutter-md">
           <CardHeader title="1. 다음 학년도 준비 및 기준 복제" />
           <form onSubmit={(e) => void handlePrepare(e)} className="flex flex-wrap items-end gap-gutter-md">
-            <div className="flex flex-col gap-gutter-xs">
+            <div className="flex flex-col gap-gutter-sm">
               <label htmlFor="promo-src-year" className="font-label text-label-md">
                 원본 학년도
               </label>
@@ -336,7 +337,7 @@ export function ChangeList() {
                 className="w-32 min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
               />
             </div>
-            <div className="flex flex-col gap-gutter-xs">
+            <div className="flex flex-col gap-gutter-sm">
               <label htmlFor="promo-tgt-year" className="font-label text-label-md">
                 대상 학년도 (원본 + 1)
               </label>
@@ -364,11 +365,11 @@ export function ChangeList() {
       ) : null}
 
       {step === 1 ? (
-        <Card aria-label="2단계 반편성 매칭">
+        <Card aria-label="2단계 반편성 매칭" className="gap-gutter-md">
           <CardHeader title="2. 반편성 명단 XLSX 업로드 및 매칭" />
           <form onSubmit={(e) => void handleUploadRoster(e)} className="flex flex-col gap-gutter-md">
             <div className="flex flex-wrap items-end gap-gutter-md">
-              <div className="flex flex-col gap-gutter-xs">
+              <div className="flex flex-col gap-gutter-sm">
                 <label htmlFor="roster-year" className="font-label text-label-md">
                   대상 학년도
                 </label>
@@ -380,16 +381,16 @@ export function ChangeList() {
                   className="w-32 min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
                 />
               </div>
-              <div className="flex-1 min-w-[240px] flex flex-col gap-gutter-xs">
+              <div className="flex-1 min-w-[240px] flex flex-col gap-gutter-sm">
                 <label htmlFor="roster-file" className="font-label text-label-md">
                   반편성 XLSX 파일 (최대 50MB)
                 </label>
-                <input
+                <FilePicker
                   id="roster-file"
-                  type="file"
                   accept=".xlsx"
-                  onChange={(e) => setRosterFile(e.target.files?.[0] ?? null)}
-                  className="min-h-10 px-gutter-sm py-1.5 rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
+                  file={rosterFile}
+                  onChange={setRosterFile}
+                  placeholder="반편성 또는 포트폴리오 명렬(.xlsx)을 선택하세요"
                 />
               </div>
               <Button type="submit" disabled={isBusy || !rosterFile}>
@@ -397,7 +398,7 @@ export function ChangeList() {
               </Button>
             </div>
             <div className="pt-gutter-sm border-t border-outline-variant/40 flex flex-wrap items-end gap-gutter-sm">
-              <div className="flex-1 min-w-[220px] flex flex-col gap-gutter-xs">
+              <div className="flex-1 min-w-[220px] flex flex-col gap-gutter-sm">
                 <label htmlFor="roster-token" className="font-label text-label-md">
                   기존 반편성 토큰 (roster_token) 불러오기
                 </label>
@@ -541,7 +542,7 @@ export function ChangeList() {
 
       {step === 3 ? (
         <div className="flex flex-col gap-gutter-md">
-          <Card aria-label="교사 재배정">
+          <Card aria-label="교사 재배정" className="gap-gutter-md">
             <CardHeader title="교사 담임 · 위임 권한 재배정 (선택)">
               <Button
                 variant="secondary"
@@ -564,8 +565,7 @@ export function ChangeList() {
               </Button>
             </CardHeader>
             <p className="font-body text-body-sm text-on-surface-variant">
-              대상 학년도({targetYear}) 진급 확정 시 함께 반영할 교사 ID(`teachers_id`)와 직책을
-              입력하세요. (현재 `/admin/users` 응답에 `teacher_id`가 없어 직접 입력을 지원합니다.)
+              대상 학년도({targetYear}) 진급 확정 시 함께 반영할 교사 번호와 직책을 입력하세요.
             </p>
             <div className="flex flex-col gap-gutter-sm">
               {mappings.map((row) => (
@@ -654,7 +654,7 @@ export function ChangeList() {
             </div>
           </Card>
 
-          <Card aria-label="최종 진급 확정">
+          <Card aria-label="최종 진급 확정" className="gap-gutter-md">
             <CardHeader title={`${targetYear}학년도 진급 최종 확정`} />
             <label className="flex items-center gap-gutter-sm cursor-pointer">
               <input

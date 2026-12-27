@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
+import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ApiError, normalizeDate, todayKstIso, volunteerApi } from "@/lib/api";
@@ -454,13 +455,13 @@ export default function VolunteerApplyDialog() {
               <label htmlFor="vol-file" className="font-label text-label-md text-on-surface">
                 증빙 파일{mode === "record" ? " (필수)" : " (선택)"}
               </label>
-              <input
+              <FilePicker
                 id="vol-file"
-                type="file"
-                required={mode === "record"}
                 accept=".pdf,.jpg,.jpeg,.png"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-                className="w-full min-h-11 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface file:mr-gutter-sm file:rounded-sm file:border-0 file:bg-primary-soft file:px-gutter-sm file:py-1 file:text-primary"
+                file={file}
+                onChange={setFile}
+                placeholder="PDF 또는 이미지 파일을 선택하세요"
+                hint="최대 10MB"
               />
             </div>
           </div>

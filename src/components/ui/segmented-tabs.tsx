@@ -120,7 +120,7 @@ export function SegmentedTabs({
               size === "lg" ? "text-label-md lg:text-label-lg" : "text-label-md",
               size === "sm" ? "px-gutter-sm" : "px-gutter-md",
               fullWidth && "flex-1",
-              shape === "pill" ? "min-h-9 rounded-full shrink-0" : "rounded-sm",
+              shape === "pill" ? "min-h-9 rounded-full shrink-0" : "rounded",
               shape === "segment" && mobileTabs[mobile],
               shape === "pill"
                 ? active

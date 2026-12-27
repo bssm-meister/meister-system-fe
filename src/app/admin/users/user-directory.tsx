@@ -221,7 +221,7 @@ export function UserDirectory() {
 
       {currentTab.mode === "invitations" ? (
         <div className="flex flex-col gap-gutter-md">
-          <Card aria-label="초대 코드 발급">
+          <Card aria-label="초대 코드 발급" className="gap-gutter-md">
             <CardHeader title="초대 코드 신규 발급" />
             <form
               onSubmit={(e) => void handleCreateInvitations(e)}
