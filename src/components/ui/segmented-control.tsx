@@ -30,7 +30,7 @@ export function SegmentedControl({
 }: SegmentedControlProps) {
   const name = useId();
   const segment = cn(
-    "inline-flex items-center justify-center gap-gutter-xs px-gutter-sm min-h-10 rounded-sm font-label whitespace-nowrap tabular-nums cursor-pointer transition-colors duration-state-change",
+    "inline-flex items-center justify-center gap-gutter-xs px-gutter-sm min-h-10 rounded font-label whitespace-nowrap tabular-nums cursor-pointer transition-colors duration-state-change",
     "text-on-surface-variant hover:text-on-surface",
     size === "lg" ? "text-label-lg" : "text-label-md",
   );

@@ -168,11 +168,28 @@ export default function VolunteerImportDialog() {
             className="rounded-md bg-info-container/60 text-on-info-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm"
           >
             <Icon name="info" className="text-[18px] text-info shrink-0 mt-0.5" />
-            <p className="font-body text-body-sm text-pretty">
-              활동일은 <strong className="font-mono">YYYY-MM-DD</strong> 형식으로 정규화해 입력해
-              주세요. 학생 매칭은 학번 추측 없이 <strong className="font-mono">student_uid</strong>
-              로만 수행됩니다.
-            </p>
+            <div className="flex flex-col gap-1 font-body text-body-sm text-pretty">
+              <p>
+                활동일은 <strong className="font-mono">YYYY-MM-DD</strong> 형식으로 정규화해 입력해
+                주세요. 학생 매칭은 학번 추측 없이 <strong className="font-mono">student_uid</strong>
+                로만 수행됩니다.
+              </p>
+              <p>
+                {sourceType === "NEIS" ? (
+                  <>
+                    <strong>NEIS</strong> 선택 시 표준 교환 템플릿과 실제 NEIS{" "}
+                    <strong>「학교생활기록부 봉사활동상황」</strong> <span className="font-mono">.xlsx</span>{" "}
+                    내보내기 파일을 자동으로 감지해 파싱합니다 (수동 열 변환 불필요).
+                  </>
+                ) : (
+                  <>
+                    표준 교환 템플릿 및 실제 NEIS <strong>「학교생활기록부 봉사활동상황」</strong>{" "}
+                    <span className="font-mono">.xlsx</span> 파일(NEIS 선택 시)은 수동 열 변환 없이
+                    자동으로 감지·파싱됩니다.
+                  </>
+                )}
+              </p>
+            </div>
           </div>
           {isPreviewing ? (
             <p className="font-body text-body-sm text-on-surface-variant">파일을 검증하는 중입니다...</p>

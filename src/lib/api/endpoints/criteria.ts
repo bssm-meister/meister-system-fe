@@ -131,6 +131,12 @@ export type ChangedYear = {
   updated_at: string;
 };
 
+export type DeletedYear = {
+  year: number;
+  deleted: boolean;
+  deleted_at: string;
+};
+
 export type CopyYearResult = {
   target_year: number;
   source_year: number;
@@ -149,6 +155,9 @@ export const criteriaApi = {
 
   changeYear: (year: number, body: ChangeYearInput) =>
     apiPatch<ChangedYear>(`/years/${year}`, body),
+
+  deleteYear: (year: number) =>
+    apiDelete<DeletedYear>(`/years/${year}`),
 
   copyFromYear: (targetYear: number, sourceYear: number) =>
     apiPost<CopyYearResult>(`/years/${targetYear}/copy-from/${sourceYear}`),

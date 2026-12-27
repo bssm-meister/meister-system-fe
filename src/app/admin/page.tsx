@@ -277,7 +277,7 @@ function AdminDashboardContent() {
               href="/admin/import"
               className="font-label text-label-md text-primary hover:underline"
             >
-              NEIS 관리
+              일괄 등록
             </Link>
           </CardHeader>
           <div className="flex flex-col gap-gutter-xs">

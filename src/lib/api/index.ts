@@ -54,3 +54,4 @@ export { volunteerApi } from "./endpoints/volunteer";
 export { adminApi } from "./endpoints/admin";
 export { aiApi } from "./endpoints/ai";
 export { tasksApi } from "./endpoints/tasks";
+export { neisExcelApi } from "./endpoints/neis-excel";

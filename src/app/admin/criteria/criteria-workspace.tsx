@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
 import { apiPatch, criteriaApi, useAcademicYear } from "@/lib/api";
 import type { ThresholdView } from "@/lib/api/endpoints/criteria";
+import type { YearStatus } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import {
   describeGradeBands,
@@ -27,7 +28,7 @@ const headClass =
 const cellClass = "px-gutter-sm py-gutter-sm whitespace-nowrap";
 
 export function CriteriaWorkspace() {
-  const { year, setYear, years, yearItems } = useAcademicYear();
+  const { year, setYear, years, yearItems, refreshYears } = useAcademicYear();
   const { open } = useDialog();
   const { panelRef, scrollToPanel } = usePanelScroll();
 
@@ -102,7 +103,44 @@ export function CriteriaWorkspace() {
     }
   }
 
+  async function changeYearStatus(nextStatus: YearStatus) {
+    if (nextStatus === selectedYearMeta?.status) return;
+    if (
+      nextStatus === "CLOSED" &&
+      !window.confirm(`${year}학년도를 마감(CLOSED)하면 읽기 전용이 되며 되돌릴 수 없습니다. 계속할까요?`)
+    ) {
+      return;
+    }
+    setError(null);
+    try {
+      await criteriaApi.changeYear(year, { status: nextStatus });
+      await refreshYears();
+      await loadTree();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "학년도 상태 변경에 실패했습니다.");
+    }
+  }
+
+  function handleDeleteYear() {
+    const targetYear = year;
+    open("delete-confirm", {
+      data: {
+        target: `${targetYear}학년도`,
+        description: `학생 실데이터가 없는 경우 복제된 영역·항목·급간·규정 및 미확정 진급 배치와 함께 ${targetYear}학년도를 삭제합니다.`,
+      },
+      onSubmit: async () => {
+        await criteriaApi.deleteYear(targetYear);
+        await refreshYears();
+        const remaining = years.filter((y) => y !== targetYear);
+        if (remaining.length > 0) {
+          setYear(remaining[0]);
+        }
+      },
+    });
+  }
+
   const displayYears = years.length > 0 ? years : [year];
+  const selectedYearMeta = yearItems.find((y) => y.year === year);
 
   return (
     <>
@@ -134,6 +172,29 @@ export function CriteriaWorkspace() {
               </button>
             );
           })}
+          {selectedYearMeta && selectedYearMeta.status !== "CLOSED" ? (
+            <select
+              aria-label={`${year}학년도 상태 변경`}
+              value={selectedYearMeta.status}
+              onChange={(event) => void changeYearStatus(event.target.value as YearStatus)}
+              className="min-h-8 pl-gutter-sm pr-gutter-lg py-0.5 rounded-md border border-outline-variant/60 bg-surface-container-lowest font-label text-label-sm text-on-surface"
+            >
+              <option value="ACTIVE">활성 (ACTIVE)</option>
+              <option value="GRACE_PERIOD">유예 (GRACE_PERIOD)</option>
+              <option value="CLOSED">마감 (CLOSED)</option>
+            </select>
+          ) : null}
+          {selectedYearMeta && selectedYearMeta.status !== "ACTIVE" ? (
+            <Button
+              variant="dangerText"
+              size="sm"
+              onClick={handleDeleteYear}
+              className="gap-1"
+            >
+              <Icon name="delete" className="text-[16px]" />
+              학년도 삭제
+            </Button>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-gutter-xs">
           <label className="inline-flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant mr-2">
@@ -149,7 +210,7 @@ export function CriteriaWorkspace() {
             variant="secondary"
             size="sm"
             onClick={() =>
-              open("monthly-close" as never, {
+              open("monthly-close", {
                 data: { year, onClosed: loadTree },
               })
             }
@@ -162,7 +223,7 @@ export function CriteriaWorkspace() {
             variant="secondary"
             size="sm"
             onClick={() =>
-              open("award-register" as never, {
+              open("award-register", {
                 data: { onSaved: loadTree },
               })
             }
