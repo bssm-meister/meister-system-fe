@@ -1,36 +1,178 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle } from "@/components/shell/page-layout";
 import { usePanelScroll } from "@/components/shell/use-panel-scroll";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
-import { ListCard } from "@/components/ui/list-card";
+import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
-import { SelectableRow } from "@/components/ui/table-rows";
-import { roleLabel, roleTone, statusTone, type Account } from "@/lib/user-account";
+import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
+import {
+  adminApi,
+  ApiError,
+  apiGetEnvelope,
+  apiPost,
+  type AuthRole,
+  type PageMetadata,
+} from "@/lib/api";
+import type {
+  AdminAccount,
+  AdminUserPage,
+  InvitationInfo,
+} from "@/lib/api/endpoints/admin";
 import { cn } from "@/lib/cn";
 import { AccountDetail } from "./account-detail";
-import { accounts } from "./accounts";
+import { accountRoleLabel, accountRoleTone, formatAccountClassroom } from "./accounts";
 
-const tabs: Array<{ label: string; kind?: Account["kind"] }> = [
-  { label: "가입 계정 312" },
-  { label: "학생 명단 288", kind: "학생" },
-  { label: "교사 명단 41", kind: "교사" },
+type IssuedInvitation = {
+  code: string;
+  role: AuthRole;
+  expires_at: string;
+};
+
+const tabs: Array<{
+  label: string;
+  mode: "users" | "invitations";
+  role?: AuthRole;
+  isDeleted?: boolean;
+}> = [
+  { label: "활성 계정", mode: "users", isDeleted: false },
+  { label: "학생", mode: "users", role: "student", isDeleted: false },
+  { label: "교사", mode: "users", role: "teacher", isDeleted: false },
+  { label: "비활성 계정", mode: "users", isDeleted: true },
+  { label: "초대 코드", mode: "invitations" },
 ];
 
-const columns = ["아이디", "이름", "역할·직책", "이메일", "상태", "최근 로그인"];
+const columns = ["아이디", "이름", "역할·직책", "학급", "이메일", "상태"];
 const cellClass = "px-gutter-sm py-gutter-sm whitespace-nowrap";
 
 export function UserDirectory() {
   const [tab, setTab] = useState(0);
-  const [selectedId, setSelectedId] = useState(accounts[0].loginId);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+
+  const [users, setUsers] = useState<AdminAccount[]>([]);
+  const [userTotal, setUserTotal] = useState(0);
+  const [userMeta, setUserMeta] = useState<PageMetadata | null>(null);
+  const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
+
+  const [invitations, setInvitations] = useState<InvitationInfo[]>([]);
+  const [inviteMeta, setInviteMeta] = useState<PageMetadata | null>(null);
+  const [inviteRole, setInviteRole] = useState<"student" | "teacher">("student");
+  const [inviteCount, setInviteCount] = useState(10);
+  const [inviteDays, setInviteDays] = useState(14);
+  const [inviteMemo, setInviteMemo] = useState("");
+  const [issuedList, setIssuedList] = useState<IssuedInvitation[]>([]);
+  const [isCreatingInvite, setIsCreatingInvite] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const { panelRef, scrollToPanel } = usePanelScroll();
-  const { kind } = tabs[tab];
-  const visible = accounts.filter((account) => !kind || account.kind === kind);
-  const selected = visible.find(({ loginId }) => loginId === selectedId) ?? visible[0];
+
+  const currentTab = tabs[tab] ?? tabs[0];
+
+  const loadUsers = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      // 실제 BE 계약(GET /admin/users): role, is_deleted, search, page, size
+      const res = await apiGetEnvelope<AdminUserPage>("/admin/users", {
+        role: currentTab.role,
+        is_deleted: currentTab.isDeleted ?? false,
+        search: search || undefined,
+        page,
+        size: 20,
+      });
+      const items = Array.isArray(res.data?.items) ? res.data.items : [];
+      setUsers(items);
+      setUserTotal(res.data?.total ?? items.length);
+      setUserMeta((res.metadata as PageMetadata | null) ?? null);
+      setSelectedUuid((prev) =>
+        prev && items.some((item) => item.uuid === prev) ? prev : (items[0]?.uuid ?? null),
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "사용자 목록을 불러오지 못했습니다.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [currentTab.isDeleted, currentTab.role, page, search]);
+
+  const loadInvitations = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const res = await adminApi.listInvitations({ page, size: 20 });
+      setInvitations(Array.isArray(res.data) ? res.data : []);
+      setInviteMeta((res.metadata as PageMetadata | null) ?? null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "초대 코드 목록을 불러오지 못했습니다.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [page]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (currentTab.mode === "invitations") {
+        void loadInvitations();
+      } else {
+        void loadUsers();
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [currentTab.mode, loadInvitations, loadUsers]);
+
+  function handleTabChange(nextIndex: number) {
+    setTab(nextIndex);
+    setPage(1);
+    setError(null);
+  }
+
+  function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPage(1);
+    setSearch(searchInput.trim());
+  }
+
+  async function handleCreateInvitations(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isCreatingInvite) return;
+    setIsCreatingInvite(true);
+    setError(null);
+    try {
+      // 실제 BE 계약(POST /admin/users/invitations): 응답은 list[Issued] 배열
+      const created = await apiPost<IssuedInvitation[]>("/admin/users/invitations", {
+        role: inviteRole,
+        count: inviteCount,
+        expires_days: inviteDays,
+        memo: inviteMemo.trim() || null,
+      });
+      setIssuedList(Array.isArray(created) ? created : []);
+      setInviteMemo("");
+      await loadInvitations();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "초대 코드 발급에 실패했습니다.");
+    } finally {
+      setIsCreatingInvite(false);
+    }
+  }
+
+  async function handleRevokeInvitation(code: string) {
+    setError(null);
+    try {
+      await adminApi.revokeInvitation(code);
+      await loadInvitations();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "초대 코드 폐기에 실패했습니다.");
+    }
+  }
+
+  const selected = users.find((account) => account.uuid === selectedUuid) ?? users[0] ?? null;
 
   return (
     <>
@@ -44,90 +186,329 @@ export function UserDirectory() {
                 label="사용자 명단 분류"
                 size="sm"
                 mobile="chips"
-                items={[...tabs, { label: "초대 코드", dialog: "invite-code" }]}
-                onChange={setTab}
+                defaultIndex={tab}
+                items={tabs.map((t) => ({ label: t.label }))}
+                onChange={handleTabChange}
               />
             </div>
           </div>
-          <Button dialog="invite-code" smallOnMobile>
-            <Icon name="person_add" className="text-[16px] lg:text-[18px]" />
-            개별 등록
-          </Button>
+          {currentTab.mode === "users" ? (
+            <form onSubmit={handleSearchSubmit} className="flex items-center gap-gutter-xs">
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="이름·아이디 검색"
+                aria-label="사용자 검색"
+                className="min-h-10 px-gutter-md rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
+              />
+              <Button type="submit" variant="secondary" size="compact">
+                검색
+              </Button>
+            </form>
+          ) : null}
         </div>
       </div>
-      <div className="flex max-lg:flex-col items-stretch lg:items-start gap-gutter-md">
-        <div className="flex-1 min-w-0">
-          <div className="flex flex-col gap-gutter-sm lg:hidden">
-            {visible.map((account) => (
-              <ListCard
-                key={account.loginId}
-                dense
-                title={`${account.name} · ${account.loginId}`}
-                caption={`${roleLabel(account)} · ${account.email}`}
-                trailing={
-                  <Badge tone={statusTone[account.status]} size="sm">
-                    {account.status}
-                  </Badge>
-                }
-                selected={account === selected}
-                onSelect={() => {
-                  setSelectedId(account.loginId);
-                  scrollToPanel();
-                }}
-              />
-            ))}
-          </div>
-          <div className="max-lg:hidden bg-surface-container-lowest rounded-lg overflow-hidden">
+
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-md bg-error-container px-gutter-md py-gutter-sm text-error font-body text-body-sm"
+        >
+          {error}
+        </div>
+      ) : null}
+
+      {currentTab.mode === "invitations" ? (
+        <div className="flex flex-col gap-gutter-md">
+          <Card aria-label="초대 코드 발급">
+            <CardHeader title="초대 코드 신규 발급" />
+            <form
+              onSubmit={(e) => void handleCreateInvitations(e)}
+              className="grid lg:grid-cols-5 gap-gutter-sm items-end"
+            >
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="inv-role" className="font-label text-label-md">
+                  역할
+                </label>
+                <select
+                  id="inv-role"
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as "student" | "teacher")}
+                  className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
+                >
+                  <option value="student">학생</option>
+                  <option value="teacher">교사</option>
+                </select>
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="inv-count" className="font-label text-label-md">
+                  개수 (1~200)
+                </label>
+                <input
+                  id="inv-count"
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={inviteCount}
+                  onChange={(e) => setInviteCount(Number(e.target.value) || 1)}
+                  className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm tabular-nums"
+                />
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="inv-days" className="font-label text-label-md">
+                  유효 일수 (1~365)
+                </label>
+                <input
+                  id="inv-days"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={inviteDays}
+                  onChange={(e) => setInviteDays(Number(e.target.value) || 14)}
+                  className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm tabular-nums"
+                />
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="inv-memo" className="font-label text-label-md">
+                  메모 (선택)
+                </label>
+                <input
+                  id="inv-memo"
+                  type="text"
+                  maxLength={255}
+                  value={inviteMemo}
+                  onChange={(e) => setInviteMemo(e.target.value)}
+                  placeholder="예: 2026 신입생 1차"
+                  className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
+                />
+              </div>
+              <Button type="submit" disabled={isCreatingInvite} className="gap-gutter-xs">
+                <Icon name="confirmation_number" className="text-[18px]" />
+                {isCreatingInvite ? "발급 중..." : "발급"}
+              </Button>
+            </form>
+            {issuedList.length > 0 ? (
+              <div className="rounded-md bg-success-container/40 p-gutter-md flex flex-col gap-gutter-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-label text-label-md text-on-success-container">
+                    방금 발급된 코드 {issuedList.length}개
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void navigator.clipboard?.writeText(issuedList.map((i) => i.code).join("\n"))
+                    }
+                    className="font-label text-label-md text-primary hover:underline"
+                  >
+                    전체 복사
+                  </button>
+                </div>
+                <div className="font-mono text-mono-sm text-on-surface max-h-32 overflow-y-auto break-all">
+                  {issuedList.map((i) => i.code).join(", ")}
+                </div>
+              </div>
+            ) : null}
+          </Card>
+
+          <div className="bg-surface-container-lowest rounded-lg overflow-x-auto">
             <table className="w-full border-collapse text-left">
               <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
                 <tr>
-                  {columns.map((column) => (
+                  {["코드", "역할", "사용량", "만료 일시", "상태", "관리"].map((col) => (
                     <th
-                      key={column}
+                      key={col}
                       scope="col"
                       className={cn(cellClass, "font-label text-label-md text-on-surface-variant")}
                     >
-                      {column}
+                      {col}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant">
-                {visible.map((account) => (
-                  <SelectableRow
-                    key={account.loginId}
-                    selected={account === selected}
-                    selectedClassName="bg-primary-soft/60"
-                    onSelect={() => setSelectedId(account.loginId)}
-                  >
-                    <td
-                      className={cn(
-                        cellClass,
-                        "font-mono text-label-md",
-                        account === selected && "text-primary",
-                      )}
-                    >
-                      {account.loginId}
-                    </td>
-                    <td className={cn(cellClass, "font-title text-title-md text-on-surface")}>
-                      {account.name}
-                    </td>
-                    <td className={cellClass}>
-                      <Badge tone={roleTone(account)}>{roleLabel(account)}</Badge>
-                    </td>
-                    <td className={cellClass}>{account.email}</td>
-                    <td className={cellClass}>
-                      <Badge tone={statusTone[account.status]}>{account.status}</Badge>
-                    </td>
-                    <td className={cn(cellClass, "tabular-nums")}>{account.lastLogin}</td>
-                  </SelectableRow>
-                ))}
+              <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant tabular-nums">
+                {isLoading ? (
+                  <EmptyRow colSpan={6}>초대 코드 목록을 불러오는 중...</EmptyRow>
+                ) : invitations.length === 0 ? (
+                  <EmptyRow colSpan={6}>발급된 초대 코드가 없습니다.</EmptyRow>
+                ) : (
+                  invitations.map((inv) => (
+                    <tr key={inv.code}>
+                      <td className={cn(cellClass, "font-mono text-mono-sm text-on-surface")}>
+                        {inv.code}
+                      </td>
+                      <td className={cellClass}>
+                        <Badge tone={inv.role === "teacher" ? "serenity" : "primary"}>
+                          {inv.role === "teacher" ? "교사" : "학생"}
+                        </Badge>
+                      </td>
+                      <td className={cellClass}>
+                        {inv.used_count} / {inv.max_uses}
+                      </td>
+                      <td className={cellClass}>{inv.expires_at}</td>
+                      <td className={cellClass}>
+                        <Badge tone={inv.is_expired ? "error" : "success"}>
+                          {inv.is_expired ? "만료" : "유효"}
+                        </Badge>
+                      </td>
+                      <td className={cellClass}>
+                        <button
+                          type="button"
+                          onClick={() => void handleRevokeInvitation(inv.code)}
+                          className="font-label text-label-md text-error hover:underline"
+                        >
+                          폐기
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
+          <Pagination
+            page={page}
+            meta={inviteMeta}
+            onChange={(next) => setPage(next)}
+          />
         </div>
-        <AccountDetail ref={panelRef} account={selected} />
-      </div>
+      ) : (
+        <div className="flex max-lg:flex-col items-stretch lg:items-start gap-gutter-md">
+          <div className="flex-1 min-w-0 flex flex-col gap-gutter-sm">
+            <div className="font-label text-label-md text-on-surface-variant tabular-nums">
+              총 {userTotal}명
+            </div>
+            <div className="flex flex-col gap-gutter-sm lg:hidden">
+              {isLoading ? (
+                <EmptyCard>사용자 목록을 불러오는 중...</EmptyCard>
+              ) : users.length === 0 ? (
+                <EmptyCard>조건에 맞는 계정이 없습니다.</EmptyCard>
+              ) : (
+                users.map((account) => (
+                  <ListCard
+                    key={account.uuid}
+                    dense
+                    title={`${account.name} · ${account.id}`}
+                    caption={`${accountRoleLabel(account)} · ${account.email ?? "이메일 없음"}`}
+                    trailing={
+                      <Badge tone={account.is_deleted ? "error" : "success"} size="sm">
+                        {account.is_deleted ? "비활성" : "활성"}
+                      </Badge>
+                    }
+                    selected={account.uuid === selected?.uuid}
+                    onSelect={() => {
+                      setSelectedUuid(account.uuid);
+                      scrollToPanel();
+                    }}
+                  />
+                ))
+              )}
+            </div>
+            <div className="max-lg:hidden bg-surface-container-lowest rounded-lg overflow-x-auto">
+              <table className="w-full border-collapse text-left">
+                <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
+                  <tr>
+                    {columns.map((column) => (
+                      <th
+                        key={column}
+                        scope="col"
+                        className={cn(
+                          cellClass,
+                          "font-label text-label-md text-on-surface-variant",
+                        )}
+                      >
+                        {column}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant">
+                  {isLoading ? (
+                    <EmptyRow colSpan={columns.length}>사용자 목록을 불러오는 중...</EmptyRow>
+                  ) : users.length === 0 ? (
+                    <EmptyRow colSpan={columns.length}>조건에 맞는 계정이 없습니다.</EmptyRow>
+                  ) : (
+                    users.map((account) => (
+                      <SelectableRow
+                        key={account.uuid}
+                        selected={account.uuid === selected?.uuid}
+                        selectedClassName="bg-primary-soft/60"
+                        onSelect={() => setSelectedUuid(account.uuid)}
+                      >
+                        <td
+                          className={cn(
+                            cellClass,
+                            "font-mono text-label-md",
+                            account.uuid === selected?.uuid && "text-primary",
+                          )}
+                        >
+                          {account.id}
+                        </td>
+                        <td className={cn(cellClass, "font-title text-title-md text-on-surface")}>
+                          {account.name}
+                        </td>
+                        <td className={cellClass}>
+                          <Badge tone={accountRoleTone(account)}>{accountRoleLabel(account)}</Badge>
+                        </td>
+                        <td className={cellClass}>{formatAccountClassroom(account) ?? "—"}</td>
+                        <td className={cellClass}>{account.email ?? "—"}</td>
+                        <td className={cellClass}>
+                          <Badge tone={account.is_deleted ? "error" : "success"}>
+                            {account.is_deleted ? "비활성" : "활성"}
+                          </Badge>
+                        </td>
+                      </SelectableRow>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <Pagination page={page} meta={userMeta} onChange={(next) => setPage(next)} />
+          </div>
+          {selected ? (
+            <AccountDetail
+              ref={panelRef}
+              account={selected}
+              onUpdated={() => void loadUsers()}
+            />
+          ) : null}
+        </div>
+      )}
     </>
+  );
+}
+
+function Pagination({
+  page,
+  meta,
+  onChange,
+}: {
+  page: number;
+  meta: PageMetadata | null;
+  onChange: (page: number) => void;
+}) {
+  if (!meta || meta.total_pages <= 1) return null;
+  return (
+    <div className="flex items-center justify-end gap-gutter-sm tabular-nums">
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={!meta.has_prev && page <= 1}
+        onClick={() => onChange(Math.max(1, page - 1))}
+      >
+        이전
+      </Button>
+      <span className="font-label text-label-md text-on-surface-variant">
+        {page} / {meta.total_pages}
+      </span>
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={!meta.has_next && page >= meta.total_pages}
+        onClick={() => onChange(page + 1)}
+      >
+        다음
+      </Button>
+    </div>
   );
 }

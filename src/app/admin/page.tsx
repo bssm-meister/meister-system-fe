@@ -1,4 +1,8 @@
-import type { Metadata } from "next";
+"use client";
+
+import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -6,81 +10,133 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { ProgressBar } from "@/components/ui/progress-bar";
+import {
+  adminApi,
+  ApiError,
+  apiGetEnvelope,
+  useAcademicYear,
+} from "@/lib/api";
+import type { AdminOverview, SchoolClass } from "@/lib/api/endpoints/admin";
 import { cn } from "@/lib/cn";
 
-export const metadata: Metadata = { title: "대시보드" };
+type AuditLogRow = {
+  log_id: number;
+  action_type: string;
+  actor_name?: string | null;
+  actor_id?: string | null;
+  target_type?: string | null;
+  target_name?: string | null;
+  created_at?: string;
+};
 
-const totalStudents = 284;
-const certifiedStudents = 202;
-const certifiedPercent = Math.round((certifiedStudents / totalStudents) * 100);
+function actionTone(action: string): BadgeTone {
+  if (action.includes("DELETE") || action.includes("PURGE") || action.includes("DEMERIT")) {
+    return "error";
+  }
+  if (action.includes("ROLE") || action.includes("PERMISSION") || action.includes("SUBMISSION")) {
+    return "primary";
+  }
+  if (action.includes("PROMOTION") || action.includes("NEIS")) {
+    return "info";
+  }
+  return "serenity";
+}
 
-const grades = [
-  { grade: "1학년", enrolled: 96, certified: 64, needsWork: 22, reviewing: 10 },
-  { grade: "2학년", enrolled: 95, certified: 68, needsWork: 19, reviewing: 8 },
-  { grade: "3학년", enrolled: 93, certified: 70, needsWork: 16, reviewing: 7 },
-];
+function formatKst(raw?: string): string {
+  if (!raw) return "—";
+  const dt = new Date(raw);
+  if (Number.isNaN(dt.getTime())) return raw;
+  return dt.toLocaleString("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
 
-/** 미달 학생이 많은 영역부터 */
-const shortfalls = [
-  { area: "외국어 능력", students: 31 },
-  { area: "인성/직업의식", students: 22 },
-  { area: "직업기초능력", students: 14 },
-  { area: "전문기술역량", students: 9 },
-  { area: "인문학적 소양", students: 4 },
-];
+function AdminDashboardContent() {
+  const { year } = useAcademicYear();
+  const { open } = useDialog();
 
-const activities: Array<{
-  kind: string;
-  tone: BadgeTone;
-  text: string;
-  /** 모바일에서 한 줄에 들어가는 말 */
-  shortText: string;
-  time: string;
-}> = [
-  {
-    kind: "MERITS",
-    tone: "error",
-    text: "박지훈 교사 · 2학년 1반 정우진(2104) 기숙사 무단 외출 벌점 −5 부여",
-    shortText: "박지훈 교사 · 정우진(2104) 벌점 −5 부여",
-    time: "10분 전",
-  },
-  {
-    kind: "SUBMISSIONS",
-    tone: "primary",
-    text: "이서연 정담임 · 2학년 1반 전문기술역량 증빙 5건 일괄 확정",
-    shortText: "이서연 정담임 · 전문기술역량 증빙 5건 확정",
-    time: "42분 전",
-  },
-  {
-    kind: "SYSTEM",
-    tone: "serenity",
-    text: "2026학년도 전교생 284명 인증 점수 일괄 재계산 완료",
-    shortText: "전교생 284명 인증 점수 일괄 재계산 완료",
-    time: "2시간 전",
-  },
-  {
-    kind: "MERITS",
-    tone: "error",
-    text: "최유나 교사 · 2학년 1반 오태민(2119) 수업 중 휴대전화 사용 벌점 −5 부여",
-    shortText: "최유나 교사 · 오태민(2119) 벌점 −5 부여",
-    time: "어제",
-  },
-];
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [logs, setLogs] = useState<AuditLogRow[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-export default function AdminDashboardPage() {
+  const loadData = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const ov = await adminApi.overview({ year });
+      setOverview(ov);
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : "학교 총괄 현황을 불러오지 못했습니다.",
+      );
+    } finally {
+      setIsLoading(false);
+    }
+
+    // 보조 데이터는 실패해도 대시보드 전체를 막지 않는다.
+    void adminApi
+      .neisClasses({ year })
+      .then((rows) => setClasses(Array.isArray(rows) ? rows : []))
+      .catch(() => setClasses([]));
+
+    void apiGetEnvelope<AuditLogRow[]>("/admin/audit-logs", {
+      page: 1,
+      size: 5,
+      masked: true,
+      sort_by: "created_at",
+      sort_direction: "desc",
+    })
+      .then((res) => setLogs(Array.isArray(res.data) ? res.data : []))
+      .catch(() => setLogs([]));
+  }, [year]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [loadData]);
+
+  const totalStudents = overview?.total_students ?? 0;
+  const certifiable = overview?.certifiable_count ?? 0;
+  const reviewing = overview?.reviewing_count ?? 0;
+  const unmet = overview?.unmet_count ?? 0;
+  const certifiedPercent =
+    totalStudents > 0 ? Math.round((certifiable / totalStudents) * 100) : 0;
+
+  const sortedAreas = [...(overview?.area_stats ?? [])].sort(
+    (a, b) => a.pass_rate - b.pass_rate,
+  );
+
+  const gradeCounts = [1, 2, 3].map((grade) => {
+    const matched = classes.filter((c) => c.grade === grade);
+    return {
+      grade,
+      classCount: matched.length,
+      studentCount: matched.reduce((sum, c) => sum + (c.student_count ?? 0), 0),
+    };
+  });
+
   return (
     <PageMain>
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["관리자", "대시보드"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm lg:gap-gutter-md">
-          <PageTitle mobileTitle="학교 전체 현황" mobileCaption="관리자 · 2026 학년도">
+          <PageTitle mobileTitle="학교 전체 현황" mobileCaption={`관리자 · ${year} 학년도`}>
             대시보드
           </PageTitle>
           <div className="max-lg:w-full max-lg:grid max-lg:grid-cols-2 lg:flex lg:items-center gap-gutter-sm">
             <Button
               variant="secondary"
               size="compact"
-              dialog="stats-export"
+              onClick={() => open("stats-export")}
               smallOnMobile
               className="max-lg:min-h-10"
             >
@@ -90,7 +146,11 @@ export default function AdminDashboardPage() {
             <Button
               variant="secondary"
               size="compact"
-              dialog="score-recalculate"
+              onClick={() =>
+                open("score-recalculate", {
+                  data: { year, onSaved: () => void loadData() },
+                })
+              }
               smallOnMobile
               className="max-lg:min-h-10"
             >
@@ -100,201 +160,216 @@ export default function AdminDashboardPage() {
           </div>
         </div>
       </div>
+
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-md bg-error-container px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-error font-body text-body-sm"
+        >
+          <span>{error}</span>
+          <Button variant="secondary" size="sm" onClick={() => void loadData()}>
+            다시 시도
+          </Button>
+        </div>
+      ) : null}
+
       <section
         aria-label="전교생 인증 현황"
         className="rounded-md bg-primary-container text-on-primary-container p-gutter-md flex flex-col gap-gutter-sm lg:hidden"
       >
         <div className="flex items-center justify-between gap-gutter-sm">
-          <span className="font-label text-label-md">2026학년도 전체 인증 가능 현황</span>
-          <span className="font-title text-title-lg tabular-nums">{certifiedPercent}%</span>
+          <span className="font-label text-label-md">{year}학년도 전체 인증 가능 현황</span>
+          <span className="font-title text-title-lg tabular-nums">
+            {isLoading ? "—" : `${certifiedPercent}%`}
+          </span>
         </div>
         <p className="font-headline text-headline-md tabular-nums">
-          전교생 {totalStudents}명 중 {certifiedStudents}명 인증 가능
+          {isLoading
+            ? "불러오는 중..."
+            : `전교생 ${totalStudents}명 중 ${certifiable}명 인증 가능`}
         </p>
         <div className="h-2.5 rounded-full bg-surface-container-lowest/40 overflow-hidden">
           <div
-            className="h-full rounded-full bg-primary"
+            className="h-full rounded-full bg-primary transition-all"
             style={{ width: `${certifiedPercent}%` }}
           />
         </div>
       </section>
-      <GradeDistribution />
-      <div className="grid lg:grid-cols-2 gap-gutter-md items-stretch">
-        <Card aria-label="영역별 미달 학생" className="gap-gutter-sm lg:gap-gutter-md">
-          <CardHeader title="영역별 미달 학생">
-            <span className="font-label text-label-md text-on-surface-variant">누적 기준</span>
-          </CardHeader>
-          <ul className="flex flex-col gap-gutter-sm">
-            {shortfalls.map(({ area, students }, index) => (
-              <li key={area} className="flex flex-col gap-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-body text-body-md text-on-surface">{area}</span>
-                  <span
-                    className={cn(
-                      "font-label lg:font-title text-label-lg lg:text-title-md tabular-nums",
-                      index === 0 ? "text-warning" : "text-on-surface",
-                    )}
-                  >
-                    {students}명
-                  </span>
-                </div>
-                <ProgressBar
-                  value={students}
-                  max={shortfalls[0].students}
-                  size="md"
-                  barClassName={index === 0 ? "bg-warning" : "bg-primary"}
-                />
-              </li>
-            ))}
-          </ul>
-        </Card>
-        <Card
-          aria-label="벌점 단계 초과"
-          className="lg:justify-between gap-gutter-sm lg:gap-gutter-md"
-        >
-          <div className="flex flex-col gap-gutter-sm lg:gap-gutter-md">
-            <CardHeader title="벌점 단계 초과" divided={false}>
-              <Badge tone="error" className="max-lg:py-0.5 max-lg:text-label-sm">
-                전교생
-              </Badge>
-            </CardHeader>
-            <div className="grid grid-cols-2 gap-gutter-sm lg:gap-gutter-md">
-              <div className="bg-warning-container/40 rounded-sm lg:rounded-md p-gutter-sm lg:p-gutter-md flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-on-warning-container">
-                  1단계 · 10점↑
-                </span>
-                <span className="font-headline text-headline-md lg:text-headline-lg text-warning tabular-nums">
-                  14명
-                </span>
-              </div>
-              <div className="bg-error-container/50 rounded-sm lg:rounded-md p-gutter-sm lg:p-gutter-md flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-on-error-container">
-                  2단계 · 20점↑
-                </span>
-                <span className="font-headline text-headline-md lg:text-headline-lg text-error tabular-nums">
-                  3명
-                </span>
-              </div>
+
+      <Card aria-label="전교생 인증 요약" className="gap-gutter-sm lg:gap-gutter-md">
+        <div className="flex flex-wrap items-center justify-between gap-gutter-md">
+          <div className="flex flex-col gap-1">
+            <span className="font-label text-label-md text-on-surface-variant">
+              {year}학년도 전체 인증 가능 현황
+            </span>
+            <h2 className="font-headline text-headline-md text-on-surface tabular-nums">
+              {isLoading
+                ? "현황 데이터를 불러오는 중..."
+                : `전교생 ${totalStudents}명 중 ${certifiable}명 인증 가능 · ${certifiedPercent}%`}
+            </h2>
+          </div>
+          <div className="w-full lg:w-64 flex flex-col gap-1 max-lg:hidden">
+            <ProgressBar value={certifiedPercent} size="lg" />
+            <div className="flex justify-between font-label text-label-md text-on-surface-variant tabular-nums">
+              <span>인증 가능 {certifiable}명</span>
+              <span>목표 100%</span>
             </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm">
+          <KpiCard label="재적 학생" value={isLoading ? "—" : `${totalStudents}명`} />
+          <KpiCard
+            label="인증 가능"
+            value={isLoading ? "—" : `${certifiable}명`}
+            valueClass="text-primary"
+          />
+          <KpiCard label="검토중" value={isLoading ? "—" : `${reviewing}명`} />
+          <KpiCard
+            label="보완 필요"
+            value={isLoading ? "—" : `${unmet}명`}
+            valueClass="text-warning"
+          />
+        </div>
+      </Card>
+
+      <div className="grid lg:grid-cols-2 gap-gutter-md items-stretch">
+        <Card aria-label="영역별 통과율" className="gap-gutter-sm lg:gap-gutter-md">
+          <CardHeader title="영역별 통과율">
+            <span className="font-label text-label-md text-on-surface-variant">낮은 순</span>
+          </CardHeader>
+          {sortedAreas.length === 0 ? (
+            <p className="font-body text-body-sm text-on-surface-variant">
+              {isLoading ? "영역별 통계를 불러오는 중..." : "집계된 영역 데이터가 없습니다."}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-gutter-sm">
+              {sortedAreas.map(({ area_name, pass_rate }, index) => {
+                const pct = Math.max(0, Math.min(100, Math.round(pass_rate)));
+                return (
+                  <li key={area_name} className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between">
+                      <span className="font-body text-body-md text-on-surface">{area_name}</span>
+                      <span
+                        className={cn(
+                          "font-label lg:font-title text-label-lg lg:text-title-md tabular-nums",
+                          index === 0 && pct < 100 ? "text-warning" : "text-on-surface",
+                        )}
+                      >
+                        {pass_rate.toFixed(1)}%
+                      </span>
+                    </div>
+                    <ProgressBar
+                      value={pct}
+                      max={100}
+                      size="md"
+                      barClassName={index === 0 && pct < 100 ? "bg-warning" : "bg-primary"}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+
+        <Card aria-label="학년별 학급 현황" className="gap-gutter-sm lg:gap-gutter-md">
+          <CardHeader title="학년별 학급 현황" divided={false}>
+            <Link
+              href="/admin/import"
+              className="font-label text-label-md text-primary hover:underline"
+            >
+              NEIS 관리
+            </Link>
+          </CardHeader>
+          <div className="flex flex-col gap-gutter-xs">
+            {gradeCounts.map(({ grade, classCount, studentCount }) => (
+              <div
+                key={grade}
+                className="rounded-sm bg-surface-container-low p-gutter-sm flex items-center justify-between gap-gutter-sm"
+              >
+                <span className="font-label text-label-lg text-on-surface">{grade}학년</span>
+                <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                  {classCount > 0 ? `${classCount}학급 · 등록 ${studentCount}명` : "조회 정보 없음"}
+                </span>
+              </div>
+            ))}
           </div>
           <div
             role="note"
-            className="lg:rounded-md lg:bg-surface-container-low lg:p-gutter-md flex items-start gap-gutter-sm"
+            className="rounded-md bg-surface-container-low p-gutter-md flex items-start gap-gutter-sm mt-auto"
           >
-            <Icon
-              name="notifications_active"
-              className="text-[18px] text-primary mt-0.5 shrink-0 max-lg:hidden"
-            />
+            <Icon name="info" className="text-[18px] text-primary mt-0.5 shrink-0" />
             <p className="font-body text-body-sm text-on-surface-variant text-pretty">
-              이번 주 새로 넘은 학생 2명 · 정담임·부담임에게 알림 발송됨
+              상세 학년별 인증 통계 파일은 상단의 &lsquo;통계 내보내기&rsquo;에서 XLSX·PDF·CSV로
+              확인할 수 있습니다.
             </p>
           </div>
         </Card>
       </div>
+
       <Card aria-label="최근 시스템 활동" className="gap-gutter-sm lg:gap-gutter-md">
         <CardHeader title="최근 시스템 활동">
-          <span className="font-label text-label-md text-on-surface-variant">실시간 감사 로그</span>
+          <Link
+            href="/admin/audit"
+            className="font-label text-label-md text-primary hover:underline"
+          >
+            전체 감사 로그
+          </Link>
         </CardHeader>
-        <ul className="divide-y divide-outline-variant/30">
-          {activities.map(({ kind, tone, text, shortText, time }) => (
-            <li
-              key={text}
-              className="py-gutter-xs lg:py-gutter-sm max-lg:first:pt-0 max-lg:last:pb-0 flex max-lg:flex-row-reverse items-center justify-between lg:justify-start gap-gutter-sm"
-            >
-              <Badge tone={tone} className="shrink-0 max-lg:py-0.5 max-lg:text-label-sm">
-                {kind}
-              </Badge>
-              <div className="flex-1 min-w-0 flex max-lg:flex-col lg:items-center lg:justify-between lg:gap-gutter-md">
-                <span className="font-body text-body-md text-on-surface truncate">
-                  <span className="lg:hidden">{shortText}</span>
-                  <span className="max-lg:hidden">{text}</span>
+        {logs.length === 0 ? (
+          <p className="font-body text-body-sm text-on-surface-variant">
+            최근 감사 로그가 없습니다.
+          </p>
+        ) : (
+          <ul className="divide-y divide-outline-variant/30">
+            {logs.map((entry) => (
+              <li
+                key={entry.log_id}
+                className="py-gutter-xs lg:py-gutter-sm flex items-center justify-between gap-gutter-sm"
+              >
+                <div className="flex items-center gap-gutter-sm min-w-0">
+                  <Badge tone={actionTone(entry.action_type)} className="shrink-0 font-mono!">
+                    {entry.action_type}
+                  </Badge>
+                  <span className="font-body text-body-md text-on-surface truncate">
+                    {entry.actor_name ?? entry.actor_id ?? "시스템"}
+                    {entry.target_name ? ` · ${entry.target_name}` : entry.target_type ? ` · ${entry.target_type}` : ""}
+                  </span>
+                </div>
+                <span className="font-label text-label-md text-on-surface-variant tabular-nums shrink-0">
+                  {formatKst(entry.created_at)}
                 </span>
-                <span className="font-body text-body-sm lg:font-label lg:text-label-md text-on-surface-variant tabular-nums shrink-0">
-                  {time}
-                </span>
-              </div>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+        )}
       </Card>
     </PageMain>
   );
 }
 
-const cellClass = "px-gutter-md py-gutter-sm text-right whitespace-nowrap";
-const headClass =
-  "px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap";
-
-function GradeDistribution() {
+function KpiCard({
+  label,
+  value,
+  valueClass,
+}: {
+  label: string;
+  value: string;
+  valueClass?: string;
+}) {
   return (
-    <Card aria-label="학년별 인증 분포" className="gap-gutter-sm lg:gap-gutter-md">
-      <div className="lg:hidden">
-        <CardHeader title="학년별 인증 분포" />
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-gutter-md max-lg:hidden">
-        <div className="flex flex-col gap-1">
-          <span className="font-label text-label-md text-on-surface-variant">
-            2026학년도 전체 인증 가능 현황
-          </span>
-          <h2 className="font-headline text-headline-md text-on-surface tabular-nums">
-            전교생 {totalStudents}명 중 {certifiedStudents}명 인증 가능 · {certifiedPercent}%
-          </h2>
-        </div>
-        <div className="w-64 flex flex-col gap-1">
-          <ProgressBar value={certifiedPercent} size="lg" />
-          <div className="flex justify-between font-label text-label-md text-on-surface-variant tabular-nums">
-            <span>인증 가능 {certifiedStudents}명</span>
-            <span>목표 100%</span>
-          </div>
-        </div>
-      </div>
-      <ul className="flex flex-col gap-gutter-xs lg:hidden">
-        {grades.map(({ grade, enrolled, certified, needsWork, reviewing }) => (
-          <li
-            key={grade}
-            className="rounded-sm bg-surface-container-low p-gutter-sm flex items-center justify-between gap-gutter-sm"
-          >
-            <div className="flex flex-col min-w-0">
-              <span className="font-label text-label-lg text-on-surface">{grade}</span>
-              <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                재적 {enrolled}명 · 보완 {needsWork}명 · 검토중 {reviewing}명
-              </span>
-            </div>
-            <Badge tone="primary" size="sm" className="tabular-nums">
-              가능 {certified}명
-            </Badge>
-          </li>
-        ))}
-      </ul>
-      <table className="w-full border-collapse text-left max-lg:hidden">
-        <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
-          <tr>
-            <th scope="col" className={headClass}>
-              학년
-            </th>
-            {["재적", "인증 가능", "보완 필요", "검토중"].map((column) => (
-              <th key={column} scope="col" className={cn(headClass, "text-right")}>
-                {column}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant tabular-nums">
-          {grades.map(({ grade, enrolled, certified, needsWork, reviewing }) => (
-            <tr key={grade}>
-              <td className="px-gutter-md py-gutter-sm whitespace-nowrap font-title text-title-md text-on-surface">
-                {grade}
-              </td>
-              <td className={cellClass}>{enrolled}명</td>
-              <td className={cn(cellClass, "font-title text-title-md text-primary")}>
-                {certified}명
-              </td>
-              <td className={cn(cellClass, "text-warning")}>{needsWork}명</td>
-              <td className={cellClass}>{reviewing}명</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </Card>
+    <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-1">
+      <span className="font-label text-label-md text-on-surface-variant">{label}</span>
+      <span className={cn("font-headline text-headline-md tabular-nums text-on-surface", valueClass)}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
+export default function AdminDashboardPage() {
+  return (
+    <Suspense fallback={<PageMain>대시보드를 불러오는 중...</PageMain>}>
+      <AdminDashboardContent />
+    </Suspense>
   );
 }

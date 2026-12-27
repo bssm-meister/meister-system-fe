@@ -6,11 +6,23 @@ import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/di
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 
-/** 지울 기록을 한 줄로 적은 말 */
-export type DeleteConfirmData = { target: string };
+/** 지울 기록을 한 줄로 적은 말. 상벌점 DELETE /points/{point_id}는 본문 없이 삭제한다. */
+export type DeleteConfirmData = {
+  target: string;
+  description?: string;
+  showReason?: boolean;
+  reasonLabel?: string;
+  reasonPlaceholder?: string;
+};
 
 export default function DeleteConfirmDialog() {
-  const { target } = useDialogData<DeleteConfirmData>({ target: "김민준 2107 · 점호 불참 −3점" });
+  const {
+    target,
+    description,
+    showReason = false,
+    reasonLabel = "삭제 사유 (필수)",
+    reasonPlaceholder = "예: 중복 등록된 기록 삭제",
+  } = useDialogData<DeleteConfirmData>({ target: "선택한 기록" });
 
   return (
     <DialogFrame
@@ -30,23 +42,26 @@ export default function DeleteConfirmDialog() {
           id="points-delete-desc"
           className="font-body text-body-md text-on-surface-variant text-pretty tabular-nums"
         >
-          {target}이 지워지고 합산 점수가 다시 계산됩니다.
+          {description ?? `${target}이(가) 지워지고 합산 점수가 다시 계산됩니다.`}
         </p>
-        <div className="flex flex-col gap-gutter-xs">
-          <div className="flex items-center justify-between">
-            <label htmlFor="delete-reason" className="font-label text-label-md text-on-surface">
-              삭제 사유 (필수)
-            </label>
-            <span className="font-label text-label-sm text-error">필수 입력</span>
+        {showReason ? (
+          <div className="flex flex-col gap-gutter-xs">
+            <div className="flex items-center justify-between">
+              <label htmlFor="delete-reason" className="font-label text-label-md text-on-surface">
+                {reasonLabel}
+              </label>
+              <span className="font-label text-label-sm text-error">필수 입력</span>
+            </div>
+            <textarea
+              id="delete-reason"
+              name="reason"
+              required
+              rows={2}
+              className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
+              placeholder={reasonPlaceholder}
+            />
           </div>
-          <textarea
-            id="delete-reason"
-            required
-            rows={2}
-            className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
-            placeholder="예: 중복 등록된 기록 삭제"
-          />
-        </div>
+        ) : null}
         <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>
             취소
