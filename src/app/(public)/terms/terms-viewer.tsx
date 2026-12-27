@@ -19,12 +19,13 @@ type PolicyVersion = {
   note?: string;
 };
 
+const HISTORY_REPO_URL = "https://github.com/bssm-meister/Privacy-ToS";
+
 const VERSIONS: PolicyVersion[] = [
   {
-    version: "2026-12-21",
-    label: "버전 2026-12-21 (현행)",
-    effectiveDate: "2026년 12월 21일",
-    note: "현재 서버에 별도 약관 조회 API가 제공되지 않아 서비스에 내장된 최신 현행 약관을 표시하고 있습니다.",
+    version: "2027-01-01",
+    label: "버전 2027-01-01 (예정)",
+    effectiveDate: "2027년 1월 1일(예정)",
     articles: [
       {
         id: "art-1",
@@ -36,7 +37,7 @@ const VERSIONS: PolicyVersion[] = [
         id: "art-2",
         label: "제2조 정의",
         title: "제2조 (정의)",
-        text: '이 약관에서 사용하는 용어의 정의는 다음과 같습니다. "이용자"란 학교로부터 초대 코드 또는 관리자 승인을 받아 서비스에 가입한 재학생, 교사 및 관리자를 말합니다. "증빙 자료"란 마이스터 인증제 영역별 기준에 따라 이용자가 등록하는 파일과 기록을 말합니다.',
+        text: '이 약관에서 사용하는 용어의 정의는 다음과 같습니다. "이용자"란 학교 명단 대조, 초대 코드 또는 관리자 등록 코드를 통해 서비스에 가입한 재학생, 교사 및 관리자를 말합니다. "증빙 자료"란 마이스터 인증제 영역별 기준에 따라 이용자가 등록하는 파일과 기록을 말합니다.',
       },
       {
         id: "art-3",
@@ -48,7 +49,7 @@ const VERSIONS: PolicyVersion[] = [
         id: "art-4",
         label: "제4조 회원가입",
         title: "제4조 (회원가입)",
-        text: "회원가입은 학교가 발급한 유효한 가입 코드 입력, 학교 이메일 인증 및 약관 동의를 거쳐 완료됩니다. 타인의 명의를 도용하거나 허위 정보를 기재한 경우 계정 생성이 제한되거나 취소될 수 있습니다.",
+        text: "회원가입은 사전 등록된 학적·교원 명단 확인(또는 유효한 초대 코드·관리자 등록 코드 입력), 학교 이메일 인증 및 약관 동의를 거쳐 완료됩니다. 타인의 명의를 도용하거나 허위 정보를 기재한 경우 계정 생성이 제한되거나 취소될 수 있습니다.",
       },
       {
         id: "art-5",
@@ -78,7 +79,7 @@ const VERSIONS: PolicyVersion[] = [
         id: "art-add",
         label: "부칙",
         title: "부칙",
-        text: "이 약관은 2026년 12월 21일부터 시행합니다.",
+        text: "이 약관은 2027년 1월 1일부터 시행합니다.",
       },
     ],
   },
@@ -129,7 +130,15 @@ export function TermsViewer() {
               </label>
             </div>
             <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
-              시행일 {current.effectiveDate}
+              시행일 {current.effectiveDate} ·{" "}
+              <a
+                href={HISTORY_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary hover:underline"
+              >
+                개정 이력 (GitHub)
+              </a>
             </p>
             {current.note ? (
               <div
