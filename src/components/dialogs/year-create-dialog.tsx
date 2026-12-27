@@ -1,16 +1,66 @@
-import { Button } from "@/components/ui/button";
-import { DialogForm } from "@/components/dialogs/dialog-form";
-import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
-import { Icon } from "@/components/ui/icon";
+"use client";
 
-const items = [
-  { text: "평가 항목" },
-  { text: "등급 급간" },
-  { text: "생활규정" },
-  { text: "봉사시간 기준" },
-];
+import { useState } from "react";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
+import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
+import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { criteriaApi, useAcademicYear, type YearStatus } from "@/lib/api";
+
+export type YearCreateData = {
+  onSaved?: (createdYear: number) => void | Promise<void>;
+};
 
 export default function YearCreateDialog() {
+  const data = useDialogData<YearCreateData>({});
+  const { close } = useDialog();
+  const { years, year: currentYear, refreshYears, setYear } = useAcademicYear();
+
+  const defaultNewYear = (years.length > 0 ? Math.max(...years) : currentYear) + 1;
+  const [targetYear, setTargetYear] = useState(String(defaultNewYear));
+  const [status, setStatus] = useState<YearStatus>("GRACE_PERIOD");
+  const [sourceYear, setSourceYear] = useState(
+    years.length > 0 ? String(years[0]) : String(currentYear),
+  );
+  const [shouldCopy, setShouldCopy] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const parsedTarget = Number(targetYear);
+    if (!Number.isInteger(parsedTarget) || parsedTarget < 1000 || parsedTarget > 9998) {
+      setError("올바른 학년도(1000 ~ 9998)를 입력하세요.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const exists = years.includes(parsedTarget);
+      if (!exists) {
+        await criteriaApi.createYear({ year: parsedTarget, status });
+      }
+      if (shouldCopy && sourceYear) {
+        const parsedSource = Number(sourceYear);
+        if (parsedSource === parsedTarget) {
+          setError("복제 원본 학년도와 대상 학년도가 같을 수 없습니다.");
+          setIsSubmitting(false);
+          return;
+        }
+        await criteriaApi.copyFromYear(parsedTarget, parsedSource);
+      }
+      await refreshYears();
+      setYear(parsedTarget);
+      await data.onSaved?.(parsedTarget);
+      close();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "학년도 생성/복제 중 오류가 발생했습니다.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <DialogFrame
       labelledBy="year-create-title"
@@ -19,71 +69,106 @@ export default function YearCreateDialog() {
     >
       <DialogHeader
         titleId="year-create-title"
-        title="학년도 생성 · 기준 복제"
+        title="학년도 생성 · 전체 기준 복제"
         descriptionId="year-create-desc"
-        description="새 학년도를 생성하고 이전 학년도의 기준표를 복제합니다"
+        description="새 학년도를 생성하고 이전 학년도의 전체 기준표를 일괄 복제합니다"
       />
-      <DialogForm className="flex flex-col gap-gutter-md">
-        <div className="grid grid-cols-2 gap-gutter-md">
-          <div className="flex flex-col gap-gutter-xs">
-            <label htmlFor="new-year" className="font-label text-label-md text-on-surface">
-              학년도
-            </label>
-            <input
-              id="new-year"
-              type="number"
-              defaultValue="2027"
-              className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-            />
+      <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+        {error ? (
+          <div
+            role="alert"
+            className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
+          >
+            <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
+            <span className="min-w-0 break-words">{error}</span>
           </div>
-          <div className="flex flex-col gap-gutter-xs">
-            <label htmlFor="copy-source-year" className="font-label text-label-md text-on-surface">
-              복제할 기준
-            </label>
-            <select
-              id="copy-source-year"
-              className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-              defaultValue="2026학년도"
-            >
-              <option>2026학년도</option>
-              <option>2025학년도</option>
-            </select>
-          </div>
-        </div>
-        <fieldset className="flex flex-col gap-gutter-xs">
-          <legend className="font-label text-label-md text-on-surface mb-1">복제할 항목</legend>
-          <div className="grid grid-cols-2 gap-gutter-sm">
-            {items.map((item) => (
-              <label
-                key={item.text}
-                className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  defaultChecked
-                  className="rounded border-outline-variant text-primary focus:ring-primary"
-                />
-                <span className="font-body text-body-md text-on-surface">{item.text}</span>
+        ) : null}
+        <fieldset disabled={isSubmitting} className="contents">
+          <div className="grid grid-cols-2 gap-gutter-md">
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="new-year" className="font-label text-label-md text-on-surface">
+                대상 학년도
               </label>
-            ))}
+              <input
+                id="new-year"
+                name="year"
+                type="number"
+                min={1000}
+                max={9998}
+                required
+                value={targetYear}
+                onChange={(event) => setTargetYear(event.target.value)}
+                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="new-year-status" className="font-label text-label-md text-on-surface">
+                초기 상태
+              </label>
+              <select
+                id="new-year-status"
+                name="status"
+                value={status}
+                onChange={(event) => setStatus(event.target.value as YearStatus)}
+                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+              >
+                <option value="GRACE_PERIOD">GRACE_PERIOD (준비/유예)</option>
+                <option value="ACTIVE">ACTIVE (활성)</option>
+              </select>
+            </div>
           </div>
+
+          <label className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={shouldCopy}
+              onChange={(event) => setShouldCopy(event.target.checked)}
+              className="rounded border-outline-variant text-primary focus:ring-primary"
+            />
+            <span className="font-body text-body-md text-on-surface">
+              이전 학년도의 전체 기준표를 함께 복제합니다
+            </span>
+          </label>
+
+          {shouldCopy ? (
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="copy-source-year" className="font-label text-label-md text-on-surface">
+                복제 원본 학년도
+              </label>
+              <select
+                id="copy-source-year"
+                name="source_year"
+                value={sourceYear}
+                onChange={(event) => setSourceYear(event.target.value)}
+                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+              >
+                {(years.length > 0 ? years : [currentYear]).map((item) => (
+                  <option key={item} value={item}>
+                    {item}학년도
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+
+          <div className="rounded-md bg-tertiary-container/60 text-on-tertiary-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
+            <Icon name="info" className="text-[18px] shrink-0 mt-0.5" />
+            <p className="font-body text-body-sm text-pretty">
+              백엔드 정책상 선택 복제 없이 전체 항목(인증 영역·평가 항목·담당 교사 매핑·등급
+              급간)이 일괄 복제되며, 일회용 임시 항목은 제외됩니다.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="text" size="compact" pill closesDialog>
+              취소
+            </Button>
+            <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
+              <Icon name="add_circle" className="text-[18px]" />
+              {isSubmitting ? "처리 중..." : shouldCopy ? "생성 및 전체 복제" : "학년도 생성"}
+            </Button>
+          </DialogFooter>
         </fieldset>
-        <div className="rounded-md bg-tertiary-container/60 text-on-tertiary-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
-          <Icon name="info" className="text-[18px] shrink-0 mt-0.5" />
-          <p className="font-body text-body-sm text-pretty">
-            일회용 임시 항목은 복제되지 않습니다.
-          </p>
-        </div>
-        <DialogFooter>
-          <Button variant="text" size="compact" pill closesDialog>
-            취소
-          </Button>
-          <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
-            <Icon name="add_circle" className="text-[18px]" />
-            학년도 만들기
-          </Button>
-        </DialogFooter>
-      </DialogForm>
+      </form>
     </DialogFrame>
   );
 }

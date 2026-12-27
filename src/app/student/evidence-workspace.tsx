@@ -1,55 +1,354 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { DialogButton } from "@/components/dialogs/dialog-button";
-import { PageMain, SidePanel } from "@/components/shell/page-layout";
+import { useDialog } from "@/components/dialogs/dialog-provider";
+import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { PageMain, PageTitle, SidePanel } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { StaticForm } from "@/components/ui/static-form";
-import { SelectableRow, EmptyRow } from "@/components/ui/table-rows";
+import { ProgressBar } from "@/components/ui/progress-bar";
+import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
+import {
+  downloadWithTicket,
+  studentApi,
+  submissionsApi,
+  useAcademicYear,
+  useAuth,
+} from "@/lib/api";
+import type {
+  AnnualCertificationStatus,
+  CumulativeCertificationStatus,
+  StudentSubmissionRow,
+} from "@/lib/api/endpoints/student";
+import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { cn } from "@/lib/cn";
-import { evidences, toEvidenceDetail } from "./certification";
+import { areaBarClass, formatKstDate, formatScore, submissionStatusTone } from "./certification";
+import { MobileDashboard } from "./mobile-dashboard";
 
-const columns: Array<{
-  caption: string;
-  className?: string;
-  ariaSort?: React.AriaAttributes["aria-sort"];
-}> = [
+const columns: Array<{ caption: string; className?: string }> = [
   { caption: "영역" },
-  { caption: "증빙 항목", ariaSort: "none" },
-  { caption: "상태", ariaSort: "ascending" },
+  { caption: "증빙 항목" },
+  { caption: "상태" },
   { caption: "예상/인정 점수", className: "text-right" },
   { caption: "제출일", className: "text-right" },
   { caption: "상세", className: "text-right" },
 ];
 
-const submitSteps = ["영역 선택", "실적·파일", "최종 확인"];
+export function EvidenceWorkspace() {
+  const { user } = useAuth();
+  const { year } = useAcademicYear();
+  const { open } = useDialog();
+  const studentId = user?.student_id ?? null;
 
-function EvidenceMeta({ caption, children }: { caption: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="font-label text-label-md text-on-surface-variant">{caption}</div>
-      <div className="mt-0.5 flex items-center gap-gutter-xs">{children}</div>
-    </div>
+  const [status, setStatus] = useState<AnnualCertificationStatus | null>(null);
+  const [cumulative, setCumulative] = useState<CumulativeCertificationStatus | null>(null);
+  const [submissions, setSubmissions] = useState<StudentSubmissionRow[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [detail, setDetail] = useState<SubmissionDetailView | null>(null);
+  const [areaFilter, setAreaFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const loadData = useCallback(async () => {
+    if (!studentId) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const [annualRes, cumulativeRes, subRes] = await Promise.all([
+        studentApi.certificationStatus(studentId, { year }),
+        studentApi.cumulativeCertification(studentId).catch(() => null),
+        studentApi.submissions(studentId, { year, page: 1, size: 50 }),
+      ]);
+      setStatus(annualRes);
+      setCumulative(cumulativeRes);
+      const items = subRes.data?.items ?? [];
+      setSubmissions(items);
+      setSelectedId((prev) =>
+        prev && items.some((item) => item.submission_id === prev)
+          ? prev
+          : items[0]?.submission_id ?? null,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "인증 현황을 불러오지 못했습니다.");
+    } finally {
+      setLoading(false);
+    }
+  }, [studentId, year]);
+
+  useEffect(() => {
+    const id = queueMicrotask(() => {
+      void loadData();
+    });
+    return () => {
+      void id;
+    };
+  }, [loadData]);
+
+  useEffect(() => {
+    let active = true;
+    if (!selectedId) {
+      queueMicrotask(() => {
+        if (active) setDetail(null);
+      });
+      return () => {
+        active = false;
+      };
+    }
+    void submissionsApi
+      .detail(selectedId)
+      .then((res) => {
+        if (active) setDetail(res);
+      })
+      .catch(() => {
+        if (active) setDetail(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedId]);
+
+  const areaOptions = useMemo(
+    () => Array.from(new Set(submissions.map((row) => row.area_name))),
+    [submissions],
   );
-}
 
-/** 데스크톱의 제출 내역 표와, 고른 증빙의 상세·신규 제출을 오가는 오른쪽 패널 */
-export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
-  const [area, setArea] = useState("");
-  const [status, setStatus] = useState("");
-  const [selected, setSelected] = useState(evidences[0]);
-  const [mode, setMode] = useState<"detail" | "submit">("detail");
-
-  const visibleRows = evidences.filter(
-    (row) => (!area || row.area === area) && (!status || row.status === status),
+  const visibleRows = submissions.filter(
+    (row) =>
+      (!areaFilter || row.area_name === areaFilter) &&
+      (!statusFilter || row.status === statusFilter),
   );
+
+  const selected =
+    visibleRows.find((row) => row.submission_id === selectedId) ?? visibleRows[0] ?? null;
+
+  const studentLabel = user
+    ? [
+        user.grade && user.class_no ? `${user.grade}학년 ${user.class_no}반` : null,
+        user.name,
+      ]
+        .filter(Boolean)
+        .join(" · ")
+    : "학생";
+
+  const totalScore = status?.total_score ?? 0;
+  const maxScore = status?.max_possible_score ?? 900;
+  const achievementPct = maxScore > 0 ? ((totalScore / maxScore) * 100).toFixed(1) : "0.0";
+  const cumulativeScore =
+    typeof cumulative?.cumulative_score === "number" ? cumulative.cumulative_score : null;
+
+  async function handleDownload() {
+    if (!selected) return;
+    setDownloadError(null);
+    try {
+      await downloadWithTicket(
+        () => submissionsApi.issueDownloadTicket(selected.submission_id),
+        detail?.original_filename ?? undefined,
+      );
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : "첨부파일을 다운로드하지 못했습니다.");
+    }
+  }
 
   return (
     <>
       <PageMain>
-        {children}
+        <MobileDashboard
+          studentLabel={studentLabel}
+          studentId={studentId}
+          studentName={user?.name ?? "학생"}
+          status={status}
+          submissions={submissions}
+          onRefresh={loadData}
+        />
+        <div className="flex flex-col gap-gutter-sm max-lg:hidden">
+          <Breadcrumb items={["학생", "내 현황"]} />
+          <div className="flex flex-wrap items-center justify-between gap-gutter-md">
+            <div className="flex flex-wrap items-center gap-gutter-md">
+              <PageTitle>{year} 마이스터 역량인증 현황</PageTitle>
+              {cumulativeScore !== null ? (
+                <Badge tone="info" className="tabular-nums">
+                  3년 누적 {cumulativeScore}점
+                </Badge>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-gutter-xs">
+              <Link
+                href="/student/evidence"
+                className={buttonClass({
+                  variant: "secondary",
+                  size: "compact",
+                  className: "gap-gutter-xs",
+                })}
+              >
+                <Icon name="menu_book" className="text-[18px] text-primary" />
+                증빙 내역
+              </Link>
+              <Button
+                variant="primary"
+                size="compact"
+                onClick={() => open("evidence-submit", { data: { onSaved: loadData } })}
+                className="gap-gutter-xs"
+              >
+                <Icon name="upload_file" className="text-[18px]" />
+                증빙 제출
+              </Button>
+            </div>
+          </div>
+        </div>
+
+        {error ? (
+          <div
+            role="alert"
+            className="rounded-md bg-error-container text-error p-gutter-md font-body text-body-sm"
+          >
+            {error}
+          </div>
+        ) : null}
+
+        <section
+          aria-label="핵심 인증 지표"
+          className="grid grid-cols-3 gap-gutter-md items-stretch max-lg:hidden"
+        >
+          <SummaryCard
+            icon="workspace_premium"
+            iconClass="bg-success-container text-success"
+            title="총 인증 점수"
+            caption={`미심사 ${status?.pending_count ?? 0}건`}
+            badge={
+              <Badge
+                tone={
+                  status?.cert_status === "달성"
+                    ? "success"
+                    : status?.cert_status === "검토중"
+                      ? "info"
+                      : "warning"
+                }
+                role="status"
+                className="shrink-0 whitespace-nowrap"
+              >
+                {status?.cert_status ?? "조회 중"}
+              </Badge>
+            }
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-gutter-sm gap-y-gutter-xs tabular-nums whitespace-nowrap">
+              <span className="flex items-baseline gap-gutter-xs">
+                <span className="font-headline text-headline-lg text-on-surface">{totalScore}</span>
+                <span className="font-body text-body-md text-on-surface-variant">
+                  / {maxScore}점
+                </span>
+              </span>
+              <span className="font-label text-label-md text-success">{achievementPct}% 달성</span>
+            </div>
+          </SummaryCard>
+          <SummaryCard
+            icon="volunteer_activism"
+            iconClass="bg-info-container text-info"
+            title="봉사시간"
+            caption="졸업 권장 85h"
+            badge={
+              <Badge
+                tone={(status?.volunteer_hours ?? 0) >= 85 ? "success" : "info"}
+                className="shrink-0 whitespace-nowrap"
+              >
+                {(status?.volunteer_hours ?? 0) >= 85 ? "달성" : "진행중"}
+              </Badge>
+            }
+          >
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-gutter-sm gap-y-gutter-xs tabular-nums whitespace-nowrap">
+                <span className="flex items-baseline gap-gutter-xs">
+                  <span className="font-headline text-headline-lg text-on-surface">
+                    {status?.volunteer_hours ?? 0}
+                  </span>
+                  <span className="font-body text-body-md text-on-surface-variant">/ 85h</span>
+                </span>
+                <span className="font-label text-label-md text-primary">
+                  {(((status?.volunteer_hours ?? 0) / 85) * 100).toFixed(1)}%
+                </span>
+              </div>
+              <ProgressBar value={status?.volunteer_hours ?? 0} max={85} size="md" label="봉사시간 달성률" />
+            </div>
+          </SummaryCard>
+          <SummaryCard
+            icon="stars"
+            iconClass="bg-primary-soft text-primary"
+            title="상벌점 현황"
+            caption={`누계 · 순수 ${(status?.net_point_total ?? 0) >= 0 ? "+" : ""}${status?.net_point_total ?? 0}점`}
+            badge={
+              <Badge
+                tone={(status?.demerit_total ?? 0) >= 10 ? "warning" : "success"}
+                className="shrink-0 whitespace-nowrap"
+              >
+                {(status?.demerit_total ?? 0) >= 10 ? "주의" : "양호"}
+              </Badge>
+            }
+          >
+            <dl className="grid grid-cols-2 gap-gutter-xs">
+              <PointsCell label="상점" value={`+${status?.merit_total ?? 0}`} className="text-success" />
+              <PointsCell label="벌점" value={`−${status?.demerit_total ?? 0}`} className="text-error" />
+            </dl>
+          </SummaryCard>
+        </section>
+
+        <section
+          id="certification-areas"
+          aria-label="5개 공식 인증 영역"
+          className="scroll-mt-gutter-lg flex flex-col gap-gutter-sm max-lg:hidden"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="font-headline text-headline-md text-on-surface">5개 영역별 인증 점수</h2>
+            <div className="flex items-center gap-gutter-md">
+              <DialogButton
+                dialog="certificate-print"
+                dialogData={{
+                  studentId: studentId ?? undefined,
+                  student: user?.name ?? "학생",
+                  score: `${totalScore} / ${maxScore}`,
+                  grade: status?.cert_status ?? "검토중",
+                }}
+                className="inline-flex items-center gap-gutter-xs font-label text-label-lg text-primary hover:underline"
+              >
+                <Icon name="print" className="text-[18px]" />
+                인증서 인쇄
+              </DialogButton>
+              <span className="font-body text-body-md text-on-surface-variant tabular-nums">
+                합계 {totalScore} / {maxScore}점
+              </span>
+            </div>
+          </div>
+          <div className="grid grid-cols-5 gap-gutter-sm items-stretch">
+            {(status?.areas ?? []).map((area, index) => (
+              <article
+                key={area.area_id}
+                className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm"
+              >
+                <div className="flex flex-col gap-gutter-xs">
+                  <span className="font-label text-label-md text-on-surface-variant">
+                    {area.name}
+                  </span>
+                  <span className="font-title text-title-lg text-on-surface tabular-nums">
+                    {area.score} / {area.max_score}점
+                  </span>
+                </div>
+                <ProgressBar
+                  value={area.score}
+                  max={area.max_score || 1}
+                  barClassName={areaBarClass(index)}
+                />
+                <p className="font-body text-body-sm text-on-surface-variant">
+                  {area.grade} · {area.status}
+                  {area.pending_count > 0 ? ` · 대기 ${area.pending_count}` : ""}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+
         <section aria-label="증빙 제출 내역" className="flex flex-col gap-gutter-sm max-lg:hidden">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
             <div className="flex items-center gap-gutter-sm">
@@ -61,30 +360,30 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-gutter-sm">
               <select
                 aria-label="영역 필터"
-                value={area}
-                onChange={(event) => setArea(event.target.value)}
-                className="px-gutter-md py-gutter-xs rounded-md border-0 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:ring-2 focus:ring-primary/40"
+                value={areaFilter}
+                onChange={(event) => setAreaFilter(event.target.value)}
+                className="px-gutter-md py-gutter-xs rounded-md border-0 bg-surface-container-lowest font-body text-body-sm text-on-surface"
               >
                 <option value="">전체 영역</option>
-                <option>전공·직무</option>
-                <option>외국어</option>
-                <option>인성·봉사</option>
-                <option>독서·인문</option>
-                <option>기초학력</option>
+                {areaOptions.map((area) => (
+                  <option key={area} value={area}>
+                    {area}
+                  </option>
+                ))}
               </select>
               <select
                 aria-label="상태 필터"
-                value={status}
-                onChange={(event) => setStatus(event.target.value)}
-                className="px-gutter-md py-gutter-xs rounded-md border-0 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:ring-2 focus:ring-primary/40"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+                className="px-gutter-md py-gutter-xs rounded-md border-0 bg-surface-container-lowest font-body text-body-sm text-on-surface"
               >
                 <option value="">전체 상태</option>
-                <option>재제출요청</option>
-                <option>검토중</option>
-                <option>제출완료</option>
-                <option>인정완료</option>
-                <option>이의신청</option>
-                <option>반려</option>
+                <option value="제출완료">제출완료</option>
+                <option value="검토중">검토중</option>
+                <option value="인정완료">인정완료</option>
+                <option value="보완요청">보완요청</option>
+                <option value="반려">반려</option>
+                <option value="이의신청">이의신청</option>
               </select>
             </div>
           </div>
@@ -100,7 +399,6 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
                         "px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant",
                         item.className,
                       )}
-                      aria-sort={item.ariaSort}
                     >
                       {item.caption}
                     </th>
@@ -108,269 +406,235 @@ export function EvidenceWorkspace({ children }: { children: React.ReactNode }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/30">
-                {visibleRows.map((item) => (
-                  <SelectableRow
-                    key={item.item}
-                    selected={item === selected}
-                    onSelect={() => {
-                      setSelected(item);
-                      setMode("detail");
-                    }}
-                  >
-                    <td className="px-gutter-md py-gutter-md font-body text-body-md text-on-surface-variant whitespace-nowrap">
-                      {item.area}
-                    </td>
-                    <td className="px-gutter-md py-gutter-md font-title text-title-md text-on-surface">
-                      {item.item}
-                    </td>
-                    <td className="px-gutter-md py-gutter-md whitespace-nowrap">
-                      <Badge tone={item.statusTone}>{item.status}</Badge>
-                    </td>
-                    <td className="px-gutter-md py-gutter-md font-title text-title-md text-on-surface text-right tabular-nums whitespace-nowrap">
-                      {item.score}
-                    </td>
-                    <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant text-right tabular-nums whitespace-nowrap">
-                      {item.submittedAt}
-                    </td>
-                    <td className="px-gutter-md py-gutter-md text-right whitespace-nowrap">
-                      <DialogButton
-                        dialog="evidence-detail"
-                        dialogData={toEvidenceDetail(item)}
-                        className="font-label text-label-lg text-primary hover:underline"
-                      >
-                        상세 보기
-                      </DialogButton>
-                    </td>
-                  </SelectableRow>
-                ))}
-                {visibleRows.length === 0 ? (
+                {loading ? (
+                  <EmptyRow colSpan={6}>제출 내역을 불러오는 중...</EmptyRow>
+                ) : visibleRows.length === 0 ? (
                   <EmptyRow colSpan={6}>조건에 맞는 증빙이 없습니다.</EmptyRow>
-                ) : null}
+                ) : (
+                  visibleRows.map((item) => (
+                    <SelectableRow
+                      key={item.submission_id}
+                      selected={item.submission_id === selected?.submission_id}
+                      onSelect={() => setSelectedId(item.submission_id)}
+                    >
+                      <td className="px-gutter-md py-gutter-md font-body text-body-md text-on-surface-variant whitespace-nowrap">
+                        {item.area_name}
+                      </td>
+                      <td className="px-gutter-md py-gutter-md font-title text-title-md text-on-surface">
+                        {item.item_name ?? `증빙 #${item.submission_id}`}
+                      </td>
+                      <td className="px-gutter-md py-gutter-md whitespace-nowrap">
+                        <Badge tone={submissionStatusTone(item.status_code, item.status)}>
+                          {item.status}
+                        </Badge>
+                      </td>
+                      <td className="px-gutter-md py-gutter-md font-title text-title-md text-on-surface text-right tabular-nums whitespace-nowrap">
+                        {formatScore(item.score)}
+                      </td>
+                      <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant text-right tabular-nums whitespace-nowrap">
+                        {formatKstDate(item.created_at)}
+                      </td>
+                      <td className="px-gutter-md py-gutter-md text-right whitespace-nowrap">
+                        <DialogButton
+                          dialog="evidence-detail"
+                          dialogData={{
+                            submissionId: item.submission_id,
+                            title: item.item_name ?? `증빙 #${item.submission_id}`,
+                            area: item.area_name,
+                            submittedAt: formatKstDate(item.created_at),
+                            status: item.status,
+                            statusTone: submissionStatusTone(item.status_code, item.status),
+                            score: formatScore(item.score),
+                            reviewer: "담당 교사",
+                            fileName: "",
+                            history: [],
+                          }}
+                          className="font-label text-label-lg text-primary hover:underline"
+                        >
+                          상세 보기
+                        </DialogButton>
+                      </td>
+                    </SelectableRow>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
         </section>
       </PageMain>
-      <SidePanel label="상세 및 증빙 제출 패널" className="lg:w-[400px] max-lg:hidden">
-        {mode === "detail" ? (
+
+      <SidePanel label="상세 패널" className="lg:w-[380px] max-lg:hidden">
+        {selected ? (
           <div className="flex flex-col gap-gutter-lg">
             <div className="flex items-start justify-between gap-gutter-sm pb-gutter-md border-b border-outline-variant/40">
-              <div className="flex flex-col gap-gutter-xs">
+              <div className="flex flex-col gap-gutter-xs min-w-0">
                 <span className="font-label text-label-md text-on-surface-variant">
                   증빙 상세 정보
                 </span>
-                <h2 className="font-headline text-headline-lg text-on-surface">{selected.item}</h2>
+                <h2 className="font-headline text-headline-lg text-on-surface text-balance">
+                  {detail?.detail ?? selected.item_name ?? `증빙 #${selected.submission_id}`}
+                </h2>
               </div>
-              <button
-                type="button"
-                aria-label="새 증빙 제출로 전환"
-                onClick={() => setMode("submit")}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-primary bg-primary-soft hover:bg-primary-soft/80 transition-colors duration-state-change shrink-0"
-              >
-                <Icon name="add" className="text-[20px]" />
-              </button>
+              <Badge tone={submissionStatusTone(selected.status_code, selected.status)}>
+                {selected.status}
+              </Badge>
             </div>
             <div className="grid grid-cols-2 gap-gutter-md bg-surface-container-low rounded-lg p-gutter-md">
-              <EvidenceMeta caption="인증 영역">
-                <span className="font-title text-title-md text-on-surface">{selected.area}</span>
-              </EvidenceMeta>
-              <EvidenceMeta caption="배점 / 유형">
-                <span className="font-title text-title-md text-on-surface tabular-nums">
-                  {selected.score}
-                </span>
-                <span className="font-mono text-mono-sm text-on-surface-variant bg-surface-container-lowest px-gutter-xs rounded-xs">
-                  FIXED
-                </span>
-              </EvidenceMeta>
-              <EvidenceMeta caption="제출일">
-                <span className="font-body text-body-md text-on-surface tabular-nums">
-                  {selected.submittedAt}
-                </span>
-              </EvidenceMeta>
-              <EvidenceMeta caption="현재 상태">
-                <Badge tone={selected.statusTone}>{selected.status}</Badge>
-              </EvidenceMeta>
+              <EvidenceMeta caption="인증 영역">{selected.area_name}</EvidenceMeta>
+              <EvidenceMeta caption="점수">{formatScore(selected.score)}</EvidenceMeta>
+              <EvidenceMeta caption="제출일">{formatKstDate(selected.created_at)}</EvidenceMeta>
+              <EvidenceMeta caption="버전">v{detail?.version ?? selected.version}</EvidenceMeta>
             </div>
-            {selected.status === "재제출요청" ? (
+            {detail?.teacher_comment ? (
               <div className="rounded-lg bg-warning-container/70 p-gutter-md flex flex-col gap-gutter-xs">
-                <div className="flex items-center gap-gutter-xs text-on-warning-container">
-                  <Icon name="info" className="text-[18px]" />
-                  <span className="font-label text-label-lg">담당 교사 보완 요청 사유</span>
-                </div>
+                <span className="font-label text-label-lg text-on-warning-container">
+                  담당 교사 의견
+                </span>
                 <p className="font-body text-body-md text-on-warning-container leading-relaxed">
-                  첨부된 이미지 하단의 자격번호 및 발급일자가 흐리게 촬영되었습니다. 선명한 PDF 또는
-                  고해상도 스캔본으로 재제출해 주세요. (심사자: 박지훈 정담임)
+                  {detail.teacher_comment}
                 </p>
               </div>
             ) : null}
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-on-surface-variant">
-                첨부 증빙 파일
-              </span>
-              <div className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md bg-surface-container-low">
-                <div className="flex items-center gap-gutter-sm min-w-0">
-                  <div className="w-8 h-8 rounded-sm bg-primary-soft text-primary flex items-center justify-center shrink-0">
-                    <Icon name="description" className="text-[18px]" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-body text-body-md text-on-surface truncate">
-                      {selected.fileName}
-                    </div>
-                    <div className="font-label text-label-md text-on-surface-variant tabular-nums">
-                      1.4 MB
-                    </div>
-                  </div>
+            {detail?.file_path ? (
+              <div className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md text-on-surface-variant">첨부 파일</span>
+                <div className="flex items-center justify-between gap-gutter-sm p-gutter-md rounded-md bg-surface-container-low">
+                  <span className="font-body text-body-sm text-on-surface truncate">
+                    {detail.original_filename ?? "첨부파일"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleDownload()}
+                    className="font-label text-label-md text-primary hover:underline shrink-0"
+                  >
+                    다운로드
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  className="font-label text-label-md text-primary hover:underline shrink-0"
-                >
-                  미리보기
-                </button>
+                {downloadError ? (
+                  <p role="alert" className="font-body text-body-sm text-error">
+                    {downloadError}
+                  </p>
+                ) : null}
               </div>
-            </div>
+            ) : null}
             <div className="flex items-center gap-gutter-sm pt-gutter-md border-t border-outline-variant/40">
-              <Button
-                variant="neutral"
-                size="compact"
-                className="flex-1"
-                dialog="evidence-resubmit"
-              >
-                증빙 재제출
-              </Button>
-              <DialogButton
-                dialog="appeal-create"
-                className="inline-flex items-center justify-center px-gutter-md py-gutter-sm min-h-10 rounded-md bg-surface-container text-on-surface font-label hover:bg-surface-container-high transition-colors duration-state-change"
-              >
-                <span className="font-label text-label-lg">이의신청</span>
-              </DialogButton>
+              {selected.status_code === 4 || selected.status_code === 5 ? (
+                <Button
+                  variant="neutral"
+                  size="compact"
+                  className="flex-1"
+                  onClick={() =>
+                    open("evidence-resubmit", {
+                      data: {
+                        submissionId: selected.submission_id,
+                        version: detail?.version ?? selected.version,
+                        title: detail?.detail ?? selected.item_name ?? undefined,
+                        area: selected.area_name,
+                        teacherComment: detail?.teacher_comment,
+                        activityDate: detail?.activity_date,
+                        onSaved: loadData,
+                        onConflict: loadData,
+                      },
+                    })
+                  }
+                >
+                  보완 재제출
+                </Button>
+              ) : null}
+              {selected.status_code === 3 || selected.status_code === 4 ? (
+                <DialogButton
+                  dialog="appeal-create"
+                  dialogData={{
+                    submissionId: selected.submission_id,
+                    version: detail?.version ?? selected.version,
+                    title: detail?.detail ?? selected.item_name ?? undefined,
+                    currentScore: selected.score,
+                    onSaved: loadData,
+                    onConflict: loadData,
+                  }}
+                  className="flex-1 inline-flex items-center justify-center px-gutter-md py-gutter-sm min-h-10 rounded-md bg-surface-container text-on-surface font-label text-label-lg hover:bg-surface-container-high"
+                >
+                  이의신청
+                </DialogButton>
+              ) : null}
             </div>
           </div>
         ) : (
-          <div className="flex flex-col gap-gutter-lg">
-            <div className="flex items-start justify-between gap-gutter-sm pb-gutter-md border-b border-outline-variant/40">
-              <div className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-primary">신규 증빙 등록</span>
-                <h2 className="font-headline text-headline-lg text-on-surface">증빙 자료 제출</h2>
-              </div>
-              <button
-                type="button"
-                aria-label="상세 보기로 돌아가기"
-                onClick={() => setMode("detail")}
-                className="inline-flex items-center justify-center w-9 h-9 rounded-full text-on-surface-variant hover:bg-surface-container-low"
-              >
-                <Icon name="close" className="text-[20px]" />
-              </button>
-            </div>
-            <ol aria-label="제출 단계" className="grid grid-cols-3 gap-gutter-xs">
-              {submitSteps.map((step, index) => (
-                <li
-                  key={step}
-                  aria-current={index === 0 ? "step" : undefined}
-                  className="flex flex-col gap-gutter-xs"
-                >
-                  <div className="flex items-center gap-gutter-xs">
-                    <span
-                      className={cn(
-                        "w-6 h-6 rounded-full inline-flex items-center justify-center font-label text-label-md tabular-nums",
-                        index === 0
-                          ? "bg-primary text-on-primary"
-                          : "bg-surface-container-high text-on-surface-variant",
-                      )}
-                    >
-                      {index + 1}
-                    </span>
-                    {index < submitSteps.length - 1 ? (
-                      <span
-                        className={cn(
-                          "flex-1 h-0.5",
-                          index === 0 ? "bg-primary" : "bg-outline-variant/50",
-                        )}
-                      />
-                    ) : null}
-                  </div>
-                  <span
-                    className={cn(
-                      "font-label text-label-md",
-                      index === 0 ? "text-on-surface" : "text-on-surface-variant",
-                    )}
-                  >
-                    {step}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <StaticForm className="flex flex-col gap-gutter-md">
-              <div className="flex flex-col gap-gutter-xs">
-                <label htmlFor="f-area" className="font-label text-label-md text-on-surface">
-                  인증 영역
-                </label>
-                <select
-                  id="f-area"
-                  className="w-full rounded-md border border-outline-variant/50 bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-primary"
-                >
-                  <option>전공·직무 역량 (최대 250점)</option>
-                  <option>외국어·글로벌 (최대 150점)</option>
-                  <option>인성·봉사 (최대 200점)</option>
-                  <option>독서·인문 (최대 150점)</option>
-                  <option>기초학력·자기계발 (최대 150점)</option>
-                </select>
-                <span className="font-body text-body-sm text-on-surface-variant">
-                  해당 실적이 속하는 공식 영역을 선택하세요.
-                </span>
-              </div>
-              <div className="flex flex-col gap-gutter-xs">
-                <label htmlFor="f-title" className="font-label text-label-md text-on-surface">
-                  증빙 항목명
-                </label>
-                <input
-                  id="f-title"
-                  type="text"
-                  defaultValue="정보처리기능사 자격증 사본"
-                  className="w-full rounded-md border border-outline-variant/50 bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-md text-on-surface focus:border-primary focus:ring-primary"
-                />
-                <span className="font-body text-body-sm text-on-surface-variant">
-                  자격증·대회명 등 공식 명칭을 입력하세요.
-                </span>
-              </div>
-              <div className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-on-surface">증빙 파일 첨부</span>
-                <label
-                  htmlFor="f-file"
-                  className="border border-dashed border-outline-variant rounded-md bg-surface-container-low p-gutter-md text-center flex flex-col items-center gap-gutter-xs cursor-pointer"
-                >
-                  <Icon name="cloud_upload" className="text-[24px] text-primary" />
-                  <span className="font-body text-body-sm text-on-surface">
-                    PDF, JPG, PNG (최대 10MB)
-                  </span>
-                  <input id="f-file" type="file" className="sr-only" />
-                </label>
-                <span className="font-body text-body-sm text-on-surface-variant">
-                  성명과 발급일이 식별되도록 첨부해 주세요.
-                </span>
-              </div>
-              <div className="flex items-center gap-gutter-sm pt-gutter-sm">
-                <button
-                  type="button"
-                  onClick={() => setMode("detail")}
-                  className="px-gutter-md py-gutter-sm min-h-10 rounded-md bg-surface-container text-on-surface font-label text-label-lg hover:bg-surface-container-high"
-                >
-                  취소
-                </button>
-                <Button variant="neutral" size="compact" type="submit" className="flex-1">
-                  제출 완료
-                </Button>
-              </div>
-            </StaticForm>
+          <div className="h-full flex items-center justify-center text-center font-body text-body-sm text-on-surface-variant">
+            왼쪽 목록에서 증빙을 선택해 상세 정보를 확인하세요.
           </div>
         )}
-        <div className="rounded-lg bg-info-container/60 p-gutter-md flex items-start gap-gutter-sm">
-          <Icon name="schedule" className="text-[18px] text-info mt-0.5" />
-          <p className="font-body text-body-sm text-on-info-container">
-            2026 학년도 2학기 정기 인증 심사 마감까지 <strong>12일</strong> 남았습니다.
-          </p>
-        </div>
       </SidePanel>
     </>
+  );
+}
+
+function EvidenceMeta({ caption, children }: { caption: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <div className="font-label text-label-md text-on-surface-variant">{caption}</div>
+      <div className="mt-0.5 font-title text-title-md text-on-surface tabular-nums">{children}</div>
+    </div>
+  );
+}
+
+function SummaryCard({
+  icon,
+  iconClass,
+  title,
+  caption,
+  badge,
+  children,
+}: {
+  icon: string;
+  iconClass: string;
+  title: string;
+  caption: string;
+  badge: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <article className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm">
+      <div className="flex flex-col gap-gutter-sm">
+        <header className="flex items-center justify-between gap-gutter-xs">
+          <div
+            className={cn(
+              "w-8 h-8 rounded-md flex items-center justify-center shrink-0",
+              iconClass,
+            )}
+          >
+            <Icon name={icon} className="text-[18px]" />
+          </div>
+          {badge}
+        </header>
+        <div>
+          <h2 className="font-title text-title-md text-on-surface">{title}</h2>
+          <p className="font-body text-body-sm text-on-surface-variant">{caption}</p>
+        </div>
+      </div>
+      <div className="pt-gutter-xs">{children}</div>
+    </article>
+  );
+}
+
+function PointsCell({
+  label,
+  value,
+  className,
+}: {
+  label: string;
+  value: string;
+  className: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "bg-surface-container-low rounded-md px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-xs whitespace-nowrap min-w-0",
+        className,
+      )}
+    >
+      <dt className="font-label text-label-md">{label}</dt>
+      <dd className="font-title text-title-lg tabular-nums">{value}</dd>
+    </div>
   );
 }

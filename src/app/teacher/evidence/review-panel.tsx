@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { formatKstDate, submissionStatusTone } from "@/app/student/certification";
 import type { AppealReviewData } from "@/components/dialogs/appeal-review-dialog";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import type { EvidenceReviewData } from "@/components/dialogs/evidence-review-dialog";
@@ -10,97 +11,169 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { RadioCard } from "@/components/ui/radio-card";
 import {
-  pendingStatuses,
-  statusTones,
-  type Submission,
-  type SubmissionStatus,
-} from "./submissions";
+  apiPatch,
+  downloadWithTicket,
+  isOptimisticLockConflict,
+  parseNormalizedNumber,
+  submissionsApi,
+} from "@/lib/api";
+import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
+import { isAppealSubmission, isPendingSubmission, type SubmissionItem } from "./submissions";
 
-const decisions: Array<{ value: string; label: string; status: SubmissionStatus }> = [
-  { value: "approve", label: "승인", status: "인정완료" },
-  { value: "reject", label: "반려", status: "반려" },
-  { value: "resubmit", label: "재제출 요청", status: "재제출요청" },
-];
+const decisions = [
+  { value: "approve", label: "승인" },
+  { value: "reject", label: "반려" },
+  { value: "resubmit", label: "재제출 요청" },
+] as const;
 
-function findDecision(value: unknown) {
-  return decisions.find((decision) => decision.value === value) ?? decisions[0];
-}
+type DecisionValue = (typeof decisions)[number]["value"];
 
 type ReviewPanelProps = {
-  submission: Submission;
-  onDecide: (status: SubmissionStatus, score?: number) => void;
-  /** 목록에 하나뿐이면 넘기지 않는다 */
-  onNext?: () => void;
+  submission: SubmissionItem;
+  detail: SubmissionDetailView | null;
+  onSaved: () => void | Promise<void>;
   ref?: React.Ref<HTMLElement>;
 };
 
-/** 고른 증빙을 미리보고 점수와 판정을 정하는 패널 */
-export function ReviewPanel({ submission, onDecide, onNext, ref }: ReviewPanelProps) {
-  const { student, title, status, file, suggested, score: givenScore, aiNote, appeal } = submission;
-  const [decision, setDecision] = useState(decisions[0]);
-  const [score, setScore] = useState(String(suggested));
-  const [draftVisible, setDraftVisible] = useState(true);
+/** 고른 증빙을 확인하고 점수·판정·코멘트(필수)와 낙관적 락(version)을 함께 전송한다. */
+export function ReviewPanel({ submission, detail, onSaved, ref }: ReviewPanelProps) {
   const { open } = useDialog();
-  const pending = pendingStatuses.includes(status);
+  const [decision, setDecision] = useState<DecisionValue>("approve");
+  const [score, setScore] = useState(String(submission.granted_score ?? 0));
+  const [comment, setComment] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  const pending = isPendingSubmission(submission.status_code);
+  const appeal = isAppealSubmission(submission.status_code);
+  const requiresComment = decision === "reject" || decision === "resubmit";
+  const currentVersion = detail?.version ?? submission.version;
+  const title = detail?.detail ?? submission.detail ?? submission.item_name ?? `#${submission.submission_id}`;
+  const fileName = detail?.original_filename ?? "첨부파일 없음";
+
+  async function handleDownload() {
+    setDownloadError(null);
+    try {
+      await downloadWithTicket(
+        () => submissionsApi.issueDownloadTicket(submission.submission_id),
+        detail?.original_filename ?? undefined,
+      );
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : "첨부파일을 다운로드하지 못했습니다.");
+    }
+  }
 
   function openPreview() {
     const data: EvidenceReviewData = {
-      student,
+      submissionId: submission.submission_id,
+      version: currentVersion,
+      student: submission.student_name,
       title,
-      area: submission.area,
-      suggested,
-      file,
-      aiNote,
+      area: submission.area_name,
+      suggested: submission.granted_score ?? 0,
+      file: { name: fileName },
+      onSaved,
+      onConflict: onSaved,
     };
-    open("evidence-review", {
-      data,
-      onSubmit: (form) =>
-        onDecide(findDecision(form.get("decision")).status, Number(form.get("score"))),
-    });
+    open("evidence-review", { data });
   }
 
   function openAppeal() {
-    if (!appeal) return;
     const data: AppealReviewData = {
-      student,
+      submissionId: submission.submission_id,
+      version: currentVersion,
+      student: submission.student_name,
       title,
-      area: `${submission.area} / ${submission.item}`,
-      score: givenScore ?? 0,
-      suggested,
-      ...appeal,
+      area: `${submission.area_name} / ${submission.item_name ?? "—"}`,
+      receivedAt: formatKstDate(submission.created_at),
+      reason: detail?.logs.find((l) => l.action_type.includes("APPEAL"))?.comment ?? "",
+      score: submission.granted_score ?? 0,
+      suggested: submission.granted_score ?? 0,
+      max: 999.99,
+      onSaved,
+      onConflict: onSaved,
     };
-    open("appeal-review", {
-      data,
-      onSubmit: (form) => onDecide("인정완료", Number(form.get("confirmedScore"))),
-    });
+    open("appeal-review", { data });
+  }
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    const trimmedComment = comment.trim();
+    if (requiresComment && trimmedComment.length < 1) {
+      setError("반려 또는 재제출 요청 시 사유(코멘트)는 필수입니다.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      if (decision === "approve") {
+        const parsedScore = parseNormalizedNumber(score);
+        if (parsedScore === null || parsedScore < 0 || parsedScore > 999.99) {
+          setError("인정 점수는 0 ~ 999.99 범위여야 합니다.");
+          setIsSubmitting(false);
+          return;
+        }
+        // BE SubmissionApproval: { score, comment?, version }
+        await apiPatch(`/submissions/${submission.submission_id}/approve`, {
+          score: parsedScore,
+          comment: trimmedComment || null,
+          version: currentVersion,
+        });
+      } else {
+        // BE SubmissionRejection: { status_code: 4 | 5, comment (min_length=1), version }
+        await apiPatch(`/submissions/${submission.submission_id}/reject`, {
+          status_code: decision === "reject" ? 4 : 5,
+          comment: trimmedComment,
+          version: currentVersion,
+        });
+      }
+      setComment("");
+      await onSaved();
+    } catch (err) {
+      if (isOptimisticLockConflict(err)) {
+        setError("다른 사용자가 이 증빙을 먼저 수정했습니다. 최신 정보를 다시 불러옵니다.");
+        await onSaved();
+      } else {
+        setError(err instanceof Error ? err.message : "심사 처리 중 오류가 발생했습니다.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
     <SidePanel ref={ref} label="증빙 심사 상세 패널" className="lg:w-[380px]">
       <form
         id="review-form"
+        aria-busy={isSubmitting}
         className="flex flex-col gap-gutter-md lg:gap-gutter-lg"
-        onSubmit={(event) => {
-          event.preventDefault();
-          onDecide(decision.status, Number(score));
-        }}
+        onSubmit={handleSubmit}
       >
         <div className="flex items-start justify-between gap-gutter-sm pb-gutter-xs lg:pb-gutter-md border-b border-outline-variant/40">
           <div className="flex flex-col gap-gutter-xs min-w-0">
             <span className="font-label text-label-md text-primary lg:text-on-surface-variant">
-              증빙 심사
+              증빙 심사 · v{currentVersion}
             </span>
             <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface text-balance">
-              {student}의 {title}
+              {submission.student_name} · {title}
             </h2>
           </div>
-          <Badge
-            tone={statusTones[status]}
-            className="shrink-0 whitespace-nowrap mt-1 max-lg:hidden"
-          >
-            {status}
+          <Badge tone={submissionStatusTone(submission.status_code, submission.status)}>
+            {submission.status}
           </Badge>
         </div>
+
+        {error ? (
+          <div
+            role="alert"
+            className="rounded-md bg-error-container text-error p-gutter-sm font-body text-body-sm"
+          >
+            {error}
+          </div>
+        ) : null}
+
         <div className="rounded-sm lg:rounded-lg bg-surface-container-low p-gutter-sm lg:p-gutter-md flex flex-col gap-gutter-sm">
           <div className="flex items-center justify-between gap-gutter-sm">
             <div className="flex items-center gap-gutter-sm min-w-0">
@@ -108,81 +181,71 @@ export function ReviewPanel({ submission, onDecide, onNext, ref }: ReviewPanelPr
                 <Icon name="description" className="text-[18px]" />
               </div>
               <div className="min-w-0">
-                <div className="font-body text-body-md lg:font-title lg:text-title-md text-on-surface truncate">
-                  {file.name}
-                </div>
-                <div className="font-label text-label-md text-on-surface-variant tabular-nums max-lg:hidden">
-                  {file.size} · 미리보기
-                </div>
+                <div className="font-body text-body-md text-on-surface truncate">{fileName}</div>
               </div>
             </div>
-            {pending ? (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={openPreview}
-                className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap"
-              >
-                크게 보기
-              </button>
-            ) : null}
+            <div className="flex items-center gap-gutter-xs shrink-0">
+              {detail?.file_path ? (
+                <button
+                  type="button"
+                  onClick={() => void handleDownload()}
+                  className="font-label text-label-md text-primary hover:underline"
+                >
+                  다운로드
+                </button>
+              ) : null}
+              {pending ? (
+                <button
+                  type="button"
+                  aria-haspopup="dialog"
+                  onClick={openPreview}
+                  className="font-label text-label-md text-primary hover:underline"
+                >
+                  크게 보기
+                </button>
+              ) : null}
+            </div>
           </div>
-          <div className="h-28 rounded-md bg-surface-container-lowest border border-outline-variant/40 flex flex-col items-center justify-center gap-gutter-xs text-on-surface-variant max-lg:hidden">
-            <Icon name="picture_as_pdf" className="text-[28px] text-primary" />
-            <span className="font-label text-label-md">{title} 문서 미리보기</span>
-          </div>
+          {downloadError ? (
+            <p role="alert" className="font-body text-body-sm text-error">
+              {downloadError}
+            </p>
+          ) : null}
+          {detail?.link_url ? (
+            <a
+              href={detail.link_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-label text-label-md text-primary hover:underline"
+            >
+              증빙 링크 열기
+            </a>
+          ) : null}
         </div>
+
         {pending ? (
-          <>
-            <div className="flex flex-col gap-gutter-xs">
-              <label
-                htmlFor="review-score"
-                className="font-label text-label-md text-on-surface-variant lg:text-on-surface"
-              >
-                인정 점수 (권장 {suggested})
-              </label>
-              <div className="flex items-center gap-gutter-sm">
+          <fieldset disabled={isSubmitting} className="contents">
+            {decision === "approve" ? (
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="review-score" className="font-label text-label-md text-on-surface">
+                  인정 점수
+                </label>
                 <input
                   id="review-score"
                   type="number"
                   min={0}
-                  required={decision.value === "approve"}
+                  max={999.99}
+                  step="0.01"
+                  required
                   value={score}
                   onChange={(event) => setScore(event.target.value)}
-                  className="max-lg:flex-1 min-w-0 lg:w-28 px-gutter-sm lg:px-gutter-md py-gutter-sm min-h-10 rounded-sm lg:rounded-md border border-outline-variant lg:border-0 bg-surface-container-lowest lg:bg-surface-container-low font-body lg:font-title text-body-md lg:text-title-md text-on-surface tabular-nums focus:outline-hidden focus:ring-2 focus:ring-primary/40"
+                  className="w-32 px-gutter-md py-gutter-sm min-h-10 rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums"
                 />
-                <Button
-                  variant="tonal"
-                  size="compact"
-                  label="md"
-                  aria-expanded={draftVisible}
-                  aria-controls="ai-draft"
-                  onClick={() => setDraftVisible((visible) => !visible)}
-                  className="lg:flex-1 gap-gutter-xs max-lg:rounded-sm max-lg:px-gutter-sm max-lg:bg-secondary-container max-lg:text-on-secondary-container"
-                >
-                  <Icon name="smart_toy" className="text-[16px]" />
-                  {draftVisible ? "AI 초안 접기" : "AI 초안 보기"}
-                </Button>
               </div>
-            </div>
-            <div
-              id="ai-draft"
-              role="note"
-              hidden={!draftVisible}
-              className="rounded-sm lg:rounded-lg bg-primary-soft lg:bg-info-container/60 text-on-primary-soft lg:text-on-info-container p-gutter-sm lg:p-gutter-md flex items-start gap-gutter-sm"
-            >
-              <Icon
-                name="smart_toy"
-                className="text-[18px] text-primary lg:text-info mt-0.5 shrink-0"
-              />
-              <p className="font-body text-body-sm text-pretty tabular-nums">
-                AI 심사 초안 · {aiNote}
-              </p>
-            </div>
+            ) : null}
+
             <fieldset className="flex flex-col gap-gutter-xs">
-              <legend className="font-label text-label-md text-on-surface-variant lg:text-on-surface max-lg:mb-gutter-xs">
-                심사 판정
-              </legend>
+              <legend className="font-label text-label-md text-on-surface mb-1">심사 판정</legend>
               <div className="grid grid-cols-3 gap-gutter-xs">
                 {decisions.map((item) => (
                   <RadioCard
@@ -191,71 +254,71 @@ export function ReviewPanel({ submission, onDecide, onNext, ref }: ReviewPanelPr
                     value={item.value}
                     label={item.label}
                     size="sm"
-                    checked={item === decision}
-                    onChange={() => setDecision(item)}
-                    className="max-lg:rounded-sm max-lg:bg-surface-container-lowest max-lg:has-checked:bg-primary-soft max-lg:has-checked:border-primary has-focus-visible:ring-2 has-focus-visible:ring-primary max-lg:[&>input]:sr-only"
+                    checked={item.value === decision}
+                    onChange={() => {
+                      setDecision(item.value);
+                      setError(null);
+                    }}
                   />
                 ))}
               </div>
             </fieldset>
-          </>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="review-comment" className="font-label text-label-md text-on-surface">
+                심사 코멘트 {requiresComment ? "(필수)" : "(선택)"}
+              </label>
+              <textarea
+                id="review-comment"
+                rows={3}
+                required={requiresComment}
+                maxLength={5000}
+                value={comment}
+                onChange={(event) => setComment(event.target.value)}
+                placeholder={
+                  requiresComment
+                    ? "반려 또는 보완 요청 사유를 입력하세요."
+                    : "승인 의견을 입력하세요 (선택)."
+                }
+                className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface resize-none"
+              />
+            </div>
+
+            <Button type="submit" size="compact" className="w-full gap-gutter-xs">
+              <Icon name="check" className="text-[18px]" />
+              {isSubmitting
+                ? "처리 중..."
+                : decision === "approve"
+                  ? `${score || 0}점 승인`
+                  : decision === "reject"
+                    ? "반려 처리"
+                    : "재제출 요청"}
+            </Button>
+          </fieldset>
         ) : (
-          <dl className="grid grid-cols-2 gap-gutter-sm rounded-md lg:rounded-lg bg-surface-container-low p-gutter-md">
+          <dl className="grid grid-cols-2 gap-gutter-sm rounded-md bg-surface-container-low p-gutter-md">
             <div>
-              <dt className="font-label text-label-md text-on-surface-variant">
-                {appeal ? "현재 인정 점수" : "인정 점수"}
-              </dt>
+              <dt className="font-label text-label-md text-on-surface-variant">인정 점수</dt>
               <dd className="font-title text-title-md text-on-surface tabular-nums">
-                {givenScore === undefined ? "—" : `${givenScore}점`}
+                {submission.granted_score == null ? "—" : `${submission.granted_score}점`}
               </dd>
             </div>
             <div>
-              <dt className="font-label text-label-md text-on-surface-variant">권장 점수</dt>
-              <dd className="font-title text-title-md text-primary tabular-nums">{suggested}점</dd>
+              <dt className="font-label text-label-md text-on-surface-variant">단계</dt>
+              <dd className="font-label text-label-md text-on-surface">
+                {submission.approval_stage}
+              </dd>
             </div>
           </dl>
         )}
-        {status === "이의신청" && appeal ? (
-          <div className="flex flex-col gap-gutter-xs">
-            <h3 className="font-label text-label-md text-on-surface-variant lg:text-on-surface">
-              학생 이의 사유 · {appeal.receivedAt} 접수
-            </h3>
-            <p className="font-body text-body-md text-on-surface text-pretty">{appeal.reason}</p>
-          </div>
-        ) : null}
-      </form>
-      <div className="flex items-center gap-gutter-sm lg:pt-gutter-md lg:border-t border-outline-variant/40">
-        {onNext ? (
-          <Button variant="secondary" size="compact" onClick={onNext} className="max-lg:hidden">
-            다음 증빙
-          </Button>
-        ) : null}
-        {pending ? (
-          <Button
-            type="submit"
-            form="review-form"
-            size="compact"
-            className="flex-1 gap-gutter-xs max-lg:min-h-11 max-lg:rounded-sm"
-          >
-            <Icon name="check" className="text-[18px] max-lg:hidden" />
-            <span className="lg:hidden">심사 저장</span>
-            <span className="tabular-nums max-lg:hidden">
-              {decision.value === "approve" ? `${score || 0}점 승인` : decision.label}
-            </span>
-          </Button>
-        ) : null}
-        {status === "이의신청" ? (
-          <Button
-            size="compact"
-            aria-haspopup="dialog"
-            onClick={openAppeal}
-            className="flex-1 gap-gutter-xs max-lg:min-h-11 max-lg:rounded-sm"
-          >
+
+        {appeal ? (
+          <Button size="compact" onClick={openAppeal} className="w-full gap-gutter-xs">
             <Icon name="gavel" className="text-[18px]" />
             이의신청 심사
           </Button>
         ) : null}
-      </div>
+      </form>
     </SidePanel>
   );
 }
