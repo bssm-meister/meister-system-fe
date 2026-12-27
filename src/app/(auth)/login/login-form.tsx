@@ -1,43 +1,101 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
+import { Note } from "@/components/auth/note";
 import { TextField } from "@/components/auth/text-field";
 import { Button, buttonClass } from "@/components/ui/button";
+import { ApiError, roleHomePath, useAuth } from "@/lib/api";
 
-const MAX_ATTEMPTS = 5;
-
-/** 인증 서버가 붙기 전까지 화면을 둘러보기 위한 예시 아이디 */
-const demoAccounts = new Map([
-  ["2114", "/student"],
-  ["t_lsy", "/teacher"],
-  ["admin", "/admin"],
-]);
+function extractRemainingAttempts(error: ApiError): number | null {
+  const details = error.details;
+  if (details && typeof details === "object" && !Array.isArray(details)) {
+    const record = details as Record<string, unknown>;
+    const raw = record.remaining_attempts ?? record.remainingAttempts;
+    if (typeof raw === "number" && Number.isFinite(raw)) return Math.max(0, raw);
+  }
+  return null;
+}
 
 export function LoginForm() {
   const router = useRouter();
-  const [remaining, setRemaining] = useState(MAX_ATTEMPTS);
-  const failed = remaining < MAX_ATTEMPTS;
-  const locked = remaining === 0;
+  const searchParams = useSearchParams();
+  const { login } = useAuth();
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
+
+  const registered = searchParams.get("registered") === "1";
+  const passwordReset = searchParams.get("passwordReset") === "1";
+  const emailChanged = searchParams.get("emailChanged") === "1";
+  const noticeText = emailChanged
+    ? "이메일이 변경되어 모든 기기에서 로그아웃되었습니다. 다시 로그인해 주세요."
+    : passwordReset
+      ? "비밀번호가 재설정되었습니다. 새 비밀번호로 로그인해 주세요."
+      : registered
+        ? "회원가입이 완료되었습니다. 가입한 아이디로 로그인해 주세요."
+        : null;
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const username = String(new FormData(event.currentTarget).get("username")).trim();
-    const home = demoAccounts.get(username);
-    if (home) router.push(home);
-    else setRemaining((value) => Math.max(0, value - 1));
+    if (isSubmitting) return;
+
+    const formData = new FormData(event.currentTarget);
+    const username = String(formData.get("username") ?? "").trim();
+    const password = String(formData.get("password") ?? "");
+    if (!username || !password) {
+      setErrorMessage("아이디와 비밀번호를 모두 입력해 주세요.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMessage(null);
+    setLocked(false);
+
+    try {
+      const user = await login(username, password);
+      if (user.must_change_password) {
+        router.replace("/change-password");
+      } else {
+        router.replace(roleHomePath(user.role));
+      }
+    } catch (err: unknown) {
+      if (err instanceof ApiError) {
+        const remaining = extractRemainingAttempts(err);
+        if (err.status === 429) {
+          setLocked(true);
+          setErrorMessage(err.message);
+        } else if (remaining !== null) {
+          setErrorMessage(`${err.message} · 남은 시도 ${remaining}회`);
+        } else {
+          setErrorMessage(err.message);
+        }
+      } else if (err instanceof Error && err.message.trim()) {
+        setErrorMessage(err.message);
+      } else {
+        setErrorMessage("로그인에 실패했습니다. 잠시 후 다시 시도해 주세요.");
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+    <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md" aria-busy={isSubmitting}>
+      {noticeText ? <Note tone="info">{noticeText}</Note> : null}
       <TextField
         id="login-id"
         name="username"
         label="아이디"
         autoComplete="username"
-        placeholder="학번 또는 교직원 아이디"
+        placeholder="학번, 아이디 또는 이메일"
         required
+        onChange={() => {
+          if (errorMessage) setErrorMessage(null);
+          if (locked) setLocked(false);
+        }}
       />
       <TextField
         id="login-password"
@@ -48,13 +106,11 @@ export function LoginForm() {
         placeholder="비밀번호를 입력하세요"
         required
         revealable
-        error={
-          locked
-            ? "로그인 시도 횟수를 모두 썼습니다. 비밀번호 찾기로 다시 설정하세요."
-            : failed
-              ? `아이디 또는 비밀번호가 맞지 않습니다 · 남은 시도 ${remaining}회`
-              : undefined
-        }
+        error={errorMessage ?? undefined}
+        onChange={() => {
+          if (errorMessage) setErrorMessage(null);
+          if (locked) setLocked(false);
+        }}
       />
       <div className="flex justify-end">
         <Link
@@ -72,10 +128,10 @@ export function LoginForm() {
         type="submit"
         variant="primary"
         size="lg"
-        disabled={locked}
+        disabled={isSubmitting || locked}
         className="w-full max-md:rounded-full"
       >
-        로그인
+        {isSubmitting ? "로그인 중..." : "로그인"}
       </Button>
     </form>
   );
