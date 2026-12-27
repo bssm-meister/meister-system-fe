@@ -19,7 +19,7 @@ export default function AdminCriteriaPage() {
             <div className="max-lg:order-last max-lg:w-full">
               <SegmentedTabs
                 label="인증 기준 분류"
-                size="sm"
+                size="md"
                 mobile="chips"
                 items={[
                   { label: "영역·세부 항목" },
