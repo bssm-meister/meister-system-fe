@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FilePicker } from "@/components/ui/file-picker";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 import {
@@ -113,9 +114,8 @@ export default function SubmissionExcelImportDialog({
     };
   }, [year]);
 
-  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+  function handleFileSelect(selected: File | null) {
     setError(null);
-    const selected = event.target.files?.[0] ?? null;
     if (!selected) {
       setFile(null);
       return;
@@ -186,7 +186,7 @@ export default function SubmissionExcelImportDialog({
       <header className="flex items-start justify-between gap-gutter-md">
         <div className="flex flex-col gap-gutter-xs min-w-0">
           <h1 id="sub-excel-title" className="font-headline text-headline-md text-on-surface">
-            실적 Excel 일괄 업로드 (SUB-13)
+            실적 Excel 일괄 업로드
           </h1>
           <p id="sub-excel-desc" className="font-body text-body-sm text-on-surface-variant">
             {year}학년도 인증 항목에 학생 실적을 일괄 등록합니다. (필수 열: student_id, score ·
@@ -321,18 +321,14 @@ export default function SubmissionExcelImportDialog({
             <label htmlFor="sub-excel-file" className="font-label text-label-md text-on-surface">
               Excel 파일 (.xlsx)
             </label>
-            <input
+            <FilePicker
               id="sub-excel-file"
-              type="file"
               accept=".xlsx"
-              onChange={handleFileChange}
-              className="w-full min-h-11 px-gutter-md py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
+              file={file}
+              onChange={handleFileSelect}
+              placeholder=".xlsx 파일을 선택하세요"
+              hint="최대 2MB"
             />
-            {file ? (
-              <span className="font-label text-label-md text-primary tabular-nums">
-                선택됨: {file.name} ({Math.ceil(file.size / 1024)} KB)
-              </span>
-            ) : null}
           </div>
           <div
             role="note"

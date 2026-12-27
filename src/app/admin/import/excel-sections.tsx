@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import NeisAttendanceImportDialog from "@/components/dialogs/neis-attendance-import-dialog";
+import NeisGradeImportDialog from "@/components/dialogs/neis-grade-import-dialog";
 import SubmissionExcelImportDialog from "@/components/dialogs/submission-excel-import-dialog";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
+import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { adminApi, ApiError, useAcademicYear } from "@/lib/api";
 
@@ -24,24 +27,24 @@ type ImportSummary = {
   academic_records_created?: number;
 };
 
-const templates: Array<{ name: string; file: string; headers: string; fields?: string }> = [
+const templates: Array<{ name: string; file: string; headers: string; fields: string }> = [
   {
     name: "학생 명단 양식",
     file: "student_template.csv",
     headers: "id,name,email,student_uid,grade,class_no,number,department,admission_year",
-    fields: "아이디·이름·이메일·학생고유키·학년·반·번호",
+    fields: "아이디 · 이름 · 이메일 · 학생고유번호 · 학년 · 반 · 번호",
   },
   {
     name: "교사 명단 양식",
     file: "teacher_template.csv",
     headers: "id,name,email",
-    fields: "아이디·이름·이메일",
+    fields: "아이디 · 이름 · 이메일",
   },
   {
-    name: "실적 일괄 등록 양식 (SUB-13)",
+    name: "실적 일괄 등록 양식",
     file: "submission_template.csv",
     headers: "student_id,score",
-    fields: "student_id·score (.xlsx 변환 후 업로드)",
+    fields: "학생 ID · 점수 (.xlsx 저장 후 업로드)",
   },
 ];
 
@@ -55,7 +58,7 @@ function downloadCsvTemplate(filename: string, headers: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function ExcelSections({ sessionTasks = [] }: { sessionTasks?: SessionBatchEntry[] }) {
+export function ExcelSections() {
   const { open } = useDialog();
   const { year: activeYear } = useAcademicYear();
 
@@ -63,6 +66,8 @@ export function ExcelSections({ sessionTasks = [] }: { sessionTasks?: SessionBat
   const [studentFile, setStudentFile] = useState<File | null>(null);
   const [teacherFile, setTeacherFile] = useState<File | null>(null);
   const [submissionModalOpen, setSubmissionModalOpen] = useState(false);
+  const [gradeModalOpen, setGradeModalOpen] = useState(false);
+  const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
 
   const [lastResult, setLastResult] = useState<ImportSummary | null>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -116,188 +121,203 @@ export function ExcelSections({ sessionTasks = [] }: { sessionTasks?: SessionBat
 
   return (
     <>
-      <Card aria-label="명단 Excel 일괄 등록" className="lg:col-span-2 gap-gutter-md">
-        <CardHeader title="학생 · 교사 · 실적 Excel 일괄 등록" />
+      <div className="lg:col-span-2 flex flex-col gap-gutter-md">
+        <Card aria-label="성적·출결·봉사·실적 Excel 일괄 등록" className="gap-gutter-md">
+          <CardHeader title="성적 · 출결 · 봉사 · 실적 일괄 등록" />
+          <div className="grid sm:grid-cols-2 gap-gutter-sm">
+            <button
+              type="button"
+              onClick={() => setGradeModalOpen(true)}
+              className="text-left rounded-md bg-surface-container-low hover:bg-surface-container p-gutter-md flex flex-col gap-gutter-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <div className="flex items-center gap-gutter-xs">
+                <Icon name="grading" className="text-[20px] text-primary" />
+                <span className="font-title text-title-md text-on-surface">성적 종합일람표</span>
+              </div>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                학기말 성적 종합일람표(.xlsx)를 올려 과목·채점 기준을 선택해 반영합니다.
+              </span>
+            </button>
 
-        {error ? (
-          <div
-            role="alert"
-            className="rounded-md bg-error-container px-gutter-md py-gutter-sm text-error font-body text-body-sm"
-          >
-            {error}
+            <button
+              type="button"
+              onClick={() => setAttendanceModalOpen(true)}
+              className="text-left rounded-md bg-surface-container-low hover:bg-surface-container p-gutter-md flex flex-col gap-gutter-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <div className="flex items-center gap-gutter-xs">
+                <Icon name="event_available" className="text-[20px] text-primary" />
+                <span className="font-title text-title-md text-on-surface">출결상황</span>
+              </div>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                학교생활기록부 출결상황(.xlsx)을 저장하고 인증제 점수에 연동합니다.
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => open("volunteer-import")}
+              className="text-left rounded-md bg-surface-container-low hover:bg-surface-container p-gutter-md flex flex-col gap-gutter-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <div className="flex items-center gap-gutter-xs">
+                <Icon name="volunteer_activism" className="text-[20px] text-primary" />
+                <span className="font-title text-title-md text-on-surface">봉사활동상황</span>
+              </div>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                1365 표준 양식 및 학교생활기록부 봉사활동상황(.xlsx)을 자동 인식합니다.
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setSubmissionModalOpen(true)}
+              className="text-left rounded-md bg-surface-container-low hover:bg-surface-container p-gutter-md flex flex-col gap-gutter-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <div className="flex items-center gap-gutter-xs">
+                <Icon name="upload_file" className="text-[20px] text-primary" />
+                <span className="font-title text-title-md text-on-surface">실적 점수 일괄 업로드</span>
+              </div>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                평가 항목을 선택해 학생별 점수를 엑셀 파일로 한 번에 등록합니다.
+              </span>
+            </button>
           </div>
-        ) : null}
+        </Card>
 
-        {lastResult ? (
-          <div
-            role="status"
-            className="rounded-md bg-success-container/50 px-gutter-md py-gutter-sm flex flex-wrap items-center gap-gutter-xs font-body text-body-sm tabular-nums"
-          >
-            <strong>{lastResult.kind} 등록 완료:</strong>
-            <Badge tone="pending">전체 {lastResult.total_rows}</Badge>
-            <Badge tone="success">성공 {lastResult.created_count}</Badge>
-            <Badge tone={lastResult.failed_count > 0 ? "error" : "pending"}>
-              실패 {lastResult.failed_count}
-            </Badge>
-            {lastResult.academic_records_created !== undefined ? (
-              <Badge tone="info">학적 생성 {lastResult.academic_records_created}</Badge>
-            ) : null}
-          </div>
-        ) : null}
+        <Card aria-label="명단 Excel 일괄 등록" className="gap-gutter-md">
+          <CardHeader title="학생 · 교사 명단 일괄 등록" />
 
-        <div className="grid md:grid-cols-2 gap-gutter-md">
-          <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
-            <span className="font-title text-title-md text-on-surface">학생 명단 일괄 등록</span>
-            <label className="flex flex-col gap-1 font-label text-label-sm">
-              대상 학년도
-              <input
-                type="number"
-                value={targetYear}
-                onChange={(e) => setTargetYear(Number(e.target.value))}
-                className="min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
+          {error ? (
+            <div
+              role="alert"
+              className="rounded-md bg-error-container px-gutter-md py-gutter-sm text-error font-body text-body-sm"
+            >
+              {error}
+            </div>
+          ) : null}
+
+          {lastResult ? (
+            <div
+              role="status"
+              className="rounded-md bg-success-container/50 px-gutter-md py-gutter-sm flex flex-wrap items-center gap-gutter-xs font-body text-body-sm tabular-nums"
+            >
+              <strong>{lastResult.kind} 등록 완료:</strong>
+              <Badge tone="pending">전체 {lastResult.total_rows}</Badge>
+              <Badge tone="success">성공 {lastResult.created_count}</Badge>
+              <Badge tone={lastResult.failed_count > 0 ? "error" : "pending"}>
+                실패 {lastResult.failed_count}
+              </Badge>
+              {lastResult.academic_records_created !== undefined ? (
+                <Badge tone="info">학적 생성 {lastResult.academic_records_created}</Badge>
+              ) : null}
+            </div>
+          ) : null}
+
+          <div className="grid md:grid-cols-2 gap-gutter-md">
+            <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
+              <span className="font-title text-title-md text-on-surface">학생 명단 일괄 등록</span>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                진급·반편성에서는 포트폴리오 업로드 양식(.xlsx)도 자동 인식되며 불필요한 개인정보
+                열은 저장하지 않습니다.
+              </span>
+              <label className="flex flex-col gap-1 font-label text-label-sm text-on-surface">
+                대상 학년도
+                <input
+                  type="number"
+                  value={targetYear}
+                  onChange={(e) => setTargetYear(Number(e.target.value))}
+                  className="min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
+                />
+              </label>
+              <FilePicker
+                id="student-xlsx"
+                accept=".xlsx"
+                file={studentFile}
+                onChange={setStudentFile}
+                surface="lowest"
+                placeholder="학생 명단(.xlsx) 선택"
+                hint="최대 2MB"
               />
-            </label>
-            <input
-              type="file"
-              accept=".xlsx"
-              onChange={(e) => setStudentFile(e.target.files?.[0] ?? null)}
-              className="font-body text-body-sm"
-            />
-            <Button
-              variant="primary"
-              size="compact"
-              disabled={!studentFile || isUploading}
-              onClick={() => void uploadStudents()}
-            >
-              학생 XLSX 업로드
-            </Button>
-          </div>
-
-          <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
-            <span className="font-title text-title-md text-on-surface">교사 명단 일괄 등록</span>
-            <span className="font-body text-body-sm text-on-surface-variant">
-              최대 2MB .xlsx 파일 (열: id, name, email)
-            </span>
-            <input
-              type="file"
-              accept=".xlsx"
-              onChange={(e) => setTeacherFile(e.target.files?.[0] ?? null)}
-              className="font-body text-body-sm mt-auto"
-            />
-            <Button
-              variant="primary"
-              size="compact"
-              disabled={!teacherFile || isUploading}
-              onClick={() => void uploadTeachers()}
-            >
-              교사 XLSX 업로드
-            </Button>
-          </div>
-        </div>
-
-        <div className="pt-gutter-sm border-t border-outline-variant/40 flex flex-col gap-gutter-sm">
-          <div className="flex items-center justify-between">
-            <span className="font-title text-title-md text-on-surface">
-              현재 세션 배치 작업
-            </span>
-            <span className="font-label text-label-sm text-on-surface-variant">
-              목록 조회 API 미제공 (이 탭에서 실행한 작업 표시)
-            </span>
-          </div>
-          {sessionTasks.length === 0 ? (
-            <p className="font-body text-body-sm text-on-surface-variant">
-              아직 이 세션에서 등록한 배치 작업이 없습니다.
-            </p>
-          ) : (
-            <ul className="divide-y divide-outline-variant/30">
-              {sessionTasks.map((entry) => (
-                <li
-                  key={entry.taskId}
-                  className="py-gutter-xs flex items-center justify-between gap-gutter-sm"
-                >
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-label text-label-md text-on-surface truncate">
-                      {entry.label}
-                    </span>
-                    <span className="font-mono text-mono-sm text-on-surface-variant">
-                      {entry.kind} · {entry.taskId}
-                    </span>
-                  </div>
-                  <Button
-                    variant="tonal"
-                    size="sm"
-                    onClick={() =>
-                      open("batch-progress", {
-                        data: {
-                          taskId: entry.taskId,
-                          title: entry.label,
-                          unit: entry.unit,
-                        },
-                      })
-                    }
-                  >
-                    진행 보기
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </Card>
-
-      <Card aria-label="실적 업로드 및 양식" className="justify-between gap-gutter-md">
-        <div className="flex flex-col gap-gutter-sm">
-          <CardHeader title="양식 받기 (헤더 CSV)" />
-          <ul className="divide-y divide-outline-variant/30">
-            {templates.map(({ name, file, headers, fields }) => (
-              <li
-                key={name}
-                className="py-gutter-xs flex items-center justify-between gap-gutter-sm"
+              <Button
+                variant="primary"
+                size="compact"
+                disabled={!studentFile || isUploading}
+                onClick={() => void uploadStudents()}
               >
-                <div className="flex flex-col min-w-0">
-                  <span className="font-body text-body-md text-on-surface">{name}</span>
-                  {fields ? (
-                    <span className="font-label text-label-md text-on-surface-variant">
-                      {fields}
-                    </span>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => downloadCsvTemplate(file, headers)}
-                  className="px-gutter-sm py-1 rounded-md text-primary hover:bg-primary-soft font-label text-label-md shrink-0 whitespace-nowrap"
-                >
-                  받기
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+                학생 XLSX 업로드
+              </Button>
+            </div>
 
-        <div className="flex flex-col gap-gutter-xs">
-          <Button
-            variant="primary"
-            size="compact"
-            onClick={() => setSubmissionModalOpen(true)}
-            className="w-full gap-gutter-xs"
-          >
-            <Icon name="upload_file" className="text-[18px]" />
-            실적 Excel 일괄 업로드 (SUB-13)
-          </Button>
-          <Button
-            variant="secondary"
-            size="compact"
-            dialog="volunteer-import"
-            className="w-full gap-gutter-xs"
-          >
-            <Icon name="volunteer_activism" className="text-[18px] text-primary" />
-            봉사시간 Excel 업로드
-          </Button>
+            <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
+              <span className="font-title text-title-md text-on-surface">교사 명단 일괄 등록</span>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                아이디 · 이름 · 이메일 열이 포함된 .xlsx 파일 (최대 2MB)
+              </span>
+              <div className="mt-auto flex flex-col gap-gutter-sm">
+                <FilePicker
+                  id="teacher-xlsx"
+                  accept=".xlsx"
+                  file={teacherFile}
+                  onChange={setTeacherFile}
+                  surface="lowest"
+                  placeholder="교사 명단(.xlsx) 선택"
+                  hint="최대 2MB"
+                />
+                <Button
+                  variant="primary"
+                  size="compact"
+                  disabled={!teacherFile || isUploading}
+                  onClick={() => void uploadTeachers()}
+                >
+                  교사 XLSX 업로드
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
+
+      <Card aria-label="양식 다운로드 및 안내" className="gap-gutter-md">
+        <CardHeader title="양식 받기" />
+        <ul className="divide-y divide-outline-variant/30">
+          {templates.map(({ name, file, headers, fields }) => (
+            <li
+              key={name}
+              className="py-gutter-xs flex items-center justify-between gap-gutter-sm"
+            >
+              <div className="flex flex-col min-w-0">
+                <span className="font-body text-body-md text-on-surface">{name}</span>
+                <span className="font-label text-label-sm text-on-surface-variant">{fields}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => downloadCsvTemplate(file, headers)}
+                className="px-gutter-sm py-1 rounded-md text-primary hover:bg-primary-soft font-label text-label-md shrink-0 whitespace-nowrap"
+              >
+                받기
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div
+          role="note"
+          className="rounded-md bg-surface-container-low px-gutter-md py-gutter-sm flex items-start gap-gutter-xs"
+        >
+          <Icon name="info" className="text-[18px] text-primary shrink-0 mt-0.5" />
+          <p className="font-body text-body-sm text-on-surface-variant leading-relaxed">
+            학교생활기록부(봉사·출결) 및 학기말 성적 종합일람표는 별도 편집 없이 원본{" "}
+            <code className="font-mono">.xlsx</code> 그대로 올리면 자동 인식됩니다.
+          </p>
         </div>
       </Card>
 
       {submissionModalOpen ? (
         <SubmissionExcelImportDialog onClose={() => setSubmissionModalOpen(false)} />
+      ) : null}
+      {gradeModalOpen ? (
+        <NeisGradeImportDialog onClose={() => setGradeModalOpen(false)} />
+      ) : null}
+      {attendanceModalOpen ? (
+        <NeisAttendanceImportDialog onClose={() => setAttendanceModalOpen(false)} />
       ) : null}
     </>
   );

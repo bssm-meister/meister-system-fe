@@ -64,7 +64,7 @@ export const roles: Record<Role, RoleConfig> = {
       { href: "/admin/criteria", label: "인증 기준", icon: "tune", tab: "기준" },
       { href: "/admin/promotion", label: "진급·졸업", icon: "school", tab: "진급" },
       { href: "/admin/users", label: "사용자·명단", icon: "manage_accounts", tab: "사용자" },
-      { href: "/admin/import", label: "NEIS·일괄 등록", icon: "upload_file" },
+      { href: "/admin/import", label: "일괄 등록", icon: "upload_file" },
       { href: "/admin/audit", label: "감사 로그", icon: "history" },
       { href: "/admin/ai", label: "AI 분석", icon: "smart_toy" },
     ],
