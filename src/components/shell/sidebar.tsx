@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { useAuth } from "@/lib/api/auth-store";
+import { submissionsApi, useAcademicYear, useAuth } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { isCurrentNav, roles, type NavItem, type Role } from "@/lib/roles";
 
@@ -37,24 +38,58 @@ function NavLink({ item, current }: { item: NavItem; current: boolean }) {
 export function Sidebar({ role }: { role: Role }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
+  const { year } = useAcademicYear();
+  const [reviewCount, setReviewCount] = useState(0);
+  const canLoadReviewCount = role === "teacher" && Boolean(user) && !user?.must_change_password;
+
+  useEffect(() => {
+    if (!canLoadReviewCount) return;
+
+    let cancelled = false;
+    void submissionsApi
+      .list({ year, page: 1, size: 100 })
+      .catch(() => null)
+      .then((res) => {
+        if (cancelled || !res) return;
+        const rows = Array.isArray(res.data) ? res.data : [];
+        const count = rows.filter(
+          (row) =>
+            row.status_code === 1 ||
+            row.status_code === 2 ||
+            row.status_code === 5 ||
+            row.status_code === 6,
+        ).length;
+        setReviewCount(count);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [canLoadReviewCount, year, pathname]);
 
   const handleLogout = async () => {
     await logout();
     router.replace("/login");
   };
 
-  return <SidebarView role={role} pathname={pathname} onLogout={handleLogout} />;
+  const badges = canLoadReviewCount
+    ? { "/teacher/evidence": reviewCount }
+    : undefined;
+
+  return <SidebarView role={role} pathname={pathname} badges={badges} onLogout={handleLogout} />;
 }
 
 /** 동적 경로에서는 주소가 정해지기 전에 pathname 없이 먼저 그린다. */
 export function SidebarView({
   role,
   pathname = "",
+  badges,
   onLogout,
 }: {
   role: Role;
   pathname?: string;
+  badges?: Record<string, number>;
   onLogout?: () => void;
 }) {
   const { nav, cta, home, primaryCtaPaths } = roles[role];
@@ -83,13 +118,19 @@ export function SidebarView({
           {cta.label}
         </Button>
         <nav aria-label="주 메뉴" className="flex flex-col gap-gutter-xs">
-          {nav.map((item) => (
-            <NavLink
-              key={item.href}
-              item={item}
-              current={isCurrentNav(item.href, pathname, home)}
-            />
-          ))}
+          {nav.map((item) => {
+            const hasOverride =
+              badges !== undefined && Object.prototype.hasOwnProperty.call(badges, item.href);
+            const rawBadge = hasOverride ? badges[item.href] : item.badge;
+            const resolvedBadge = rawBadge && rawBadge > 0 ? rawBadge : undefined;
+            return (
+              <NavLink
+                key={item.href}
+                item={resolvedBadge === item.badge ? item : { ...item, badge: resolvedBadge }}
+                current={isCurrentNav(item.href, pathname, home)}
+              />
+            );
+          })}
         </nav>
       </div>
       <div className="pt-gutter-md border-t border-outline-variant/40 flex flex-col gap-gutter-xs">
