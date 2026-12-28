@@ -99,7 +99,7 @@ export function AccountForm() {
     const password = String(formData.get("password") ?? "");
     const passwordConfirm = String(formData.get("passwordConfirm") ?? "");
 
-    if (id.length < 3 || !/^[A-Za-z0-9_.-]+$/.test(id)) {
+    if (id && (id.length < 3 || !/^[A-Za-z0-9_.-]+$/.test(id))) {
       setErrorMessage("아이디는 영문, 숫자, _, ., - 만 사용하여 3자 이상 입력해 주세요.");
       return;
     }
@@ -108,10 +108,10 @@ export function AccountForm() {
       return;
     }
 
-    // 선택된 가입 방식의 필드만 정확히 포함한다.
+    // 선택된 가입 방식의 필드만 정확히 포함한다. (id는 입력된 경우에만 전송)
     let payload: RegisterInput;
     const common = {
-      id,
+      ...(id ? { id } : {}),
       password,
       name: flow.name,
       email: flow.email,
@@ -191,20 +191,6 @@ export function AccountForm() {
         </Badge>
       </div>
       <TextField
-        id="account-id"
-        name="username"
-        label="아이디"
-        autoComplete="username"
-        placeholder="영문/숫자 3~50자"
-        minLength={3}
-        maxLength={50}
-        required
-        helper="영문, 숫자, 밑줄(_), 점(.), 하이픈(-) 사용 가능"
-        onChange={() => {
-          if (errorMessage) setErrorMessage(null);
-        }}
-      />
-      <TextField
         id="account-password"
         name="password"
         type="password"
@@ -235,6 +221,29 @@ export function AccountForm() {
           if (errorMessage) setErrorMessage(null);
         }}
       />
+      <details className="group rounded-md bg-surface-container-low/70 border border-outline-variant/40 px-gutter-md py-gutter-sm">
+        <summary className="flex items-center justify-between gap-gutter-sm cursor-pointer list-none font-label text-label-md text-on-surface-variant hover:text-on-surface [&::-webkit-details-marker]:hidden">
+          <span>아이디 직접 입력 (선택 · 미입력 시 이메일로 자동 생성)</span>
+          <Icon
+            name="expand_more"
+            className="text-[18px] transition-transform group-open:rotate-180 shrink-0"
+          />
+        </summary>
+        <div className="pt-gutter-sm">
+          <TextField
+            id="account-id"
+            name="username"
+            label="아이디 (선택)"
+            autoComplete="username"
+            placeholder="미입력 시 이메일 주소 앞부분으로 자동 생성"
+            maxLength={50}
+            helper="영문, 숫자, 밑줄(_), 점(.), 하이픈(-) 3~50자"
+            onChange={() => {
+              if (errorMessage) setErrorMessage(null);
+            }}
+          />
+        </div>
+      </details>
       <fieldset className="bg-surface-container-low rounded-md p-gutter-md flex flex-col gap-gutter-sm">
         <legend className="sr-only">약관 동의</legend>
         <label className="flex items-center gap-gutter-sm cursor-pointer">
