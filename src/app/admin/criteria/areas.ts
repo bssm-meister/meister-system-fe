@@ -42,8 +42,34 @@ export function toScoringTypeCode(value: number | string | undefined | null): Sc
   return 1;
 }
 
+export const SCORING_TYPE_LABELS: Record<ScoringTypeCode, string> = {
+  1: "고정 배점",
+  2: "단계적 감쇠 배점",
+  3: "구간·등급표 환산",
+  4: "시간 비례 누적",
+  5: "건수·횟수 기준",
+  6: "가중 합산",
+  7: "백분위 상대평가",
+  8: "교사 정성 루브릭",
+};
+
+export const SCORING_TYPE_DESCRIPTIONS: Record<ScoringTypeCode, string> = {
+  1: "제출 항목에 사전에 정해진 고정 점수를 부여합니다.",
+  2: "다건 제출 시 상위 점수부터 회차별 감쇠 비율을 곱해 합산합니다.",
+  3: "입력 수치(점수·실적)가 속한 구간에 따라 점수를 환산합니다.",
+  4: "누적 활동 시간에 시간당 배점을 곱해 상한 점수까지 계산합니다.",
+  5: "제출 건수에 따라 가산하거나 기준 점수에서 감점합니다.",
+  6: "항목별 또는 제출 순서별 가중치를 곱해 합산합니다.",
+  7: "학생의 백분위 순위에 따라 상대평가 점수를 부여합니다.",
+  8: "교사가 정성 등급(예: 상/중/하)을 선택해 점수를 부여합니다.",
+};
+
 export function toScoringTypeName(value: number | string | undefined | null): ScoringType {
   return SCORING_TYPE_BY_CODE[toScoringTypeCode(value)];
+}
+
+export function toScoringTypeLabel(value: number | string | undefined | null): string {
+  return SCORING_TYPE_LABELS[toScoringTypeCode(value)];
 }
 
 export type RuleTableRow = {
@@ -86,11 +112,491 @@ export function parseRatesInput(input: string): number[] {
 }
 
 export function formatRates(config: Record<string, unknown> | null | undefined): string {
-  const rates = config?.rates;
+  const rates = config?.rates ?? config?.decay_rates;
   if (Array.isArray(rates) && rates.length > 0) {
-    return rates.map((value) => String(value)).join(" · ");
+    return rates
+      .map((value) => {
+        const n = Number(value);
+        if (!Number.isFinite(n)) return "";
+        return String(n <= 1 ? Number((n * 100).toFixed(2)) : n);
+      })
+      .filter(Boolean)
+      .join(" · ");
   }
-  return "100";
+  return "100 · 50 · 25";
+}
+
+export type LookupRowDraft = {
+  label: string;
+  min: string;
+  max: string;
+  score: string;
+};
+
+export type WeightRowDraft = {
+  key: string;
+  weight: string;
+};
+
+export type PercentileRowDraft = {
+  cutoff: string;
+  score: string;
+};
+
+export type RubricRowDraft = {
+  level: string;
+  score: string;
+};
+
+export type RuleConfigDraft = {
+  fixedScore: string;
+  decayBaseScore: string;
+  decayRatesPct: string[];
+  lookupRows: LookupRowDraft[];
+  hourlyUnitScore: string;
+  countMode: "add" | "penalty";
+  countUnitScore: string;
+  countBaseScore: string;
+  countPenaltyPerUnit: string;
+  weightRows: WeightRowDraft[];
+  weightedBaseScore: string;
+  weightedBonus: string;
+  percentileRows: PercentileRowDraft[];
+  percentileFallbackScore: string;
+  rubricRows: RubricRowDraft[];
+};
+
+function toNumStr(value: unknown, fallback = ""): string {
+  if (value === undefined || value === null || value === "") return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) ? String(n) : fallback;
+}
+
+function parseFinite(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function createRuleConfigDraft(
+  rawConfig: Record<string, unknown> | null | undefined,
+  maxScore: number,
+): RuleConfigDraft {
+  const cfg = rawConfig ?? {};
+
+  const rawRates = cfg.rates ?? cfg.decay_rates;
+  const decayRatesPct =
+    Array.isArray(rawRates) && rawRates.length > 0
+      ? rawRates.map((v) => {
+          const n = Number(v);
+          if (!Number.isFinite(n) || n < 0) return "0";
+          return String(n <= 1 ? Number((n * 100).toFixed(2)) : n);
+        })
+      : ["100", "50", "25"];
+
+  const rawLookup = normalizeRuleTable(cfg.table ?? cfg.brackets);
+  const lookupRows: LookupRowDraft[] =
+    rawLookup.length > 0
+      ? rawLookup.map((row) => ({
+          label: row.label ?? "",
+          min: row.min !== undefined ? String(row.min) : "",
+          max: row.max !== undefined ? String(row.max) : "",
+          score: String(row.score ?? 0),
+        }))
+      : [
+          { label: "대상", min: "90", max: "100", score: String(maxScore || 40) },
+          { label: "금상", min: "80", max: "89", score: String(Math.round((maxScore || 40) * 0.85)) },
+          { label: "은상", min: "70", max: "79", score: String(Math.round((maxScore || 40) * 0.7)) },
+        ];
+
+  const countMode: "add" | "penalty" =
+    cfg.penalty_per_unit !== undefined && cfg.penalty_per_unit !== null ? "penalty" : "add";
+
+  const weightRows: WeightRowDraft[] = (() => {
+    const w = cfg.weights;
+    if (w && typeof w === "object" && !Array.isArray(w)) {
+      const entries = Object.entries(w as Record<string, unknown>);
+      if (entries.length > 0) {
+        return entries.map(([key, val]) => ({ key, weight: toNumStr(val, "0") }));
+      }
+    }
+    if (Array.isArray(w) && w.length > 0) {
+      return w.map((val) => ({ key: "", weight: toNumStr(val, "0") }));
+    }
+    return [
+      { key: "exam", weight: "0.4" },
+      { key: "practice", weight: "0.6" },
+    ];
+  })();
+
+  const percentileRows: PercentileRowDraft[] = (() => {
+    const cutoffs = Array.isArray(cfg.cutoffs) ? cfg.cutoffs : [];
+    const scores = Array.isArray(cfg.scores) ? cfg.scores : [];
+    if (cutoffs.length > 0) {
+      return cutoffs.map((c, idx) => ({
+        cutoff: toNumStr(c, ""),
+        score: toNumStr(scores[idx], "0"),
+      }));
+    }
+    return [
+      { cutoff: "10", score: String(maxScore || 100) },
+      { cutoff: "30", score: String(Math.round((maxScore || 100) * 0.8)) },
+      { cutoff: "60", score: String(Math.round((maxScore || 100) * 0.6)) },
+    ];
+  })();
+
+  const percentileFallbackScore = (() => {
+    const cutoffs = Array.isArray(cfg.cutoffs) ? cfg.cutoffs : [];
+    const scores = Array.isArray(cfg.scores) ? cfg.scores : [];
+    if (cutoffs.length > 0 && scores.length > cutoffs.length) {
+      return toNumStr(scores[cutoffs.length], "");
+    }
+    return "";
+  })();
+
+  const rawRubric = Array.isArray(cfg.rubric) ? cfg.rubric : cfg.table;
+  const normalizedRubric = normalizeRuleTable(rawRubric);
+  const rubricRows: RubricRowDraft[] =
+    normalizedRubric.length > 0
+      ? normalizedRubric.map((row) => ({ level: row.label, score: String(row.score ?? 0) }))
+      : [
+          { level: "상", score: String(maxScore || 20) },
+          { level: "중", score: String(Math.round((maxScore || 20) * 0.6)) },
+          { level: "하", score: String(Math.round((maxScore || 20) * 0.3)) },
+        ];
+
+  return {
+    fixedScore: toNumStr(cfg.score ?? cfg.fixed_score, String(maxScore || 0)),
+    decayBaseScore: toNumStr(cfg.base_score, ""),
+    decayRatesPct,
+    lookupRows,
+    hourlyUnitScore: toNumStr(cfg.unit_score ?? cfg.unit_rate, "1"),
+    countMode,
+    countUnitScore: toNumStr(cfg.unit_score ?? cfg.score_per_count, "1"),
+    countBaseScore: toNumStr(cfg.base_score, String(maxScore || 0)),
+    countPenaltyPerUnit: toNumStr(cfg.penalty_per_unit, "2"),
+    weightRows,
+    weightedBaseScore: toNumStr(cfg.base_score, ""),
+    weightedBonus: toNumStr(cfg.bonus, ""),
+    percentileRows,
+    percentileFallbackScore,
+    rubricRows,
+  };
+}
+
+export function validateRuleConfigDraft(
+  scoringType: ScoringTypeCode,
+  draft: RuleConfigDraft,
+): string | null {
+  if (scoringType === 1) {
+    const score = parseFinite(draft.fixedScore);
+    if (score === null || score < 0) {
+      return "고정 부여 점수는 0 이상의 숫자여야 합니다.";
+    }
+    return null;
+  }
+  if (scoringType === 2) {
+    const rates = draft.decayRatesPct.map(parseFinite);
+    if (rates.length === 0 || rates.some((v) => v === null || v < 0)) {
+      return "회차별 반영 비율(%)을 0 이상의 숫자로 1개 이상 입력하세요.";
+    }
+    if (draft.decayBaseScore.trim() && (parseFinite(draft.decayBaseScore) ?? -1) < 0) {
+      return "기본 점수는 0 이상의 숫자여야 합니다.";
+    }
+    return null;
+  }
+  if (scoringType === 3) {
+    const active = draft.lookupRows.filter(
+      (r) => r.label.trim() || r.min.trim() || r.max.trim() || r.score.trim(),
+    );
+    if (active.length === 0) {
+      return "배점 구간을 1개 이상 추가하세요.";
+    }
+    for (let i = 0; i < active.length; i += 1) {
+      const r = active[i];
+      const sc = parseFinite(r.score);
+      if (sc === null || sc < 0) {
+        return `구간 ${i + 1}의 배점은 0 이상의 숫자여야 합니다.`;
+      }
+      const min = parseFinite(r.min);
+      const max = parseFinite(r.max);
+      if (r.min.trim() && min === null) return `구간 ${i + 1}의 최소값이 올바르지 않습니다.`;
+      if (r.max.trim() && max === null) return `구간 ${i + 1}의 최대값이 올바르지 않습니다.`;
+      if (min !== null && max !== null && min > max) {
+        return `구간 ${i + 1}의 최소값이 최대값보다 클 수 없습니다.`;
+      }
+    }
+    return null;
+  }
+  if (scoringType === 4) {
+    const unit = parseFinite(draft.hourlyUnitScore);
+    if (unit === null || unit < 0) {
+      return "시간당 배점은 0 이상의 숫자여야 합니다.";
+    }
+    return null;
+  }
+  if (scoringType === 5) {
+    if (draft.countMode === "penalty") {
+      const base = parseFinite(draft.countBaseScore);
+      const pen = parseFinite(draft.countPenaltyPerUnit);
+      if (base === null || base < 0) return "기준 점수는 0 이상의 숫자여야 합니다.";
+      if (pen === null || pen < 0) return "건당 감점은 0 이상의 숫자여야 합니다.";
+    } else {
+      const unit = parseFinite(draft.countUnitScore);
+      if (unit === null || unit < 0) return "건당 가산 점수는 0 이상의 숫자여야 합니다.";
+    }
+    return null;
+  }
+  if (scoringType === 6) {
+    const active = draft.weightRows.filter((r) => r.key.trim() || r.weight.trim());
+    const hasKeys = active.some((r) => r.key.trim().length > 0);
+    for (let i = 0; i < active.length; i += 1) {
+      const r = active[i];
+      if (hasKeys && !r.key.trim()) {
+        return `가중치 ${i + 1}의 항목명을 입력하세요.`;
+      }
+      const w = parseFinite(r.weight);
+      if (w === null || w < 0) {
+        return `가중치 ${i + 1}의 값은 0 이상의 숫자여야 합니다.`;
+      }
+    }
+    if (draft.weightedBaseScore.trim() && parseFinite(draft.weightedBaseScore) === null) {
+      return "기본 점수가 올바르지 않습니다.";
+    }
+    if (draft.weightedBonus.trim() && parseFinite(draft.weightedBonus) === null) {
+      return "가산점이 올바르지 않습니다.";
+    }
+    return null;
+  }
+  if (scoringType === 7) {
+    const active = draft.percentileRows.filter((r) => r.cutoff.trim() || r.score.trim());
+    if (active.length === 0) {
+      return "백분위 구간을 1개 이상 입력하세요.";
+    }
+    for (let i = 0; i < active.length; i += 1) {
+      const cutoff = parseFinite(active[i].cutoff);
+      const score = parseFinite(active[i].score);
+      if (cutoff === null || cutoff <= 0 || cutoff > 100) {
+        return `백분위 ${i + 1} 기준은 0 초과 ~ 100 이하 숫자여야 합니다.`;
+      }
+      if (score === null || score < 0) {
+        return `백분위 ${i + 1} 부여 점수는 0 이상의 숫자여야 합니다.`;
+      }
+    }
+    if (
+      draft.percentileFallbackScore.trim() &&
+      (parseFinite(draft.percentileFallbackScore) ?? -1) < 0
+    ) {
+      return "기준 초과 시 기본 점수는 0 이상의 숫자여야 합니다.";
+    }
+    return null;
+  }
+  if (scoringType === 8) {
+    const active = draft.rubricRows.filter((r) => r.level.trim() || r.score.trim());
+    if (active.length === 0) {
+      return "루브릭 등급을 1개 이상 추가하세요.";
+    }
+    for (let i = 0; i < active.length; i += 1) {
+      if (!active[i].level.trim()) return `등급 ${i + 1}의 등급명을 입력하세요.`;
+      const score = parseFinite(active[i].score);
+      if (score === null || score < 0) {
+        return `등급 ${i + 1}의 부여 점수는 0 이상의 숫자여야 합니다.`;
+      }
+    }
+    return null;
+  }
+  return null;
+}
+
+export function buildRuleConfigFromDraft(
+  scoringType: ScoringTypeCode,
+  draft: RuleConfigDraft,
+  maxScore: number,
+): Record<string, unknown> {
+  const safeMax = Number.isFinite(maxScore) ? maxScore : 0;
+  const base: Record<string, unknown> = {
+    type: SCORING_TYPE_BY_CODE[scoringType],
+    max_score: safeMax,
+  };
+
+  if (scoringType === 1) {
+    const score = parseFinite(draft.fixedScore);
+    base.score = score !== null ? score : 0;
+    return base;
+  }
+
+  if (scoringType === 2) {
+    const baseScore = parseFinite(draft.decayBaseScore);
+    if (baseScore !== null) base.base_score = baseScore;
+    base.rates = draft.decayRatesPct
+      .map(parseFinite)
+      .filter((v): v is number => v !== null && v >= 0)
+      .map((pct) => Number((pct / 100).toFixed(4)));
+    return base;
+  }
+
+  if (scoringType === 3) {
+    base.table = draft.lookupRows
+      .filter((r) => r.label.trim() || r.min.trim() || r.max.trim() || r.score.trim())
+      .map((r) => {
+        const entry: Record<string, unknown> = {};
+        if (r.label.trim()) entry.label = r.label.trim();
+        const min = parseFinite(r.min);
+        const max = parseFinite(r.max);
+        if (min !== null) entry.min = min;
+        if (max !== null) entry.max = max;
+        entry.score = parseFinite(r.score) ?? 0;
+        return entry;
+      });
+    return base;
+  }
+
+  if (scoringType === 4) {
+    base.unit_score = parseFinite(draft.hourlyUnitScore) ?? 1;
+    return base;
+  }
+
+  if (scoringType === 5) {
+    if (draft.countMode === "penalty") {
+      base.base_score = parseFinite(draft.countBaseScore) ?? safeMax;
+      base.penalty_per_unit = parseFinite(draft.countPenaltyPerUnit) ?? 0;
+    } else {
+      base.unit_score = parseFinite(draft.countUnitScore) ?? 1;
+    }
+    return base;
+  }
+
+  if (scoringType === 6) {
+    const active = draft.weightRows.filter((r) => r.key.trim() || r.weight.trim());
+    const hasKeys = active.some((r) => r.key.trim().length > 0);
+    if (active.length > 0) {
+      if (hasKeys) {
+        const weights: Record<string, number> = {};
+        for (const r of active) {
+          const k = r.key.trim();
+          if (!k) continue;
+          weights[k] = parseFinite(r.weight) ?? 0;
+        }
+        base.weights = weights;
+      } else {
+        base.weights = active.map((r) => parseFinite(r.weight) ?? 0);
+      }
+    }
+    const baseScore = parseFinite(draft.weightedBaseScore);
+    const bonus = parseFinite(draft.weightedBonus);
+    if (baseScore !== null) base.base_score = baseScore;
+    if (bonus !== null) base.bonus = bonus;
+    return base;
+  }
+
+  if (scoringType === 7) {
+    const sorted = draft.percentileRows
+      .map((r) => ({ cutoff: parseFinite(r.cutoff), score: parseFinite(r.score) }))
+      .filter((r): r is { cutoff: number; score: number } => r.cutoff !== null && r.score !== null)
+      .sort((a, b) => a.cutoff - b.cutoff);
+    base.cutoffs = sorted.map((r) => r.cutoff);
+    const scores = sorted.map((r) => r.score);
+    const fallback = parseFinite(draft.percentileFallbackScore);
+    if (fallback !== null) scores.push(fallback);
+    base.scores = scores;
+    return base;
+  }
+
+  if (scoringType === 8) {
+    base.rubric = draft.rubricRows
+      .filter((r) => r.level.trim())
+      .map((r) => ({
+        level: r.level.trim(),
+        score: parseFinite(r.score) ?? 0,
+      }));
+    return base;
+  }
+
+  return base;
+}
+
+export function summarizeRuleConfig(
+  scoringType: ScoringTypeCode,
+  rawConfig: Record<string, unknown> | null | undefined,
+  maxScore?: number,
+): string {
+  const cfg = rawConfig ?? {};
+  if (scoringType === 1) {
+    const fixed = cfg.score ?? cfg.fixed_score ?? maxScore;
+    return fixed !== undefined && fixed !== null ? `고정 ${Number(fixed)}점` : "고정 배점";
+  }
+  if (scoringType === 2) {
+    return `회차 ${formatRates(cfg)}%`;
+  }
+  if (scoringType === 3) {
+    const rows = normalizeRuleTable(cfg.table ?? cfg.brackets);
+    if (rows.length > 0) {
+      const preview = rows
+        .slice(0, 3)
+        .map((row) => {
+          const range =
+            row.min !== undefined || row.max !== undefined
+              ? `${row.min ?? ""}~${row.max ?? ""}`
+              : row.label;
+          return `${range} ${row.score}점`;
+        })
+        .join(" / ");
+      return rows.length > 3 ? `${preview} 외 ${rows.length - 3}` : preview;
+    }
+    return "구간 미설정";
+  }
+  if (scoringType === 4) {
+    const unit = cfg.unit_score ?? cfg.unit_rate;
+    return unit !== undefined && unit !== null ? `시간당 ${Number(unit)}점` : "시간 비례";
+  }
+  if (scoringType === 5) {
+    if (cfg.penalty_per_unit !== undefined && cfg.penalty_per_unit !== null) {
+      const base = cfg.base_score ?? maxScore ?? 0;
+      return `기준 ${Number(base)}점 · 건당 -${Number(cfg.penalty_per_unit)}점`;
+    }
+    const unit = cfg.unit_score ?? cfg.score_per_count;
+    return unit !== undefined && unit !== null ? `건당 +${Number(unit)}점` : "건수 기준";
+  }
+  if (scoringType === 6) {
+    const w = cfg.weights;
+    if (w && typeof w === "object" && !Array.isArray(w)) {
+      const entries = Object.entries(w as Record<string, unknown>);
+      if (entries.length > 0) {
+        return entries.map(([k, v]) => `${k} ${Number(v)}`).join(" · ");
+      }
+    }
+    if (Array.isArray(w) && w.length > 0) {
+      return `가중치 ${w.map((v) => Number(v)).join(" · ")}`;
+    }
+    const bonus = cfg.bonus;
+    if (bonus !== undefined && bonus !== null) return `가산 +${Number(bonus)}점`;
+    return "가중 합산";
+  }
+  if (scoringType === 7) {
+    const cutoffs = Array.isArray(cfg.cutoffs) ? cfg.cutoffs : [];
+    const scores = Array.isArray(cfg.scores) ? cfg.scores : [];
+    if (cutoffs.length > 0) {
+      const preview = cutoffs
+        .slice(0, 3)
+        .map((c, idx) => `≤${Number(c)}% ${scores[idx] !== undefined ? Number(scores[idx]) : "?"}점`)
+        .join(" / ");
+      return cutoffs.length > 3 ? `${preview} 외 ${cutoffs.length - 3}` : preview;
+    }
+    return "백분위 미설정";
+  }
+  if (scoringType === 8) {
+    const rows = normalizeRuleTable(cfg.rubric ?? cfg.table);
+    if (rows.length > 0) {
+      const preview = rows
+        .slice(0, 3)
+        .map((row) => `${row.label} ${row.score}점`)
+        .join(" / ");
+      return rows.length > 3 ? `${preview} 외 ${rows.length - 3}` : preview;
+    }
+    return "루브릭 미설정";
+  }
+  return "";
 }
 
 export type CriteriaItemModel = {

@@ -2,12 +2,15 @@
 
 import { useMemo, useState } from "react";
 import {
-  SCORING_TYPE_BY_CODE,
-  normalizeRuleTable,
+  SCORING_TYPE_LABELS,
+  buildRuleConfigFromDraft,
+  createRuleConfigDraft,
   toScoringTypeCode,
-  type RuleTableRow,
+  validateRuleConfigDraft,
+  type RuleConfigDraft,
   type ScoringTypeCode,
 } from "@/app/admin/criteria/areas";
+import { RuleConfigEditor } from "@/app/admin/criteria/rule-config-editor";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
@@ -51,51 +54,16 @@ export default function ItemEditDialog() {
   );
   const [requiresEvidence, setRequiresEvidence] = useState(data.item?.requires_evidence ?? true);
   const [isActive, setIsActive] = useState(data.item?.is_active ?? true);
-  const [tableRows, setTableRows] = useState<RuleTableRow[]>(() => {
-    const normalized = normalizeRuleTable(data.item?.rule_config?.table);
-    return normalized.length > 0
-      ? normalized
-      : [
-          { label: "대상", score: 40 },
-          { label: "금상", score: 35 },
-          { label: "은상", score: 30 },
-          { label: "장려상", score: 20 },
-        ];
-  });
+  const [draft, setDraft] = useState<RuleConfigDraft>(() =>
+    createRuleConfigDraft(data.item?.rule_config, data.item?.max_score ?? 40),
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const ruleConfig = useMemo<Record<string, unknown>>(() => {
-    const base: Record<string, unknown> = {
-      ...(data.item?.rule_config ?? {}),
-      type: SCORING_TYPE_BY_CODE[scoringType],
-      max_score: parseNormalizedNumber(maxScore) ?? 0,
-    };
-    if (scoringType === 3 || scoringType === 8) {
-      // BE validate_rule_config: table/rubric은 반드시 list[dict]여야 한다.
-      base.table = tableRows
-        .filter((row) => row.label.trim())
-        .map((row) => ({
-          label: row.label.trim(),
-          score: Number.isFinite(row.score) ? row.score : 0,
-        }));
-    } else {
-      delete base.table;
-    }
-    return base;
-  }, [data.item?.rule_config, scoringType, maxScore, tableRows]);
-
-  function updateRow(index: number, patch: Partial<RuleTableRow>) {
-    setTableRows((prev) => prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)));
-  }
-
-  function addRow() {
-    setTableRows((prev) => [...prev, { label: "", score: 0 }]);
-  }
-
-  function removeRow(index: number) {
-    setTableRows((prev) => prev.filter((_, idx) => idx !== index));
-  }
+  const ruleConfig = useMemo<Record<string, unknown>>(
+    () => buildRuleConfigFromDraft(scoringType, draft, parseNormalizedNumber(maxScore) ?? 0),
+    [scoringType, draft, maxScore],
+  );
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -111,6 +79,11 @@ export default function ItemEditDialog() {
     }
     if (!Number.isInteger(targetGrade) || targetGrade < 0 || targetGrade > 3) {
       setError("대상 학년은 전체(0) 또는 1~3학년이어야 합니다.");
+      return;
+    }
+    const draftError = validateRuleConfigDraft(scoringType, draft);
+    if (draftError) {
+      setError(draftError);
       return;
     }
 
@@ -164,7 +137,7 @@ export default function ItemEditDialog() {
         descriptionId="rule-config-desc"
         description={
           data.areaName
-            ? `${data.areaName} 영역의 배점 유형(1~8)과 rule_config 규칙을 구성합니다`
+            ? `${data.areaName} 영역의 배점 유형(1~8)과 세부 배점 규칙을 구성합니다`
             : "항목별 배점 유형과 점수 환산 규칙을 구성합니다"
         }
       />
@@ -198,18 +171,18 @@ export default function ItemEditDialog() {
             </div>
             <div className="col-span-8 md:col-span-4 flex flex-col gap-gutter-xs">
               <label htmlFor="cfg-type" className="font-label text-label-md text-on-surface">
-                배점 유형 (코드 1~8)
+                배점 유형
               </label>
               <select
                 id="cfg-type"
                 name="scoring_type"
                 value={scoringType}
                 onChange={(event) => setScoringType(Number(event.target.value) as ScoringTypeCode)}
-                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-mono text-mono-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
               >
                 {SCORING_CODES.map((code) => (
                   <option key={code} value={code}>
-                    {code} · {SCORING_TYPE_BY_CODE[code]}
+                    {code} · {SCORING_TYPE_LABELS[code]}
                   </option>
                 ))}
               </select>
@@ -236,7 +209,7 @@ export default function ItemEditDialog() {
           <div className="grid grid-cols-12 gap-gutter-md items-center">
             <div className="col-span-6 md:col-span-4 flex flex-col gap-gutter-xs">
               <label htmlFor="cfg-grade" className="font-label text-label-md text-on-surface">
-                대상 학년 (target_grade)
+                대상 학년
               </label>
               <select
                 id="cfg-grade"
@@ -274,89 +247,11 @@ export default function ItemEditDialog() {
             </label>
           </div>
 
-          {scoringType === 3 || scoringType === 8 ? (
-            <div className="flex flex-col gap-gutter-xs">
-              <div className="flex items-center justify-between">
-                <span className="font-label text-label-md text-on-surface">
-                  배점 구간표 (list[dict])
-                </span>
-                <button
-                  type="button"
-                  onClick={addRow}
-                  className="inline-flex items-center gap-1 font-label text-label-md text-primary hover:underline"
-                >
-                  <Icon name="add" className="text-[16px]" />
-                  구간 추가
-                </button>
-              </div>
-              <div className="bg-surface-container-lowest rounded-md border border-outline-variant/40 overflow-hidden">
-                <table className="w-full border-collapse text-left">
-                  <thead className="bg-surface-container-low/70 border-b border-outline-variant/40">
-                    <tr>
-                      <th
-                        scope="col"
-                        className="px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant"
-                      >
-                        구간/등급명 (label)
-                      </th>
-                      <th
-                        scope="col"
-                        className="px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant text-right"
-                      >
-                        점수 (score)
-                      </th>
-                      <th scope="col" className="px-gutter-sm py-gutter-xs w-12">
-                        <span className="sr-only">삭제</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant/30">
-                    {tableRows.map((row, index) => (
-                      <tr key={index}>
-                        <td className="px-gutter-md py-gutter-xs">
-                          <input
-                            type="text"
-                            aria-label={`구간 ${index + 1} 이름`}
-                            value={row.label}
-                            onChange={(event) => updateRow(index, { label: event.target.value })}
-                            placeholder="예: 대상"
-                            className="w-full px-gutter-sm py-1 rounded-sm border border-outline-variant/50 bg-surface-container-low font-body text-body-sm text-on-surface"
-                          />
-                        </td>
-                        <td className="px-gutter-md py-gutter-xs text-right">
-                          <input
-                            type="number"
-                            aria-label={`구간 ${index + 1} 점수`}
-                            min={0}
-                            step="0.01"
-                            value={row.score}
-                            onChange={(event) =>
-                              updateRow(index, { score: Number(event.target.value) })
-                            }
-                            className="w-24 px-gutter-sm py-1 rounded-sm border border-outline-variant/50 bg-surface-container-low font-title text-title-sm text-on-surface text-right tabular-nums"
-                          />
-                        </td>
-                        <td className="px-gutter-sm py-gutter-xs text-right">
-                          <button
-                            type="button"
-                            aria-label={`구간 ${index + 1} 삭제`}
-                            onClick={() => removeRow(index)}
-                            className="p-1 rounded-sm text-on-surface-variant hover:text-error hover:bg-error-container/40"
-                          >
-                            <Icon name="delete" className="text-[16px]" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : null}
+          <RuleConfigEditor scoringType={scoringType} draft={draft} onChange={setDraft} />
 
           <div className="flex flex-col gap-gutter-xs">
             <span className="font-label text-label-md text-on-surface-variant">
-              rule_config JSON 미리보기 (읽기 전용)
+              배점 규칙 미리보기 (JSON · 읽기 전용)
             </span>
             <pre className="rounded-md bg-surface-container-lowest border border-outline-variant/40 p-gutter-md font-mono text-mono-sm text-on-surface overflow-x-auto tabular-nums">
               {JSON.stringify(ruleConfig)}
