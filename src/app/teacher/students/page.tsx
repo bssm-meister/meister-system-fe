@@ -13,7 +13,7 @@ export default function TeacherStudentsPage() {
         <Breadcrumb items={["교사", "담당 학생"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-md max-lg:w-full">
-            <PageTitle mobileTitle="담당 학생 관리" mobileCaption="2학년 1반 · 재학생 28명">
+            <PageTitle mobileTitle="담당 학생 관리" mobileCaption="학년도별 학생 인증 현황 및 상세 조회">
               담당 학생
             </PageTitle>
             <SegmentedTabs
@@ -23,8 +23,8 @@ export default function TeacherStudentsPage() {
               items={[{ label: "당해 학년도" }, { label: "3년 누적" }]}
             />
           </div>
-          <span className="font-label text-label-md text-on-surface-variant tabular-nums max-lg:hidden">
-            2학년 1반 · 재학생 28명
+          <span className="font-label text-label-md text-on-surface-variant max-lg:hidden">
+            학년도별 학생 인증 현황 및 상세 조회
           </span>
         </div>
       </div>

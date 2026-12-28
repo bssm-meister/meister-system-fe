@@ -42,6 +42,8 @@ export function TeacherDashboardClient() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const canViewMonthlyEvaluations = user?.grade === 3;
+
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -49,38 +51,42 @@ export function TeacherDashboardClient() {
       const res = (await teacherApi.dashboard({ year })) as unknown as DashboardMetrics;
       setMetrics(res);
 
-      const monthChecks = await Promise.all(
-        [3, 4, 5, 6, 7].map(async (month) => {
-          try {
-            const evalData = (await teacherApi.monthlyEvaluations({
-              year,
-              month,
-            })) as {
-              total_students?: number;
-              evaluated_count?: number;
-              is_closed?: boolean;
-            };
-            const total = evalData.total_students ?? 0;
-            const evaluated = evalData.evaluated_count ?? 0;
-            return {
-              month,
-              evaluated,
-              total,
-              rate: total > 0 ? Math.round((evaluated / total) * 100) : 0,
-              isClosed: Boolean(evalData.is_closed),
-            };
-          } catch {
-            return null;
-          }
-        }),
-      );
-      setMonthlyRates(monthChecks.filter((entry): entry is MonthlyRate => entry !== null));
+      if (canViewMonthlyEvaluations) {
+        const monthChecks = await Promise.all(
+          [3, 4, 5, 6, 7].map(async (month) => {
+            try {
+              const evalData = (await teacherApi.monthlyEvaluations({
+                year,
+                month,
+              })) as {
+                total_students?: number;
+                evaluated_count?: number;
+                is_closed?: boolean;
+              };
+              const total = evalData.total_students ?? 0;
+              const evaluated = evalData.evaluated_count ?? 0;
+              return {
+                month,
+                evaluated,
+                total,
+                rate: total > 0 ? Math.round((evaluated / total) * 100) : 0,
+                isClosed: Boolean(evalData.is_closed),
+              };
+            } catch {
+              return null;
+            }
+          }),
+        );
+        setMonthlyRates(monthChecks.filter((entry): entry is MonthlyRate => entry !== null));
+      } else {
+        setMonthlyRates([]);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "대시보드 데이터를 불러오지 못했습니다.");
     } finally {
       setLoading(false);
     }
-  }, [year]);
+  }, [year, canViewMonthlyEvaluations]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -249,7 +255,11 @@ export function TeacherDashboardClient() {
               </button>
             ) : null}
           </div>
-          {monthlyRates.length === 0 ? (
+          {!canViewMonthlyEvaluations ? (
+            <p className="font-body text-body-sm text-on-surface-variant">
+              3학년 1학기(3~7월) 월별 평가 현황은 3학년 담당 교사에게 표시됩니다.
+            </p>
+          ) : monthlyRates.length === 0 ? (
             <p className="font-body text-body-sm text-on-surface-variant">
               표시할 월별 평가 데이터가 없습니다.
             </p>
