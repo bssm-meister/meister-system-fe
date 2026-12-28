@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePanelScroll } from "@/components/shell/use-panel-scroll";
 import { Badge } from "@/components/ui/badge";
@@ -8,7 +8,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
-import { teacherApi, useAcademicYear } from "@/lib/api";
+import { ApiError, teacherApi, useAcademicYear, useAuth } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { certStatusTone, formatStudentCode, type ClassStudentRow } from "./students";
 
@@ -22,14 +22,23 @@ const columns = [
   { caption: "인증 상태" },
 ];
 
+const selectClass =
+  "shrink-0 min-h-10 pl-gutter-sm lg:pl-gutter-md pr-gutter-xl py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest font-label text-label-md lg:text-label-lg text-on-surface";
+
 export function StudentRoster() {
+  const { user } = useAuth();
   const { year } = useAcademicYear();
+  const isHomeroom = user?.position === "정담임" || user?.position === "부담임";
+  const [scope, setScope] = useState<"mine" | "all">(() => (isHomeroom ? "mine" : "all"));
+  const [grade, setGrade] = useState<string>("");
+  const [classNo, setClassNo] = useState<string>("");
   const [status, setStatus] = useState("");
   const [query, setQuery] = useState("");
   const [students, setStudents] = useState<ClassStudentRow[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fallbackAttemptedRef = useRef(false);
   const { panelRef, scrollToPanel } = usePanelScroll();
 
   const loadStudents = useCallback(async () => {
@@ -38,22 +47,48 @@ export function StudentRoster() {
     try {
       const res = await teacherApi.students({
         year,
+        scope,
+        ...(scope === "all" && grade ? { grade: Number(grade) } : {}),
+        ...(scope === "all" && classNo ? { class_no: Number(classNo) } : {}),
         ...(status ? { cert_status: status } : {}),
         ...(query.trim() ? { search: query.trim() } : {}),
         page: 1,
         size: 100,
       });
       const rows = Array.isArray(res.data) ? (res.data as ClassStudentRow[]) : [];
+      // 비담임 교사가 담당 반(mine)에서 빈 결과를 받으면 전체 학생(all)으로 자동 전환
+      if (
+        scope === "mine" &&
+        !isHomeroom &&
+        !status &&
+        !query.trim() &&
+        rows.length === 0 &&
+        !fallbackAttemptedRef.current
+      ) {
+        fallbackAttemptedRef.current = true;
+        setScope("all");
+        return;
+      }
       setStudents(rows);
       setSelectedId((prev) =>
         prev && rows.some((row) => row.student_id === prev) ? prev : rows[0]?.student_id ?? null,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "담당 학생 목록을 불러오지 못했습니다.");
+      if (
+        scope === "mine" &&
+        err instanceof ApiError &&
+        err.status === 403 &&
+        !fallbackAttemptedRef.current
+      ) {
+        fallbackAttemptedRef.current = true;
+        setScope("all");
+        return;
+      }
+      setError(err instanceof Error ? err.message : "학생 목록을 불러오지 못했습니다.");
     } finally {
       setLoading(false);
     }
-  }, [year, status, query]);
+  }, [year, scope, isHomeroom, grade, classNo, status, query]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -67,10 +102,72 @@ export function StudentRoster() {
     <div className="flex max-lg:flex-col lg:items-start gap-gutter-md">
       <div className="flex-1 min-w-0 flex flex-col gap-gutter-md lg:gap-gutter-sm">
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-          <div className="flex items-center gap-gutter-sm max-lg:w-full">
+          <div className="flex flex-wrap items-center gap-gutter-sm max-lg:w-full">
+            <div
+              role="group"
+              aria-label="조회 범위"
+              className="inline-flex items-center p-0.5 rounded-sm lg:rounded-md bg-surface-container-high border border-outline-variant/40 shrink-0"
+            >
+              {(
+                [
+                  { value: "mine", label: "내 담당 반" },
+                  { value: "all", label: "전체 학생" },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={scope === option.value}
+                  onClick={() => {
+                    fallbackAttemptedRef.current = true;
+                    setScope(option.value);
+                    if (option.value === "mine") {
+                      setGrade("");
+                      setClassNo("");
+                    }
+                  }}
+                  className={cn(
+                    "px-gutter-sm min-h-9 rounded-sm font-label text-label-md transition-colors duration-state-change whitespace-nowrap",
+                    scope === option.value
+                      ? "bg-surface-container-lowest text-primary"
+                      : "text-on-surface-variant hover:text-on-surface",
+                  )}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            {scope === "all" ? (
+              <>
+                <select
+                  aria-label="학년 필터"
+                  className={selectClass}
+                  value={grade}
+                  onChange={(event) => setGrade(event.target.value)}
+                >
+                  <option value="">전체 학년</option>
+                  <option value="1">1학년</option>
+                  <option value="2">2학년</option>
+                  <option value="3">3학년</option>
+                </select>
+                <select
+                  aria-label="반 필터"
+                  className={selectClass}
+                  value={classNo}
+                  onChange={(event) => setClassNo(event.target.value)}
+                >
+                  <option value="">전체 반</option>
+                  {[1, 2, 3, 4].map((no) => (
+                    <option key={no} value={String(no)}>
+                      {no}반
+                    </option>
+                  ))}
+                </select>
+              </>
+            ) : null}
             <select
               aria-label="인증 상태 필터"
-              className="shrink-0 min-h-10 pl-gutter-sm lg:pl-gutter-md pr-gutter-xl py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest font-label text-label-md lg:text-label-lg text-on-surface"
+              className={selectClass}
               value={status}
               onChange={(event) => setStatus(event.target.value)}
             >

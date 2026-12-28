@@ -51,6 +51,8 @@ export function VolunteerHours() {
 
   const [tab, setTab] = useState<0 | 1>(0);
   const [underGoalOnly, setUnderGoalOnly] = useState(false);
+  const [gradeFilter, setGradeFilter] = useState("");
+  const [classFilter, setClassFilter] = useState("");
   const [goalHours, setGoalHours] = useState(85);
   const [summaries, setSummaries] = useState<VolunteerSummaryRow[]>([]);
   const [pendingRecords, setPendingRecords] = useState<VolunteerRecordView[]>([]);
@@ -60,6 +62,8 @@ export function VolunteerHours() {
   const [busyPlanId, setBusyPlanId] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
+  const isHomeroom = user?.position === "정담임" || user?.position === "부담임";
+  const [scope, setScope] = useState<"mine" | "all">(() => (isHomeroom ? "mine" : "all"));
   const userGrade = user?.grade ?? undefined;
   const userClassNo = user?.class_no ?? undefined;
 
@@ -73,11 +77,15 @@ export function VolunteerHours() {
     let cancelled = false;
     void (async () => {
       try {
+        const effectiveGrade =
+          scope === "mine" ? userGrade : gradeFilter ? Number(gradeFilter) : undefined;
+        const effectiveClassNo =
+          scope === "mine" ? userClassNo : classFilter ? Number(classFilter) : undefined;
         const [summaryRes, recordsRes, plansRes, criteriaRes] = await Promise.all([
           volunteerApi.summary({
             year: year || undefined,
-            grade: userGrade,
-            class_no: userClassNo,
+            grade: effectiveGrade,
+            class_no: effectiveClassNo,
             page: 1,
             size: 100,
           }),
@@ -118,7 +126,7 @@ export function VolunteerHours() {
     return () => {
       cancelled = true;
     };
-  }, [year, userGrade, userClassNo, reloadKey]);
+  }, [year, scope, gradeFilter, classFilter, userGrade, userClassNo, reloadKey]);
 
   const pendingByStudent = useMemo(() => {
     const map = new Map<number, VolunteerRecordView[]>();
@@ -249,24 +257,87 @@ export function VolunteerHours() {
 
       {tab === 0 ? (
         <>
-          <div className="flex lg:flex-wrap items-center justify-between gap-gutter-sm">
-            <button
-              type="button"
-              aria-pressed={underGoalOnly}
-              onClick={() => setUnderGoalOnly((value) => !value)}
-              className={cn(
-                "inline-flex items-center gap-gutter-xs px-gutter-sm lg:px-gutter-md py-gutter-xs min-h-9 rounded-sm lg:rounded-md border font-label text-label-md lg:text-label-lg transition-colors duration-state-change whitespace-nowrap shrink-0",
-                underGoalOnly
-                  ? "border-warning/40 bg-warning-container text-on-warning-container"
-                  : "border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container",
-              )}
-            >
-              <Icon
-                name="filter_list"
-                className="text-[16px] lg:text-[18px] text-primary lg:text-warning"
-              />
-              {goalHours}시간 미달만
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <div
+                role="group"
+                aria-label="조회 범위"
+                className="inline-flex items-center p-0.5 rounded-sm lg:rounded-md bg-surface-container-high border border-outline-variant/40 shrink-0"
+              >
+                {(
+                  [
+                    { value: "mine", label: "내 담당 반" },
+                    { value: "all", label: "전체 학생" },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={scope === option.value}
+                    onClick={() => {
+                      setScope(option.value);
+                      if (option.value === "mine") {
+                        setGradeFilter("");
+                        setClassFilter("");
+                      }
+                    }}
+                    className={cn(
+                      "px-gutter-sm min-h-9 rounded-sm font-label text-label-md transition-colors duration-state-change whitespace-nowrap",
+                      scope === option.value
+                        ? "bg-surface-container-lowest text-primary"
+                        : "text-on-surface-variant hover:text-on-surface",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              {scope === "all" ? (
+                <>
+                  <select
+                    aria-label="학년 필터"
+                    className="shrink-0 min-h-9 pl-gutter-sm pr-gutter-xl py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest font-label text-label-md text-on-surface"
+                    value={gradeFilter}
+                    onChange={(event) => setGradeFilter(event.target.value)}
+                  >
+                    <option value="">전체 학년</option>
+                    <option value="1">1학년</option>
+                    <option value="2">2학년</option>
+                    <option value="3">3학년</option>
+                  </select>
+                  <select
+                    aria-label="반 필터"
+                    className="shrink-0 min-h-9 pl-gutter-sm pr-gutter-xl py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest font-label text-label-md text-on-surface"
+                    value={classFilter}
+                    onChange={(event) => setClassFilter(event.target.value)}
+                  >
+                    <option value="">전체 반</option>
+                    {[1, 2, 3, 4].map((no) => (
+                      <option key={no} value={String(no)}>
+                        {no}반
+                      </option>
+                    ))}
+                  </select>
+                </>
+              ) : null}
+              <button
+                type="button"
+                aria-pressed={underGoalOnly}
+                onClick={() => setUnderGoalOnly((value) => !value)}
+                className={cn(
+                  "inline-flex items-center gap-gutter-xs px-gutter-sm lg:px-gutter-md py-gutter-xs min-h-9 rounded-sm lg:rounded-md border font-label text-label-md lg:text-label-lg transition-colors duration-state-change whitespace-nowrap shrink-0",
+                  underGoalOnly
+                    ? "border-warning/40 bg-warning-container text-on-warning-container"
+                    : "border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container",
+                )}
+              >
+                <Icon
+                  name="filter_list"
+                  className="text-[16px] lg:text-[18px] text-primary lg:text-warning"
+                />
+                {goalHours}시간 미달만
+              </button>
+            </div>
             <div className="flex items-center gap-gutter-sm min-w-0">
               <span className="font-body text-body-sm lg:font-label lg:text-label-md text-on-surface-variant truncate">
                 졸업 권장 기준 {goalHours}h

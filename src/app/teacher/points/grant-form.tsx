@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -23,6 +23,8 @@ type GrantFormProps = {
   students: TeacherStudentOption[];
   rules: RuleView[];
   onGranted: () => void;
+  onSearchStudents?: (query: string) => void;
+  loadingStudents?: boolean;
 };
 
 function formatStudentCode(student: TeacherStudentOption): string {
@@ -30,8 +32,18 @@ function formatStudentCode(student: TeacherStudentOption): string {
 }
 
 /** 학생과 생활규정 항목을 골라 정해진 점수를 부여한다 (단건 / BE-4a 다중 일괄). */
-export function GrantForm({ students, rules, onGranted }: GrantFormProps) {
+export function GrantForm({
+  students,
+  rules,
+  onGranted,
+  onSearchStudents,
+  loadingStudents = false,
+}: GrantFormProps) {
   const [targetIds, setTargetIds] = useState<number[]>([]);
+  const [selectedCache, setSelectedCache] = useState<Map<number, TeacherStudentOption>>(
+    () => new Map(),
+  );
+  const [studentQuery, setStudentQuery] = useState("");
   const [ruleCode, setRuleCode] = useState("");
   const [occurredAt, setOccurredAt] = useState(todayKstIso());
   const [reason, setReason] = useState("");
@@ -41,8 +53,48 @@ export function GrantForm({ students, rules, onGranted }: GrantFormProps) {
 
   const effectiveRuleCode = ruleCode || rules[0]?.code || "";
   const rule = rules.find(({ code }) => code === effectiveRuleCode) ?? null;
-  const targets = students.filter(({ student_id }) => targetIds.includes(student_id));
-  const others = students.filter(({ student_id }) => !targetIds.includes(student_id));
+
+  const targets = useMemo(() => {
+    const byId = new Map<number, TeacherStudentOption>();
+    for (const [id, s] of selectedCache) byId.set(id, s);
+    for (const s of students) byId.set(s.student_id, s);
+    return targetIds
+      .map((id) => byId.get(id))
+      .filter((s): s is TeacherStudentOption => Boolean(s));
+  }, [targetIds, selectedCache, students]);
+
+  const trimmedStudentQuery = studentQuery.trim().toLowerCase();
+  const candidates = useMemo(() => {
+    return students
+      .filter((student) => !targetIds.includes(student.student_id))
+      .filter((student) => {
+        if (!trimmedStudentQuery) return true;
+        const code = formatStudentCode(student);
+        return (
+          student.name.toLowerCase().includes(trimmedStudentQuery) ||
+          code.includes(trimmedStudentQuery) ||
+          `${student.grade}-${student.class_no}`.includes(trimmedStudentQuery)
+        );
+      })
+      .toSorted((a, b) => {
+        if (a.grade !== b.grade) return a.grade - b.grade;
+        if (a.class_no !== b.class_no) return a.class_no - b.class_no;
+        return a.number - b.number;
+      });
+  }, [students, targetIds, trimmedStudentQuery]);
+
+  function addTarget(student: TeacherStudentOption) {
+    setTargetIds((ids) => (ids.includes(student.student_id) ? ids : [...ids, student.student_id]));
+    setSelectedCache((prev) => {
+      const next = new Map(prev);
+      next.set(student.student_id, student);
+      return next;
+    });
+  }
+
+  function removeTarget(studentId: number) {
+    setTargetIds((ids) => ids.filter((id) => id !== studentId));
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -92,6 +144,7 @@ export function GrantForm({ students, rules, onGranted }: GrantFormProps) {
       }
       setReason("");
       setTargetIds([]);
+      setSelectedCache(new Map());
       onGranted();
     } catch (err) {
       setError(
@@ -111,9 +164,14 @@ export function GrantForm({ students, rules, onGranted }: GrantFormProps) {
       onSubmit={(event) => void handleSubmit(event)}
       className="lg:w-[300px] xl:w-[340px] lg:shrink-0 bg-surface-container-lowest rounded-md lg:rounded-lg border border-outline-variant/60 lg:border-0 p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md"
     >
-      <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
-        생활규정 기반 상벌점
-      </h2>
+      <div className="flex flex-col gap-0.5">
+        <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
+          생활규정 기반 상벌점
+        </h2>
+        <span className="font-body text-body-sm text-on-surface-variant">
+          전교생 대상으로 검색·선택해 부여할 수 있습니다.
+        </span>
+      </div>
       {error ? (
         <div
           role="alert"
@@ -132,55 +190,74 @@ export function GrantForm({ students, rules, onGranted }: GrantFormProps) {
       ) : null}
       <fieldset disabled={isSubmitting} className="contents">
         <div className="flex flex-col gap-gutter-xs">
-          <span className="font-label text-label-md text-on-surface-variant">대상 학생</span>
-          <div className="flex flex-wrap items-center gap-gutter-sm">
-            {targets.map((student) => (
-              <Badge key={student.student_id} tone="serenity" className="gap-gutter-xs tabular-nums">
-                {student.name} {formatStudentCode(student)}
-                <button
-                  type="button"
-                  aria-label={`${student.name} 선택 해제`}
-                  onClick={() =>
-                    setTargetIds((ids) => ids.filter((id) => id !== student.student_id))
-                  }
-                  className="inline-flex items-center justify-center opacity-80 hover:opacity-100"
-                >
-                  <Icon name="close" className="text-[14px]" />
-                </button>
-              </Badge>
-            ))}
-            {others.length > 0 ? (
-              <div className="relative inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm lg:rounded-md text-primary hover:bg-primary-soft font-label text-label-md transition-colors duration-state-change has-focus-visible:ring-2 has-focus-visible:ring-primary">
-                <Icon name="add" className="text-[16px]" />
-                <span aria-hidden="true">학생 추가</span>
-                <select
-                  aria-label="학생 추가"
-                  value=""
-                  onChange={(event) => {
-                    const nextId = Number(event.target.value);
-                    if (Number.isInteger(nextId) && nextId > 0) {
-                      setTargetIds((ids) => (ids.includes(nextId) ? ids : [...ids, nextId]));
-                    }
-                  }}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                >
-                  <option value="" disabled>
-                    학생 선택
-                  </option>
-                  {others.map((student) => (
-                    <option key={student.student_id} value={student.student_id}>
-                      {student.name} {formatStudentCode(student)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : null}
-          </div>
-          {students.length === 0 ? (
-            <span className="font-body text-body-sm text-on-surface-variant">
-              선택 가능한 학생 목록이 없습니다.
-            </span>
+          <span className="font-label text-label-md text-on-surface-variant">
+            대상 학생 ({targets.length}명 선택)
+          </span>
+          {targets.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-gutter-xs">
+              {targets.map((student) => (
+                <Badge key={student.student_id} tone="serenity" className="gap-gutter-xs tabular-nums">
+                  {student.name} {formatStudentCode(student)}
+                  <button
+                    type="button"
+                    aria-label={`${student.name} 선택 해제`}
+                    onClick={() => removeTarget(student.student_id)}
+                    className="inline-flex items-center justify-center opacity-80 hover:opacity-100"
+                  >
+                    <Icon name="close" className="text-[14px]" />
+                  </button>
+                </Badge>
+              ))}
+            </div>
           ) : null}
+          <div className="relative">
+            <Icon
+              name="search"
+              className="text-[16px] text-on-surface-variant absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+            />
+            <input
+              type="search"
+              aria-label="부여 대상 학생 검색"
+              placeholder="이름 또는 학번(예: 2107) 검색"
+              value={studentQuery}
+              onChange={(event) => {
+                const value = event.target.value;
+                setStudentQuery(value);
+                onSearchStudents?.(value);
+              }}
+              className="w-full min-h-9 pl-8 pr-gutter-sm py-1 rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-low font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:ring-2 focus:ring-primary/40"
+            />
+          </div>
+          <div className="max-h-36 overflow-y-auto rounded-sm lg:rounded-md border border-outline-variant/50 bg-surface-container-low/40 divide-y divide-outline-variant/30">
+            {loadingStudents ? (
+              <div className="px-gutter-sm py-gutter-xs font-body text-body-sm text-on-surface-variant">
+                학생 목록 불러오는 중...
+              </div>
+            ) : candidates.length === 0 ? (
+              <div className="px-gutter-sm py-gutter-xs font-body text-body-sm text-on-surface-variant">
+                {students.length === 0
+                  ? "선택 가능한 학생 목록이 없습니다."
+                  : "검색 조건에 맞는 학생이 없습니다."}
+              </div>
+            ) : (
+              candidates.slice(0, 40).map((student) => (
+                <button
+                  key={student.student_id}
+                  type="button"
+                  onClick={() => addTarget(student)}
+                  className="w-full px-gutter-sm py-1.5 flex items-center justify-between gap-gutter-xs text-left hover:bg-primary-soft/60 transition-colors duration-state-change"
+                >
+                  <span className="font-body text-body-sm text-on-surface truncate">
+                    {student.name}{" "}
+                    <span className="font-label text-label-sm text-on-surface-variant tabular-nums">
+                      {formatStudentCode(student)}
+                    </span>
+                  </span>
+                  <Icon name="add" className="text-[16px] text-primary shrink-0" />
+                </button>
+              ))
+            )}
+          </div>
         </div>
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="rule-select" className="font-label text-label-md text-on-surface-variant">

@@ -38,7 +38,7 @@ function formatScore(type: PointType, value: number): string {
   return type === "MERIT" ? `+${Math.abs(value)}` : `−${Math.abs(value)}`;
 }
 
-export function PointsWorkspace() {
+export function PointsWorkspace({ breadcrumbRoot }: { breadcrumbRoot?: string }) {
   const { user } = useAuth();
   const { year } = useAcademicYear();
   const { open } = useDialog();
@@ -46,6 +46,8 @@ export function PointsWorkspace() {
   const [records, setRecords] = useState<PointView[]>([]);
   const [rules, setRules] = useState<RuleView[]>([]);
   const [students, setStudents] = useState<TeacherStudentOption[]>([]);
+  const [studentSearch, setStudentSearch] = useState("");
+  const [loadingStudents, setLoadingStudents] = useState(false);
   const [thresholds, setThresholds] = useState<ThresholdStudent[]>([]);
   const [thresholdLevel, setThresholdLevel] = useState<10 | 20>(10);
   const [mineOnly, setMineOnly] = useState(false);
@@ -75,7 +77,7 @@ export function PointsWorkspace() {
     let cancelled = false;
     void (async () => {
       try {
-        const [pointsRes, rulesRes, studentsRes, thresholdRes] = await Promise.all([
+        const [pointsRes, rulesRes, thresholdRes] = await Promise.all([
           pointsApi.list({
             year: year || undefined,
             type: kindFilter || undefined,
@@ -83,8 +85,7 @@ export function PointsWorkspace() {
             size: 100,
           }),
           apiGet<RuleView[]>("/merit/rules", { year: year || undefined, is_active: true }),
-          teacherApi.students({ year: year || undefined, size: 100 }).catch(() => null),
-          userRole === "teacher"
+          userRole === "teacher" && userGrade && userClassNo
             ? apiGet<ThresholdStudent[]>("/points/notifications/threshold", {
                 level: thresholdLevel,
                 year: year || undefined,
@@ -96,9 +97,6 @@ export function PointsWorkspace() {
         if (cancelled) return;
         setRecords(Array.isArray(pointsRes.data?.items) ? pointsRes.data.items : []);
         setRules(Array.isArray(rulesRes) ? rulesRes : []);
-        if (studentsRes && Array.isArray(studentsRes.data)) {
-          setStudents(studentsRes.data as TeacherStudentOption[]);
-        }
         setThresholds(Array.isArray(thresholdRes) ? thresholdRes : []);
         setError(null);
       } catch (err) {
@@ -117,6 +115,45 @@ export function PointsWorkspace() {
       cancelled = true;
     };
   }, [year, kindFilter, thresholdLevel, userRole, userGrade, userClassNo, reloadKey]);
+
+  // 전교생(scope: "all") 조회 — 교과/비담임 교사 및 관리자도 모든 학생에게 상벌점 부여 가능
+  useEffect(() => {
+    let cancelled = false;
+    const trimmed = studentSearch.trim();
+    const timer = window.setTimeout(() => {
+      setLoadingStudents(true);
+      void (async () => {
+        try {
+          const studentsRes = await teacherApi.students({
+            year: year || undefined,
+            scope: "all",
+            ...(trimmed && !/^\d+$/.test(trimmed) ? { search: trimmed } : {}),
+            page: 1,
+            size: 100,
+          });
+          if (!cancelled && Array.isArray(studentsRes.data)) {
+            const incoming = studentsRes.data as TeacherStudentOption[];
+            setStudents((prev) => {
+              if (!trimmed) return incoming;
+              const merged = new Map<number, TeacherStudentOption>();
+              for (const s of prev) merged.set(s.student_id, s);
+              for (const s of incoming) merged.set(s.student_id, s);
+              return Array.from(merged.values());
+            });
+          }
+        } catch {
+          // 전교생 목록 실패 시 빈 목록 유지 (오류 배너로 내역 조회를 가리지 않음)
+        } finally {
+          if (!cancelled) setLoadingStudents(false);
+        }
+      })();
+    }, trimmed ? 250 : 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [year, studentSearch]);
 
   function canMutate(record: PointView): boolean {
     if (user?.role === "admin") return true;
@@ -172,6 +209,7 @@ export function PointsWorkspace() {
     });
   }
 
+  const rootLabel = breadcrumbRoot ?? (user?.role === "admin" ? "관리자" : "교사");
   const caption =
     user?.name && user?.position && user?.grade && user?.class_no
       ? `${user.name} · ${user.position} ${user.grade}학년 ${user.class_no}반`
@@ -180,7 +218,7 @@ export function PointsWorkspace() {
   return (
     <PageMain>
       <div className="flex flex-col gap-gutter-sm">
-        <Breadcrumb items={["교사", "상벌점 관리"]} />
+        <Breadcrumb items={[rootLabel, "상벌점 관리"]} />
         <div className="flex items-end lg:items-center justify-between gap-gutter-sm lg:gap-gutter-md">
           <PageTitle mobileCaption={caption}>상벌점 관리</PageTitle>
           <Button
@@ -439,7 +477,13 @@ export function PointsWorkspace() {
             처리합니다.
           </p>
         </div>
-        <GrantForm students={students} rules={rules} onGranted={() => void load()} />
+        <GrantForm
+          students={students}
+          rules={rules}
+          onGranted={() => void load()}
+          onSearchStudents={setStudentSearch}
+          loadingStudents={loadingStudents}
+        />
       </div>
     </PageMain>
   );

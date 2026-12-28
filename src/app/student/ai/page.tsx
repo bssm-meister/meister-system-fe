@@ -1,7 +1,12 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { AssistantMessage, ChatPanel } from "@/components/ai/chat-panel";
+import {
+  AssistantMessage,
+  ChatPanel,
+  formatAnalysisSourceLabel,
+} from "@/components/ai/chat-panel";
+import { MarkdownDoc } from "@/components/legal/markdown-doc";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
@@ -189,9 +194,17 @@ function StudentAiContent() {
               <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-xs">
                 <div className="flex items-center justify-between">
                   <span className="font-label text-label-md text-on-surface">추천 활동</span>
-                  <Badge tone={recs.fallback_used ? "warning" : "serenity"} size="sm">
-                    {recs.analysis_source}
-                  </Badge>
+                  {(() => {
+                    const badge = formatAnalysisSourceLabel(
+                      recs.analysis_source,
+                      recs.fallback_used,
+                    );
+                    return (
+                      <Badge tone={badge.tone} size="sm">
+                        {badge.label}
+                      </Badge>
+                    );
+                  })()}
                 </div>
                 {recs.recommendations.length === 0 ? (
                   <p className="font-body text-body-sm text-on-surface-variant">
@@ -212,9 +225,7 @@ function StudentAiContent() {
                             +{rec.estimated_score}점
                           </span>
                         </div>
-                        <p className="font-body text-body-sm text-on-surface-variant">
-                          {rec.guide}
-                        </p>
+                        <MarkdownDoc markdown={rec.guide} compact />
                       </li>
                     ))}
                   </ul>

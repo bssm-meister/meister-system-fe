@@ -1,10 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Badge } from "@/components/ui/badge";
+import { MarkdownDoc } from "@/components/legal/markdown-doc";
+import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ApiError } from "@/lib/api";
+
+export function formatAnalysisSourceLabel(
+  source?: string,
+  fallbackUsed?: boolean,
+): { label: string; tone: BadgeTone } {
+  const upper = (source ?? "").toUpperCase();
+  if (upper.includes("OPENAI")) {
+    return { label: "OpenAI 분석", tone: "serenity" };
+  }
+  if (upper.includes("GEMINI")) {
+    return { label: "Gemini 분석", tone: "info" };
+  }
+  if (fallbackUsed || upper.includes("FALLBACK") || upper.includes("RULE")) {
+    return { label: "규칙 기반 요약", tone: "warning" };
+  }
+  return { label: source || "AI 분석", tone: "serenity" };
+}
 
 export type ChatReplyPayload = {
   reply: string;
@@ -55,17 +73,21 @@ export function AssistantMessage({
   analysisSource?: string;
   fallbackUsed?: boolean;
 }) {
+  const sourceBadge = analysisSource
+    ? formatAnalysisSourceLabel(analysisSource, fallbackUsed)
+    : null;
+
   return (
     <div className="flex items-start gap-gutter-sm">
       <div className="w-8 h-8 rounded-sm lg:rounded-md bg-serenity-soft text-on-serenity-soft flex items-center justify-center shrink-0 mt-0.5">
         <Icon name="smart_toy" className="text-[18px]" />
       </div>
-      <div className="min-w-0 max-lg:flex-1 lg:max-w-xl rounded-md lg:rounded-lg bg-surface-container-low text-on-surface p-gutter-md flex flex-col gap-gutter-sm">
+      <div className="min-w-0 max-lg:flex-1 lg:max-w-2xl rounded-md lg:rounded-lg bg-surface-container-low text-on-surface p-gutter-md flex flex-col gap-gutter-sm">
         {children}
-        {analysisSource ? (
+        {sourceBadge ? (
           <div className="flex flex-wrap items-center gap-gutter-xs pt-1 border-t border-outline-variant/30">
-            <Badge tone={fallbackUsed ? "warning" : "serenity"} size="sm">
-              {fallbackUsed ? `규칙 기반 대체 (${analysisSource})` : analysisSource}
+            <Badge tone={sourceBadge.tone} size="sm">
+              {sourceBadge.label}
             </Badge>
           </div>
         ) : null}
@@ -74,7 +96,7 @@ export function AssistantMessage({
   );
 }
 
-/** 상담 대화 패널 (실제 AI API 비동기 통신 + conversation_id 유지). */
+/** 상담 대화 패널 (실제 AI API 비동기 통신 + conversation_id 유지 + Markdown 렌더링). */
 export function ChatPanel({
   label,
   placeholder,
@@ -128,7 +150,13 @@ export function ChatPanel({
         {
           id: `a-${Date.now()}`,
           role: "assistant",
-          content: <p className="font-body text-body-md text-pretty whitespace-pre-wrap">{response.reply}</p>,
+          content: (
+            <MarkdownDoc
+              markdown={response.reply}
+              compact
+              className="text-on-surface [&_p]:text-on-surface [&_li]:text-on-surface"
+            />
+          ),
           analysisSource: response.analysisSource,
           fallbackUsed: response.fallbackUsed,
           extra: response.extra,

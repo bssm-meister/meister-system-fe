@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { AssistantMessage, ChatPanel } from "@/components/ai/chat-panel";
+import { MarkdownDoc } from "@/components/legal/markdown-doc";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
@@ -141,10 +142,11 @@ function TeacherAiContent() {
           onSend={handleChatSend}
         >
           <AssistantMessage>
-            <p className="font-body text-body-md text-pretty">
-              {scopeLabel} 학급의 봉사시간 지원 대상과 인증 현황을 분석해 드립니다. 질문을 입력해
-              주세요.
-            </p>
+            <MarkdownDoc
+              markdown={`**${scopeLabel}** 학급의 봉사시간 지원 대상과 인증 현황을 분석해 드립니다. 질문을 입력해 주세요.`}
+              compact
+              className="text-on-surface [&_p]:text-on-surface"
+            />
           </AssistantMessage>
         </ChatPanel>
       </PageMain>
