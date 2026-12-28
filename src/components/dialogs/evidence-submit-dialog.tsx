@@ -33,6 +33,7 @@ function getRubricPreview(item: CriteriaItemModel): string | null {
   return null;
 }
 import {
+  aiApi,
   criteriaApi,
   normalizeDate,
   submissionsApi,
@@ -40,6 +41,7 @@ import {
   useAcademicYear,
   useAuth,
 } from "@/lib/api";
+import type { ClassifySubmissionResult } from "@/lib/api/endpoints/ai";
 
 export type EvidenceSubmitData = {
   onSaved?: () => void | Promise<void>;
@@ -60,6 +62,8 @@ export default function EvidenceSubmitDialog() {
   const [linkUrl, setLinkUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [confirmedMatch, setConfirmedMatch] = useState(false);
+  const [aiResult, setAiResult] = useState<ClassifySubmissionResult | null>(null);
+  const [aiLoading, setAiLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +102,53 @@ export default function EvidenceSubmitDialog() {
   const currentItems = currentArea?.items ?? [];
   const currentItem = currentItems.find((i) => i.item_id === selectedItemId) ?? currentItems[0];
   const rubricPreview = currentItem ? getRubricPreview(currentItem) : null;
+
+  async function handleAiClassify() {
+    const trimmedDetail = detail.trim();
+    if (!trimmedDetail) {
+      setError("AI 항목 추천을 받으려면 먼저 활동명 / 제목을 입력하세요.");
+      return;
+    }
+    setAiLoading(true);
+    setError(null);
+    try {
+      const result = await aiApi.classifySubmission({
+        detail: trimmedDetail,
+        ...(description.trim() ? { description: description.trim() } : {}),
+      });
+      setAiResult(result);
+
+      let matchedArea: CriteriaAreaModel | undefined;
+      let matchedItem: CriteriaItemModel | undefined;
+
+      if (result.recommended_area_id) {
+        matchedArea = areas.find((a) => a.area_id === result.recommended_area_id);
+      }
+      if (matchedArea && result.recommended_item_id) {
+        matchedItem = matchedArea.items.find((i) => i.item_id === result.recommended_item_id);
+      }
+      if (!matchedItem && result.recommended_item_id) {
+        for (const area of areas) {
+          const found = area.items.find((i) => i.item_id === result.recommended_item_id);
+          if (found) {
+            matchedArea = area;
+            matchedItem = found;
+            break;
+          }
+        }
+      }
+
+      if (matchedArea) {
+        setSelectedAreaId(matchedArea.area_id);
+        setSelectedItemId(matchedItem?.item_id ?? matchedArea.items[0]?.item_id ?? 0);
+        setConfirmedMatch(false);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "AI 항목 추천 요청에 실패했습니다.");
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -269,9 +320,22 @@ export default function EvidenceSubmitDialog() {
             </div>
           </div>
           <div className="flex flex-col gap-gutter-xs">
-            <label htmlFor="sub-desc" className="font-label text-label-md text-on-surface">
-              활동 설명 (선택)
-            </label>
+            <div className="flex items-center justify-between gap-gutter-sm">
+              <label htmlFor="sub-desc" className="font-label text-label-md text-on-surface">
+                활동 설명 (선택)
+              </label>
+              <Button
+                variant="tonal"
+                size="sm"
+                type="button"
+                disabled={aiLoading || loading || isSubmitting}
+                onClick={() => void handleAiClassify()}
+                className="gap-1"
+              >
+                <Icon name="auto_awesome" className="text-[16px]" />
+                {aiLoading ? "추천 분석 중..." : "AI 항목 추천"}
+              </Button>
+            </div>
             <textarea
               id="sub-desc"
               rows={2}
@@ -281,6 +345,33 @@ export default function EvidenceSubmitDialog() {
               placeholder="활동 내용이나 특이사항을 입력하세요."
               className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface resize-none focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
+            {aiResult ? (
+              <div
+                role="status"
+                className="rounded-md bg-primary-soft/60 border border-primary/25 px-gutter-sm py-gutter-xs flex flex-col gap-0.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-gutter-xs">
+                  <span className="inline-flex items-center gap-1 font-label text-label-sm text-primary">
+                    <Icon name="auto_awesome" className="text-[14px]" />
+                    추천:{" "}
+                    {aiResult.recommended_area_name ?? "미지정"}
+                    {aiResult.recommended_item_name ? ` › ${aiResult.recommended_item_name}` : ""}
+                  </span>
+                  <Badge tone="info" size="sm" className="tabular-nums">
+                    신뢰도{" "}
+                    {Math.round(
+                      aiResult.confidence <= 1 ? aiResult.confidence * 100 : aiResult.confidence,
+                    )}
+                    %
+                  </Badge>
+                </div>
+                {aiResult.reason ? (
+                  <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+                    {aiResult.reason}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
           <div className="flex flex-col gap-gutter-xs">
             <label htmlFor="sub-link" className="font-label text-label-md text-on-surface">

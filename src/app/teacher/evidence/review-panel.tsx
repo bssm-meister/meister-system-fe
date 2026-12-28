@@ -11,12 +11,14 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { RadioCard } from "@/components/ui/radio-card";
 import {
+  aiApi,
   apiPatch,
   downloadWithTicket,
   isOptimisticLockConflict,
   parseNormalizedNumber,
   submissionsApi,
 } from "@/lib/api";
+import type { ReviewDraftResult } from "@/lib/api/endpoints/ai";
 import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { isAppealSubmission, isPendingSubmission, type SubmissionItem } from "./submissions";
 
@@ -42,8 +44,30 @@ export function ReviewPanel({ submission, detail, onSaved, ref }: ReviewPanelPro
   const [score, setScore] = useState(String(submission.granted_score ?? 0));
   const [comment, setComment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDrafting, setIsDrafting] = useState(false);
+  const [draftHint, setDraftHint] = useState<ReviewDraftResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+
+  async function handleAiDraft() {
+    if (isDrafting) return;
+    setIsDrafting(true);
+    setError(null);
+    try {
+      const draft = await aiApi.teacherReviewDraft({ submission_id: submission.submission_id });
+      setDraftHint(draft);
+      if (draft.teacher_comment_draft) {
+        setComment(draft.teacher_comment_draft);
+      }
+      if (decision === "approve" && typeof draft.recommended_score === "number") {
+        setScore(String(draft.recommended_score));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "AI 심사의견 초안 생성에 실패했습니다.");
+    } finally {
+      setIsDrafting(false);
+    }
+  }
 
   const pending = isPendingSubmission(submission.status_code);
   const appeal = isAppealSubmission(submission.status_code);
@@ -265,9 +289,36 @@ export function ReviewPanel({ submission, detail, onSaved, ref }: ReviewPanelPro
             </fieldset>
 
             <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="review-comment" className="font-label text-label-md text-on-surface">
-                심사 코멘트 {requiresComment ? "(필수)" : "(선택)"}
-              </label>
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <label htmlFor="review-comment" className="font-label text-label-md text-on-surface">
+                  심사 코멘트 {requiresComment ? "(필수)" : "(선택)"}
+                </label>
+                <button
+                  type="button"
+                  disabled={isDrafting || isSubmitting}
+                  onClick={() => void handleAiDraft()}
+                  className="inline-flex items-center gap-1 font-label text-label-sm text-primary hover:underline disabled:opacity-50"
+                >
+                  <Icon name="auto_awesome" className="text-[16px]" />
+                  {isDrafting ? "초안 생성 중..." : "AI 심사의견 초안"}
+                </button>
+              </div>
+              {draftHint ? (
+                <div
+                  role="note"
+                  className="rounded-md bg-info-container/70 px-gutter-sm py-gutter-xs flex flex-col gap-0.5 text-on-info-container"
+                >
+                  <div className="flex items-center gap-gutter-xs font-label text-label-sm tabular-nums">
+                    <Badge tone="info" size="sm">
+                      권장 점수 {draftHint.recommended_score}점
+                    </Badge>
+                    <span>{draftHint.recommended_status}</span>
+                  </div>
+                  {draftHint.guideline_summary ? (
+                    <p className="font-body text-body-sm text-pretty">{draftHint.guideline_summary}</p>
+                  ) : null}
+                </div>
+              ) : null}
               <textarea
                 id="review-comment"
                 rows={3}

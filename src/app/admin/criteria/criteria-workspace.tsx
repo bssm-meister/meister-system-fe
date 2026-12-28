@@ -198,6 +198,17 @@ export function CriteriaWorkspace() {
     });
   }
 
+  function handleOpenAreaWeights() {
+    open("area-weights" as never, {
+      data: {
+        year,
+        grade,
+        areas,
+        onSaved: loadTree,
+      },
+    });
+  }
+
   const displayYears = years.length > 0 ? years : [year];
   const selectedYearMeta = yearItems.find((y) => y.year === year);
   const isClosedYear = selectedYearMeta?.status === "CLOSED";
@@ -361,6 +372,17 @@ export function CriteriaWorkspace() {
               <Icon name="add" className="text-[16px] text-primary" />
               <span>영역 추가</span>
             </Button>
+            {areas.length > 0 && !isClosedYear ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleOpenAreaWeights}
+                className="w-full justify-center gap-gutter-xs"
+              >
+                <Icon name="percent" className="text-[16px] text-primary" />
+                <span>영역 비율 일괄 수정</span>
+              </Button>
+            ) : null}
             {area ? (
               <>
                 <DialogButton

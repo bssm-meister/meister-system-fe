@@ -13,6 +13,7 @@ import type { PointType, RuleView } from "@/lib/api/endpoints/points";
 export type RuleEditDialogData = {
   rule?: RuleView | null;
   onSaved?: (saved: RuleView) => void;
+  onDeleted?: (deletedRuleId: number) => void;
 };
 
 function formatSignedPoints(points: number): string {
@@ -36,8 +37,29 @@ export default function RuleEditDialog() {
   );
   const [description, setDescription] = useState(rule?.description ?? "");
   const [isActive, setIsActive] = useState(rule?.is_active ?? true);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function handleDelete() {
+    if (!rule?.id || isSubmitting) return;
+    setError(null);
+    setIsSubmitting(true);
+    try {
+      await pointsApi.deleteRule(rule.id);
+      data.onDeleted?.(rule.id);
+      close();
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "생활규정 삭제 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
+      );
+      setConfirmingDelete(false);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -248,8 +270,52 @@ export default function RuleEditDialog() {
             <span className="font-title text-title-md text-on-surface">사용 중</span>
             <Switch aria-label="사용 중" checked={isActive} onCheckedChange={setIsActive} />
           </div>
+          {isEdit && confirmingDelete ? (
+            <div
+              role="alert"
+              className="rounded-md bg-error-container/70 border border-error/30 px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm"
+            >
+              <span className="font-body text-body-sm text-on-error-container">
+                이 규정을 삭제할까요? 삭제 후에는 상벌점 부여 목록에서 제외됩니다.
+              </span>
+              <div className="flex items-center gap-gutter-xs shrink-0">
+                <Button
+                  type="button"
+                  variant="text"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={() => setConfirmingDelete(false)}
+                >
+                  취소
+                </Button>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={() => void handleDelete()}
+                >
+                  삭제 확인
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </fieldset>
         <DialogFooter>
+          {isEdit && !confirmingDelete ? (
+            <Button
+              variant="destructive"
+              size="compact"
+              pill
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => setConfirmingDelete(true)}
+              className="mr-auto gap-gutter-xs"
+            >
+              <Icon name="delete" className="text-[18px]" />
+              규정 삭제
+            </Button>
+          ) : null}
           <Button variant="text" size="compact" pill closesDialog disabled={isSubmitting}>
             취소
           </Button>

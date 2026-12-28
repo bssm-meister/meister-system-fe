@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { mapCriteriaAreas, type CriteriaAreaModel } from "@/app/admin/criteria/areas";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
@@ -29,6 +29,7 @@ type RowDraft = {
   s: string;
   a: string;
   b: string;
+  hasSaved: boolean;
 };
 
 const columns = [
@@ -38,6 +39,7 @@ const columns = [
   { caption: "A", className: "px-gutter-sm text-right" },
   { caption: "B", className: "px-gutter-sm text-right" },
   { caption: "미달성", className: "px-gutter-md text-right" },
+  { caption: "삭제", className: "px-gutter-sm text-center" },
 ];
 
 export default function GradeBandsDialog() {
@@ -51,73 +53,90 @@ export default function GradeBandsDialog() {
   const [rows, setRows] = useState<RowDraft[]>([]);
   const [loading, setLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deletingAreaId, setDeletingAreaId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        const [tree, thresholds] = await Promise.all([
-          criteriaApi.getTree({ year: activeYear, grade }),
-          criteriaApi.getThresholds({ year: activeYear, grade }).catch(() => [] as ThresholdView[]),
-        ]);
-        if (!active) return;
+  const loadThresholds = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [tree, thresholds] = await Promise.all([
+        criteriaApi.getTree({ year: activeYear, grade }),
+        criteriaApi.getThresholds({ year: activeYear, grade }).catch(() => [] as ThresholdView[]),
+      ]);
 
-        const areas: CriteriaAreaModel[] = mapCriteriaAreas(
-          tree.areas as Array<Record<string, unknown>>,
-        );
-        const byArea = new Map<number, ThresholdView>();
-        for (const item of thresholds) {
-          byArea.set(item.area_id, item);
-        }
+      const areas: CriteriaAreaModel[] = mapCriteriaAreas(
+        tree.areas as Array<Record<string, unknown>>,
+      );
+      const byArea = new Map<number, ThresholdView>();
+      for (const item of thresholds) {
+        byArea.set(item.area_id, item);
+      }
 
-        const hasAnyRaw = thresholds.some(
-          (t) => t.s_min_score != null && t.a_min_score != null && t.b_min_score != null,
-        );
-        const resolvedMode: ThresholdMode = thresholds.length > 0 && !hasAnyRaw ? "PERCENT" : "RAW_SCORE";
-        setMode(resolvedMode);
+      const hasAnyRaw = thresholds.some(
+        (t) => t.s_min_score != null && t.a_min_score != null && t.b_min_score != null,
+      );
+      const resolvedMode: ThresholdMode = thresholds.length > 0 && !hasAnyRaw ? "PERCENT" : "RAW_SCORE";
+      setMode(resolvedMode);
 
-        setRows(
-          areas.map((area) => {
-            const t = byArea.get(area.area_id);
-            if (resolvedMode === "RAW_SCORE") {
-              const s = t?.s_min_score ?? Math.round((area.max_score * (t?.s_threshold_pct ?? 90)) / 100);
-              const a = t?.a_min_score ?? Math.round((area.max_score * (t?.a_threshold_pct ?? 80)) / 100);
-              const b = t?.b_min_score ?? Math.round((area.max_score * (t?.b_threshold_pct ?? 70)) / 100);
-              return {
-                area_id: area.area_id,
-                area_name: area.name,
-                max_score: area.max_score,
-                s: String(s),
-                a: String(a),
-                b: String(b),
-              };
-            }
+      setRows(
+        areas.map((area) => {
+          const t = byArea.get(area.area_id);
+          const hasSaved = Boolean(t);
+          if (resolvedMode === "RAW_SCORE") {
+            const s = t?.s_min_score ?? Math.round((area.max_score * (t?.s_threshold_pct ?? 90)) / 100);
+            const a = t?.a_min_score ?? Math.round((area.max_score * (t?.a_threshold_pct ?? 80)) / 100);
+            const b = t?.b_min_score ?? Math.round((area.max_score * (t?.b_threshold_pct ?? 70)) / 100);
             return {
               area_id: area.area_id,
               area_name: area.name,
               max_score: area.max_score,
-              s: String(t?.s_threshold_pct ?? 90),
-              a: String(t?.a_threshold_pct ?? 80),
-              b: String(t?.b_threshold_pct ?? 70),
+              s: String(s),
+              a: String(a),
+              b: String(b),
+              hasSaved,
             };
-          }),
-        );
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "등급 급간 정보를 불러오지 못했습니다.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
+          }
+          return {
+            area_id: area.area_id,
+            area_name: area.name,
+            max_score: area.max_score,
+            s: String(t?.s_threshold_pct ?? 90),
+            a: String(t?.a_threshold_pct ?? 80),
+            b: String(t?.b_threshold_pct ?? 70),
+            hasSaved,
+          };
+        }),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "등급 급간 정보를 불러오지 못했습니다.");
+    } finally {
+      setLoading(false);
     }
-    void load();
-    return () => {
-      active = false;
-    };
   }, [activeYear, grade]);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      void loadThresholds();
+    });
+  }, [loadThresholds]);
+
+  async function handleDeleteThreshold(row: RowDraft) {
+    if (!window.confirm(`${activeYear}학년도 ${grade}학년 「${row.area_name}」 급간 설정을 삭제할까요?`)) {
+      return;
+    }
+    setDeletingAreaId(row.area_id);
+    setError(null);
+    try {
+      await criteriaApi.deleteThreshold(row.area_id, { year: activeYear, grade });
+      await loadThresholds();
+      await data.onSaved?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "등급 급간 삭제 중 오류가 발생했습니다.");
+    } finally {
+      setDeletingAreaId(null);
+    }
+  }
 
   function handleModeChange(nextMode: ThresholdMode) {
     if (nextMode === mode) return;
@@ -309,6 +328,20 @@ export default function GradeBandsDialog() {
                       <td className="px-gutter-md py-gutter-xs text-right font-body text-body-sm text-error tabular-nums whitespace-nowrap">
                         {item.b || "0"}
                         {unit} 미만
+                      </td>
+                      <td className="px-gutter-sm py-gutter-xs text-center whitespace-nowrap">
+                        {item.hasSaved ? (
+                          <button
+                            type="button"
+                            disabled={deletingAreaId === item.area_id || isSubmitting}
+                            onClick={() => void handleDeleteThreshold(item)}
+                            className="px-gutter-xs py-0.5 rounded-sm font-label text-label-sm text-error hover:bg-error-container/50 disabled:opacity-50"
+                          >
+                            {deletingAreaId === item.area_id ? "삭제 중" : "삭제"}
+                          </button>
+                        ) : (
+                          <span className="font-label text-label-sm text-on-surface-variant">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}

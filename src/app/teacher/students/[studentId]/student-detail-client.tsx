@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { StatCard, type Stat } from "@/components/ui/stat-card";
-import { studentApi, teacherApi, useAcademicYear } from "@/lib/api";
+import { pointsApi, studentApi, teacherApi, useAcademicYear } from "@/lib/api";
+import type { PointView } from "@/lib/api/endpoints/points";
 import type { StudentSubmissionRow } from "@/lib/api/endpoints/student";
+import { formatKstDate } from "@/app/student/certification";
 import { formatStudentCode } from "../students";
 import { mapSubmissionActivities } from "./activities";
 
@@ -40,6 +42,7 @@ export function StudentDetailClient({ studentId }: { studentId: number }) {
   const { open } = useDialog();
   const [detail, setDetail] = useState<TeacherStudentDetailResponse | null>(null);
   const [submissions, setSubmissions] = useState<StudentSubmissionRow[]>([]);
+  const [points, setPoints] = useState<PointView[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,14 +54,18 @@ export function StudentDetailClient({ studentId }: { studentId: number }) {
     setLoading(true);
     setError(null);
     try {
-      const [detailRes, subRes] = await Promise.all([
+      const [detailRes, subRes, pointsRes] = await Promise.all([
         teacherApi.studentDetail(studentId) as unknown as Promise<TeacherStudentDetailResponse>,
         studentApi.submissions(studentId, { year, page: 1, size: 50 }).catch(() => ({
           data: { total: 0, items: [] as StudentSubmissionRow[] },
         })),
+        pointsApi.list({ year, student_id: studentId, page: 1, size: 20 }).catch(() => ({
+          data: { total: 0, items: [] as PointView[] },
+        })),
       ]);
       setDetail(detailRes);
       setSubmissions(subRes.data?.items ?? []);
+      setPoints(pointsRes.data?.items ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "학생 상세 정보를 불러오지 못했습니다.");
     } finally {
@@ -272,6 +279,91 @@ export function StudentDetailClient({ studentId }: { studentId: number }) {
         ) : (
           <p className="font-body text-body-md text-on-surface-variant">
             등록된 증빙 내역이 없습니다.
+          </p>
+        )}
+      </Card>
+
+      <Card aria-label="상벌점 내역" className="gap-gutter-sm overflow-x-auto">
+        <CardHeader title="상벌점 내역">
+          <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+            {points.length}건
+          </span>
+        </CardHeader>
+        {points.length > 0 ? (
+          <table className="w-full border-collapse text-left">
+            <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
+              <tr>
+                <th
+                  scope="col"
+                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap"
+                >
+                  발생일
+                </th>
+                <th
+                  scope="col"
+                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap"
+                >
+                  구분
+                </th>
+                <th
+                  scope="col"
+                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant"
+                >
+                  항목 / 사유
+                </th>
+                <th
+                  scope="col"
+                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant text-right whitespace-nowrap"
+                >
+                  점수
+                </th>
+                <th
+                  scope="col"
+                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap"
+                >
+                  부여 교사
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-outline-variant/30 tabular-nums">
+              {points.map((pt) => {
+                const isMerit = pt.type === "MERIT";
+                return (
+                  <tr key={pt.point_id}>
+                    <td className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant whitespace-nowrap">
+                      {formatKstDate(pt.occurred_at)}
+                    </td>
+                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
+                      <Badge tone={isMerit ? "success" : "error"} size="sm">
+                        {isMerit ? "상점" : "벌점"}
+                      </Badge>
+                    </td>
+                    <td className="px-gutter-sm py-gutter-sm">
+                      <div className="font-title text-label-lg text-on-surface">
+                        {pt.rule_name ?? "상벌점"}
+                      </div>
+                      <div className="font-body text-body-sm text-on-surface-variant">
+                        {pt.reason}
+                      </div>
+                    </td>
+                    <td
+                      className={`px-gutter-sm py-gutter-sm text-right font-title text-title-md whitespace-nowrap ${
+                        isMerit ? "text-success" : "text-error"
+                      }`}
+                    >
+                      {pt.points > 0 ? `+${pt.points}` : pt.points}점
+                    </td>
+                    <td className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant whitespace-nowrap">
+                      {pt.assigned_by_name ?? "관리자"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        ) : (
+          <p className="font-body text-body-md text-on-surface-variant">
+            등록된 상벌점 내역이 없습니다.
           </p>
         )}
       </Card>
