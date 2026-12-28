@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 export const dialogRegistry = {
   "appeal-create": dynamic(() => import("./appeal-create-dialog")),
   "appeal-review": dynamic(() => import("./appeal-review-dialog")),
+  "area-create": dynamic(() => import("./area-create-dialog")),
   "area-edit": dynamic(() => import("./area-edit-dialog")),
   "award-register": dynamic(() => import("./award-register-dialog")),
   "batch-progress": dynamic(() => import("./batch-progress-dialog")),
@@ -38,7 +39,9 @@ export const dialogRegistry = {
   "score-recalculate": dynamic(() => import("./score-recalculate-dialog")),
   "session-expired": dynamic(() => import("./session-expired-dialog")),
   "stats-export": dynamic(() => import("./stats-export-dialog")),
+  "student-create": dynamic(() => import("./student-create-dialog")),
   "submission-excel-import": dynamic(() => import("./submission-excel-import-dialog")),
+  "teacher-create": dynamic(() => import("./teacher-create-dialog")),
   "temp-item-create": dynamic(() => import("./temp-item-create-dialog")),
   "terms-view": dynamic(() => import("./terms-view-dialog")),
   "volunteer-apply": dynamic(() => import("./volunteer-apply-dialog")),

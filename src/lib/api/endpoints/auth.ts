@@ -58,7 +58,7 @@ export type ForgotPasswordInput = {
 
 export type RegisterInput = {
   invitation_code?: string;
-  id: string;
+  id?: string;
   password: string;
   name: string;
   email: string;

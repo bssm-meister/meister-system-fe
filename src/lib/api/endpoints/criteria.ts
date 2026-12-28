@@ -1,6 +1,16 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "../client";
 import type { Codebook, ThresholdMode, YearStatus, YearView } from "../types";
 
+export type AreaCreateInput = {
+  name: string;
+  grade?: number;
+  max_score: number;
+  weight?: number;
+  ratio?: number;
+  display_order?: number;
+  description?: string | null;
+};
+
 export type AreaUpdateInput = {
   name?: string;
   weight?: number;
@@ -162,11 +172,33 @@ export const criteriaApi = {
   copyFromYear: (targetYear: number, sourceYear: number) =>
     apiPost<CopyYearResult>(`/years/${targetYear}/copy-from/${sourceYear}`),
 
-  getTree: (query?: { year?: number; grade?: number; include_inactive?: boolean }) =>
-    apiGet<CriteriaTree>("/criteria", query),
+  getTree: async (query?: { year?: number; grade?: number; include_inactive?: boolean }): Promise<CriteriaTree> => {
+    const raw = await apiGet<CriteriaTree | CriteriaArea[]>("/criteria", query);
+    const normalizeArea = (area: CriteriaArea): CriteriaArea => ({
+      ...area,
+      name: area.name ?? area.area_name ?? "",
+    });
+    if (Array.isArray(raw)) {
+      return {
+        year: query?.year ?? 0,
+        grade: query?.grade,
+        areas: raw.map(normalizeArea),
+      };
+    }
+    return {
+      ...raw,
+      areas: Array.isArray(raw?.areas) ? raw.areas.map(normalizeArea) : [],
+    };
+  },
+
+  createArea: (year: number, body: AreaCreateInput) =>
+    apiPost<CriteriaArea>(`/years/${year}/criteria/areas`, body),
 
   updateArea: (areaId: number, body: AreaUpdateInput) =>
     apiPatch<CriteriaArea>(`/criteria/areas/${areaId}`, body),
+
+  deleteArea: (areaId: number) =>
+    apiDelete<unknown>(`/criteria/areas/${areaId}`),
 
   updateAreaWeights: (year: number, grade: number, body: AreaWeightBatchInput) =>
     apiPatch<unknown>(`/years/${year}/criteria/areas/weights`, body, { query: { grade } }),

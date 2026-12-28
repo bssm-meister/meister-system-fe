@@ -30,7 +30,7 @@ export const roles: Record<Role, RoleConfig> = {
     home: "/student",
     nav: [
       { href: "/student", label: "내 현황", icon: "dashboard", tab: "내 현황" },
-      { href: "/student/evidence", label: "증빙 내역", icon: "fact_check", badge: 1, tab: "증빙" },
+      { href: "/student/evidence", label: "증빙 내역", icon: "fact_check", tab: "증빙" },
       { href: "/student/volunteer", label: "봉사시간", icon: "volunteer_activism", tab: "봉사" },
       { href: "/student/points", label: "상벌점", icon: "stars", tab: "상벌점" },
       { href: "/student/ai", label: "AI 인증 코치", icon: "smart_toy", tab: "AI" },
@@ -44,7 +44,7 @@ export const roles: Record<Role, RoleConfig> = {
     home: "/teacher",
     nav: [
       { href: "/teacher", label: "대시보드", icon: "dashboard", tab: "대시보드" },
-      { href: "/teacher/evidence", label: "증빙 심사", icon: "fact_check", badge: 12, tab: "심사" },
+      { href: "/teacher/evidence", label: "증빙 심사", icon: "fact_check", tab: "심사" },
       { href: "/teacher/volunteer", label: "봉사시간", icon: "volunteer_activism", tab: "봉사" },
       { href: "/teacher/students", label: "담당 학생", icon: "groups", tab: "학생" },
       { href: "/teacher/points", label: "상벌점 관리", icon: "stars" },
@@ -64,6 +64,7 @@ export const roles: Record<Role, RoleConfig> = {
       { href: "/admin/criteria", label: "인증 기준", icon: "tune", tab: "기준" },
       { href: "/admin/promotion", label: "진급·졸업", icon: "school", tab: "진급" },
       { href: "/admin/users", label: "사용자·명단", icon: "manage_accounts", tab: "사용자" },
+      { href: "/admin/points", label: "상벌점 관리", icon: "stars" },
       { href: "/admin/import", label: "일괄 등록", icon: "upload_file" },
       { href: "/admin/audit", label: "감사 로그", icon: "history" },
       { href: "/admin/ai", label: "AI 분석", icon: "smart_toy" },
