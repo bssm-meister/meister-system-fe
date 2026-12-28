@@ -16,12 +16,40 @@ import type { YearStatus } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import {
   describeGradeBands,
+  formatRates,
   mapCriteriaAreas,
+  normalizeRuleTable,
   toScoringTypeName,
   type CriteriaAreaModel,
   type CriteriaItemModel,
 } from "./areas";
 import { ItemForm } from "./item-form";
+
+function summarizeItemScoring(item: CriteriaItemModel): string {
+  const cfg = item.rule_config;
+  if (item.scoring_type === 2) {
+    return `회차 ${formatRates(cfg)}%`;
+  }
+  if (item.scoring_type === 3 || item.scoring_type === 8) {
+    const rows = normalizeRuleTable(cfg?.table ?? cfg?.rubric ?? cfg?.brackets);
+    if (rows.length > 0) {
+      const preview = rows
+        .slice(0, 3)
+        .map((row) => `${row.label} ${row.score}`)
+        .join(" / ");
+      return rows.length > 3 ? `${preview} 외 ${rows.length - 3}` : preview;
+    }
+  }
+  const single = cfg?.fixed_score ?? cfg?.score ?? cfg?.base_score;
+  if (single !== undefined && single !== null && Number.isFinite(Number(single))) {
+    return `기본 ${Number(single)}점`;
+  }
+  const unit = cfg?.unit_score ?? cfg?.unit_rate ?? cfg?.score_per_count;
+  if (unit !== undefined && unit !== null && Number.isFinite(Number(unit))) {
+    return `단위 ${Number(unit)}점`;
+  }
+  return item.requires_evidence ? "증빙 필수" : "증빙 선택";
+}
 
 const headClass =
   "px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap";
@@ -139,8 +167,40 @@ export function CriteriaWorkspace() {
     });
   }
 
+  function handleCreateArea() {
+    open("area-create" as never, {
+      data: {
+        year,
+        defaultGrade: grade,
+        onSaved: async (createdAreaId: number) => {
+          await loadTree();
+          setSelectedAreaId(createdAreaId);
+          setSelectedItemId(null);
+        },
+      },
+    });
+  }
+
+  function handleDeleteArea() {
+    if (!area) return;
+    const targetArea = area;
+    open("delete-confirm", {
+      data: {
+        target: `「${targetArea.name}」 영역`,
+        description: `「${targetArea.name}」 영역과 하위 평가 항목·급간 설정을 삭제합니다. 제출된 실적이나 상벌점 연계가 있으면 삭제되지 않습니다.`,
+      },
+      onSubmit: async () => {
+        await criteriaApi.deleteArea(targetArea.area_id);
+        setSelectedAreaId(null);
+        setSelectedItemId(null);
+        await loadTree();
+      },
+    });
+  }
+
   const displayYears = years.length > 0 ? years : [year];
   const selectedYearMeta = yearItems.find((y) => y.year === year);
+  const isClosedYear = selectedYearMeta?.status === "CLOSED";
 
   return (
     <>
@@ -260,47 +320,77 @@ export function CriteriaWorkspace() {
             <option value={3}>3학년</option>
           </select>
           <ul className="flex lg:flex-col gap-1 max-lg:overflow-x-auto max-lg:pb-1">
-            {areas.map((candidate) => {
-              const current = candidate.area_id === area?.area_id;
-              return (
-                <li key={candidate.area_id} className="shrink-0">
-                  <button
-                    type="button"
-                    aria-current={current}
-                    onClick={() => selectArea(candidate)}
-                    className={cn(
-                      "w-full flex items-center justify-between gap-gutter-xs px-gutter-sm py-gutter-sm rounded-sm lg:rounded-md whitespace-nowrap transition-colors",
-                      current
-                        ? "font-title text-title-md bg-primary-soft text-primary"
-                        : "font-body text-body-md text-on-surface hover:bg-surface-container-low",
-                    )}
-                  >
-                    <span className="truncate">{candidate.name}</span>
-                    <span className="font-label text-label-md tabular-nums">
-                      {candidate.max_score}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {areas.length === 0 ? (
+              <li className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant">
+                {loading ? "영역 불러오는 중..." : "등록된 영역이 없습니다."}
+              </li>
+            ) : (
+              areas.map((candidate) => {
+                const current = candidate.area_id === area?.area_id;
+                return (
+                  <li key={candidate.area_id} className="shrink-0">
+                    <button
+                      type="button"
+                      aria-current={current}
+                      onClick={() => selectArea(candidate)}
+                      className={cn(
+                        "w-full flex items-center justify-between gap-gutter-xs px-gutter-sm py-gutter-sm rounded-sm lg:rounded-md whitespace-nowrap transition-colors",
+                        current
+                          ? "font-title text-title-md bg-primary-soft text-primary"
+                          : "font-body text-body-md text-on-surface hover:bg-surface-container-low",
+                      )}
+                    >
+                      <span className="truncate">{candidate.name}</span>
+                      <span className="font-label text-label-md tabular-nums">
+                        {candidate.max_score}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })
+            )}
           </ul>
-          {area ? (
-            <DialogButton
-              dialog="area-edit"
-              dialogData={{
-                areaId: area.area_id,
-                name: area.name,
-                maxScore: area.max_score,
-                ratio: area.ratio,
-                description: area.description,
-                onSaved: loadTree,
-              }}
-              className="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md text-primary hover:bg-primary-soft font-label text-label-md"
+          <div className="flex flex-col gap-1 pt-gutter-xs border-t border-outline-variant/30">
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={isClosedYear}
+              onClick={handleCreateArea}
+              className="w-full justify-center gap-gutter-xs"
             >
-              <Icon name="edit" className="text-[16px]" />
-              <span>선택 영역 수정</span>
-            </DialogButton>
-          ) : null}
+              <Icon name="add" className="text-[16px] text-primary" />
+              <span>영역 추가</span>
+            </Button>
+            {area ? (
+              <>
+                <DialogButton
+                  dialog="area-edit"
+                  dialogData={{
+                    areaId: area.area_id,
+                    name: area.name,
+                    maxScore: area.max_score,
+                    ratio: area.ratio,
+                    description: area.description,
+                    onSaved: loadTree,
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md text-primary hover:bg-primary-soft font-label text-label-md"
+                >
+                  <Icon name="edit" className="text-[16px]" />
+                  <span>선택 영역 수정</span>
+                </DialogButton>
+                <Button
+                  variant="dangerText"
+                  size="sm"
+                  disabled={isClosedYear}
+                  onClick={handleDeleteArea}
+                  className="w-full justify-center gap-gutter-xs"
+                >
+                  <Icon name="delete" className="text-[16px]" />
+                  <span>선택 영역 삭제</span>
+                </Button>
+              </>
+            ) : null}
+          </div>
         </section>
 
         <section
@@ -318,9 +408,10 @@ export function CriteriaWorkspace() {
             </h2>
             {area ? (
               <Button
-                variant="secondary"
+                variant="primary"
                 size="sm"
                 label="md"
+                disabled={isClosedYear}
                 onClick={() =>
                   open("item-edit", {
                     data: {
@@ -334,7 +425,7 @@ export function CriteriaWorkspace() {
                 }
                 className="gap-gutter-xs"
               >
-                <Icon name="add" className="text-[16px] text-primary" />
+                <Icon name="add" className="text-[16px]" />
                 항목 추가
               </Button>
             ) : null}
@@ -350,7 +441,7 @@ export function CriteriaWorkspace() {
                     {item.name}
                   </span>
                 }
-                caption={`${toScoringTypeName(item.scoring_type)} · 상한 ${item.max_score}`}
+                caption={`${toScoringTypeName(item.scoring_type)} · 상한 ${item.max_score}점 · ${summarizeItemScoring(item)}`}
                 trailing={
                   <Badge tone={item.is_active ? "success" : "neutral"} size="sm">
                     {item.is_active ? "활성" : "비활성"}
@@ -375,6 +466,9 @@ export function CriteriaWorkspace() {
                   <th scope="col" className={headClass}>
                     배점 유형
                   </th>
+                  <th scope="col" className={headClass}>
+                    배점 요약
+                  </th>
                   <th scope="col" className={cn(headClass, "text-right")}>
                     상한
                   </th>
@@ -388,9 +482,11 @@ export function CriteriaWorkspace() {
               </thead>
               <tbody className="divide-y divide-outline-variant/30">
                 {loading ? (
-                  <EmptyRow colSpan={5}>기준표를 불러오는 중...</EmptyRow>
-                ) : !area || area.items.length === 0 ? (
-                  <EmptyRow colSpan={5}>등록된 평가 항목이 없습니다.</EmptyRow>
+                  <EmptyRow colSpan={6}>기준표를 불러오는 중...</EmptyRow>
+                ) : !area ? (
+                  <EmptyRow colSpan={6}>왼쪽에서 영역을 추가하거나 선택하세요.</EmptyRow>
+                ) : area.items.length === 0 ? (
+                  <EmptyRow colSpan={6}>등록된 평가 항목이 없습니다. 항목 추가로 등록하세요.</EmptyRow>
                 ) : (
                   area.items.map((item) => {
                     const textClass = item.is_active ? "text-on-surface" : "text-on-surface-variant";
@@ -412,6 +508,9 @@ export function CriteriaWorkspace() {
                           >
                             {item.scoring_type} · {toScoringTypeName(item.scoring_type)}
                           </code>
+                        </td>
+                        <td className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant max-w-[240px] truncate tabular-nums">
+                          {summarizeItemScoring(item)}
                         </td>
                         <td
                           className={cn(

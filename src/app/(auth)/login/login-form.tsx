@@ -35,7 +35,7 @@ export function LoginForm() {
     : passwordReset
       ? "비밀번호가 재설정되었습니다. 새 비밀번호로 로그인해 주세요."
       : registered
-        ? "회원가입이 완료되었습니다. 가입한 아이디로 로그인해 주세요."
+        ? "회원가입이 완료되었습니다. 가입한 이메일(또는 아이디)로 로그인해 주세요."
         : null;
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -46,7 +46,7 @@ export function LoginForm() {
     const username = String(formData.get("username") ?? "").trim();
     const password = String(formData.get("password") ?? "");
     if (!username || !password) {
-      setErrorMessage("아이디와 비밀번호를 모두 입력해 주세요.");
+      setErrorMessage("이메일(또는 아이디)과 비밀번호를 모두 입력해 주세요.");
       return;
     }
 
@@ -88,9 +88,9 @@ export function LoginForm() {
       <TextField
         id="login-id"
         name="username"
-        label="아이디"
+        label="이메일 (또는 아이디)"
         autoComplete="username"
-        placeholder="학번, 아이디 또는 이메일"
+        placeholder="example@bssm.hs.kr"
         required
         onChange={() => {
           if (errorMessage) setErrorMessage(null);

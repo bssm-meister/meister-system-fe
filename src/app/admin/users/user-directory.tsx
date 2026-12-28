@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import StudentCreateDialog from "@/components/dialogs/student-create-dialog";
+import TeacherCreateDialog from "@/components/dialogs/teacher-create-dialog";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle } from "@/components/shell/page-layout";
 import { usePanelScroll } from "@/components/shell/use-panel-scroll";
@@ -72,6 +74,8 @@ export function UserDirectory() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [teacherModalOpen, setTeacherModalOpen] = useState(false);
   const { panelRef, scrollToPanel } = usePanelScroll();
 
   const currentTab = tabs[tab] ?? tabs[0];
@@ -192,21 +196,43 @@ export function UserDirectory() {
               />
             </div>
           </div>
-          {currentTab.mode === "users" ? (
-            <form onSubmit={handleSearchSubmit} className="flex items-center gap-gutter-xs">
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="이름·아이디 검색"
-                aria-label="사용자 검색"
-                className="min-h-10 px-gutter-md rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
-              />
-              <Button type="submit" variant="secondary" size="compact">
-                검색
-              </Button>
-            </form>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-gutter-xs">
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              onClick={() => setStudentModalOpen(true)}
+              className="gap-gutter-xs"
+            >
+              <Icon name="person_add" className="text-[18px]" />
+              학생 등록
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              onClick={() => setTeacherModalOpen(true)}
+              className="gap-gutter-xs"
+            >
+              <Icon name="badge" className="text-[18px]" />
+              교사 등록
+            </Button>
+            {currentTab.mode === "users" ? (
+              <form onSubmit={handleSearchSubmit} className="flex items-center gap-gutter-xs">
+                <input
+                  type="search"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="이름·아이디 검색"
+                  aria-label="사용자 검색"
+                  className="min-h-10 px-gutter-md rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
+                />
+                <Button type="submit" variant="secondary" size="compact">
+                  검색
+                </Button>
+              </form>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -474,6 +500,32 @@ export function UserDirectory() {
           ) : null}
         </div>
       )}
+      {studentModalOpen ? (
+        <StudentCreateDialog
+          onClose={() => setStudentModalOpen(false)}
+          onCreated={() => {
+            if (currentTab.mode !== "users") {
+              setTab(0);
+              setPage(1);
+            } else {
+              void loadUsers();
+            }
+          }}
+        />
+      ) : null}
+      {teacherModalOpen ? (
+        <TeacherCreateDialog
+          onClose={() => setTeacherModalOpen(false)}
+          onCreated={() => {
+            if (currentTab.mode !== "users") {
+              setTab(0);
+              setPage(1);
+            } else {
+              void loadUsers();
+            }
+          }}
+        />
+      ) : null}
     </>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { formatAnalysisSourceLabel } from "@/components/ai/chat-panel";
+import { MarkdownDoc } from "@/components/legal/markdown-doc";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -147,9 +149,17 @@ export function AiAnalysis() {
               학년도 요약 리포트
             </h2>
             {report ? (
-              <Badge tone={report.fallback_used ? "warning" : "serenity"} size="sm">
-                {report.analysis_source}
-              </Badge>
+              (() => {
+                const badge = formatAnalysisSourceLabel(
+                  report.analysis_source,
+                  report.fallback_used,
+                );
+                return (
+                  <Badge tone={badge.tone} size="sm">
+                    {badge.label}
+                  </Badge>
+                );
+              })()
             ) : null}
           </div>
           <Button
@@ -163,8 +173,8 @@ export function AiAnalysis() {
         </div>
 
         {report ? (
-          <div className="rounded-md bg-surface-container-low p-gutter-md font-body text-body-md text-on-surface whitespace-pre-wrap text-pretty">
-            {report.report_markdown}
+          <div className="rounded-md bg-surface-container-low p-gutter-md lg:p-gutter-lg border border-outline-variant/30">
+            <MarkdownDoc markdown={report.report_markdown} compact />
           </div>
         ) : (
           <p className="font-body text-body-sm text-on-surface-variant">
@@ -192,9 +202,17 @@ export function AiAnalysis() {
                 <Badge tone="pending" className="tabular-nums">
                   탐지 {audit.anomaly_count}건
                 </Badge>
-                <Badge tone={audit.fallback_used ? "warning" : "serenity"} size="sm">
-                  {audit.analysis_source}
-                </Badge>
+                {(() => {
+                  const badge = formatAnalysisSourceLabel(
+                    audit.analysis_source,
+                    audit.fallback_used,
+                  );
+                  return (
+                    <Badge tone={badge.tone} size="sm">
+                      {badge.label}
+                    </Badge>
+                  );
+                })()}
               </>
             ) : null}
           </div>
@@ -235,9 +253,7 @@ export function AiAnalysis() {
 
         {audit?.audit_analysis ? (
           <Card className="bg-surface-container-low">
-            <p className="font-body text-body-md text-on-surface whitespace-pre-wrap text-pretty">
-              {audit.audit_analysis}
-            </p>
+            <MarkdownDoc markdown={audit.audit_analysis} compact />
           </Card>
         ) : null}
 

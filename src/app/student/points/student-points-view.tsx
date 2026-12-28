@@ -17,9 +17,28 @@ const columns: Array<{ caption: string; className?: string }> = [
   { caption: "발생일", className: "whitespace-nowrap" },
   { caption: "구분", className: "whitespace-nowrap" },
   { caption: "생활규정 항목" },
+  { caption: "반영 영역", className: "whitespace-nowrap" },
+  { caption: "인증 반영 여부", className: "whitespace-nowrap" },
   { caption: "점수", className: "text-right whitespace-nowrap" },
   { caption: "부여 교사", className: "whitespace-nowrap" },
 ];
+
+type PointViewWithReflection = PointView & {
+  related_area?: string | null;
+  is_reflected?: boolean | null;
+};
+
+function getReflectedArea(item: PointViewWithReflection, rulesByName: Map<string, RuleView>): string {
+  if (item.related_area && item.related_area.trim()) return item.related_area.trim();
+  const matched = item.rule_name ? rulesByName.get(item.rule_name) : undefined;
+  if (matched?.related_area && matched.related_area.trim()) return matched.related_area.trim();
+  return "인성/직업의식";
+}
+
+function isPointReflected(item: PointViewWithReflection): boolean {
+  if (typeof item.is_reflected === "boolean") return item.is_reflected;
+  return Number.isFinite(item.points) && Math.abs(item.points) > 0;
+}
 
 const tileClasses = ["bg-primary-soft/60", "bg-error-container/60", "bg-surface-container-low"];
 
@@ -70,6 +89,11 @@ export function StudentPointsView() {
       cancelled = true;
     };
   }, [year, reloadKey]);
+
+  const rulesByName = new Map<string, RuleView>();
+  for (const rule of rules) {
+    rulesByName.set(rule.name, rule);
+  }
 
   const totalMerit = items
     .filter((item) => item.type === "MERIT")
@@ -188,23 +212,32 @@ export function StudentPointsView() {
             ) : items.length === 0 ? (
               <EmptyCard>부여된 상벌점 내역이 없습니다.</EmptyCard>
             ) : (
-              items.map((item) => (
-                <ListCard
-                  key={item.point_id}
-                  title={item.rule_name ?? item.reason}
-                  caption={`${item.occurred_at} · ${item.assigned_by_name ?? "교사"}`}
-                  trailing={
-                    <Badge
-                      tone={item.type === "MERIT" ? "primary" : "error"}
-                      size="sm"
-                      className="text-label-md! tabular-nums"
-                    >
-                      {item.type === "MERIT" ? "상점" : "벌점"}{" "}
-                      {formatScore(item.type, item.points)}
-                    </Badge>
-                  }
-                />
-              ))
+              items.map((item) => {
+                const area = getReflectedArea(item, rulesByName);
+                const reflected = isPointReflected(item);
+                return (
+                  <ListCard
+                    key={item.point_id}
+                    title={item.rule_name ?? item.reason}
+                    caption={`${item.occurred_at} · ${item.assigned_by_name ?? "교사"} · ${area}`}
+                    trailing={
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <Badge
+                          tone={item.type === "MERIT" ? "primary" : "error"}
+                          size="sm"
+                          className="text-label-md! tabular-nums"
+                        >
+                          {item.type === "MERIT" ? "상점" : "벌점"}{" "}
+                          {formatScore(item.type, item.points)}
+                        </Badge>
+                        <Badge tone={reflected ? "success" : "neutral"} size="sm">
+                          {reflected ? "인증 반영" : "미반영"}
+                        </Badge>
+                      </div>
+                    }
+                  />
+                );
+              })
             )}
           </div>
           <div className="max-lg:hidden">
@@ -231,40 +264,52 @@ export function StudentPointsView() {
                 ) : items.length === 0 ? (
                   <EmptyRow colSpan={columns.length}>부여된 상벌점 내역이 없습니다.</EmptyRow>
                 ) : (
-                  items.map((item) => (
-                    <tr
-                      key={item.point_id}
-                      className="hover:bg-surface-container-low/50 transition-colors duration-state-change"
-                    >
-                      <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">
-                        {item.occurred_at}
-                      </td>
-                      <td className="px-gutter-md py-gutter-md whitespace-nowrap">
-                        <Badge tone={item.type === "MERIT" ? "primary" : "error"}>
-                          {item.type === "MERIT" ? "상점" : "벌점"}
-                        </Badge>
-                      </td>
-                      <td className="px-gutter-md py-gutter-md font-title text-title-md text-on-surface">
-                        <div>{item.rule_name ?? item.reason}</div>
-                        {item.rule_name && item.reason ? (
-                          <div className="font-body text-body-sm text-on-surface-variant font-normal">
-                            {item.reason}
-                          </div>
-                        ) : null}
-                      </td>
-                      <td
-                        className={cn(
-                          "px-gutter-md py-gutter-md font-title text-title-md text-right tabular-nums whitespace-nowrap",
-                          item.type === "MERIT" ? "text-primary" : "text-error",
-                        )}
+                  items.map((item) => {
+                    const area = getReflectedArea(item, rulesByName);
+                    const reflected = isPointReflected(item);
+                    return (
+                      <tr
+                        key={item.point_id}
+                        className="hover:bg-surface-container-low/50 transition-colors duration-state-change"
                       >
-                        {formatScore(item.type, item.points)}
-                      </td>
-                      <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant whitespace-nowrap">
-                        {item.assigned_by_name ?? "—"}
-                      </td>
-                    </tr>
-                  ))
+                        <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">
+                          {item.occurred_at}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md whitespace-nowrap">
+                          <Badge tone={item.type === "MERIT" ? "primary" : "error"}>
+                            {item.type === "MERIT" ? "상점" : "벌점"}
+                          </Badge>
+                        </td>
+                        <td className="px-gutter-md py-gutter-md font-title text-title-md text-on-surface">
+                          <div>{item.rule_name ?? item.reason}</div>
+                          {item.rule_name && item.reason ? (
+                            <div className="font-body text-body-sm text-on-surface-variant font-normal">
+                              {item.reason}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant whitespace-nowrap">
+                          {area}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md whitespace-nowrap">
+                          <Badge tone={reflected ? "success" : "neutral"}>
+                            {reflected ? "반영" : "미반영"}
+                          </Badge>
+                        </td>
+                        <td
+                          className={cn(
+                            "px-gutter-md py-gutter-md font-title text-title-md text-right tabular-nums whitespace-nowrap",
+                            item.type === "MERIT" ? "text-primary" : "text-error",
+                          )}
+                        >
+                          {formatScore(item.type, item.points)}
+                        </td>
+                        <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant whitespace-nowrap">
+                          {item.assigned_by_name ?? "—"}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

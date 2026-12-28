@@ -9,7 +9,11 @@ export const metadata: Metadata = { title: "로그인" };
 
 export default function LoginPage() {
   return (
-    <AuthPage title="로그인" description="학교에서 받은 아이디로 로그인합니다." mobileHeader="hero">
+    <AuthPage
+      title="로그인"
+      description="학교 이메일 또는 아이디로 로그인합니다."
+      mobileHeader="hero"
+    >
       <Suspense fallback={null}>
         <LoginForm />
       </Suspense>

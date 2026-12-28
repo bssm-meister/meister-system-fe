@@ -23,6 +23,52 @@ export type AdminAccount = {
   created_at: string;
 };
 
+export type IssuedCredential = {
+  email: string;
+  name: string;
+  initial_password: string;
+  role?: string;
+  id?: string;
+  student_uid?: string;
+};
+
+export type CreatedAccountResult = AdminAccount & {
+  initial_password?: string | null;
+};
+
+export type BatchImportResult = {
+  total_rows?: number;
+  created_count?: number;
+  failed_count?: number;
+  academic_records_created?: number;
+  issued_credentials?: IssuedCredential[];
+  [key: string]: unknown;
+};
+
+export type CreateStudentInput = {
+  name: string;
+  student_uid: string;
+  grade: number;
+  class_no: number;
+  number: number;
+  target_year: number;
+  email?: string;
+  id?: string;
+  admission_year?: number;
+  initial_password?: string;
+};
+
+export type CreateTeacherInput = {
+  name: string;
+  email: string;
+  id?: string;
+  position?: TeacherPosition;
+  grade?: number | null;
+  class_no?: number | null;
+  year?: number;
+  initial_password?: string;
+};
+
 export type AdminUserPage = {
   total: number;
   items: AdminAccount[];
@@ -297,6 +343,10 @@ export const adminApi = {
   // 사용자 · 초대코드 · BE-1 권한 변경
   listUsers: (query?: AdminUsersQuery) =>
     apiGetEnvelope<AdminUserPage>("/admin/users", query),
+  createStudent: (body: CreateStudentInput) =>
+    apiPost<CreatedAccountResult>("/admin/users/students", body),
+  createTeacher: (body: CreateTeacherInput) =>
+    apiPost<CreatedAccountResult>("/admin/users/teachers", body),
   updateTeacherRole: (userUuid: string, body: TeacherRoleUpdateInput) =>
     apiPatch<TeacherRoleView>(`/admin/users/${userUuid}/teacher-role`, body),
   resetPassword: (userUuid: string, body?: AdminResetPasswordInput) =>
@@ -309,12 +359,12 @@ export const adminApi = {
     const form = new FormData();
     form.append("file", file);
     form.append("target_year", String(targetYear));
-    return apiPost<Record<string, unknown>>("/admin/users/batch/students", form);
+    return apiPost<BatchImportResult>("/admin/users/batch/students", form);
   },
   batchImportTeachers: (file: File) => {
     const form = new FormData();
     form.append("file", file);
-    return apiPost<Record<string, unknown>>("/admin/users/batch/teachers", form);
+    return apiPost<BatchImportResult>("/admin/users/batch/teachers", form);
   },
   listInvitations: (query?: PageQuery) =>
     apiGetEnvelope<InvitationInfo[]>("/admin/users/invitations", query),

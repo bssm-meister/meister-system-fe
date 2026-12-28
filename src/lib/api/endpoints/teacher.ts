@@ -11,6 +11,7 @@ export type TeacherStudentsQuery = PageQuery & {
   class_no?: number;
   search?: string;
   cert_status?: string;
+  scope?: "mine" | "all";
 };
 
 export type MonthlyEvaluationQuery = {

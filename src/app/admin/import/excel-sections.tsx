@@ -19,26 +19,36 @@ export type SessionBatchEntry = {
   unit: string;
 };
 
+type IssuedCredential = {
+  email: string;
+  name: string;
+  initial_password: string;
+  role?: string;
+  id?: string;
+  student_uid?: string;
+};
+
 type ImportSummary = {
   kind: string;
   total_rows: number;
   created_count: number;
   failed_count: number;
   academic_records_created?: number;
+  issued_credentials?: IssuedCredential[];
 };
 
 const templates: Array<{ name: string; file: string; headers: string; fields: string }> = [
   {
     name: "학생 명단 양식",
     file: "student_template.csv",
-    headers: "id,name,email,student_uid,grade,class_no,number,department,admission_year",
-    fields: "아이디 · 이름 · 이메일 · 학생고유번호 · 학년 · 반 · 번호",
+    headers: "email,name,student_uid,grade,class_no,number,id,department,admission_year",
+    fields: "이메일 · 이름 · 학생고유번호 · 학년 · 반 · 번호 · 아이디(선택)",
   },
   {
     name: "교사 명단 양식",
     file: "teacher_template.csv",
-    headers: "id,name,email",
-    fields: "아이디 · 이름 · 이메일",
+    headers: "email,name,id",
+    fields: "이메일 · 이름 · 아이디(선택)",
   },
   {
     name: "실적 일괄 등록 양식",
@@ -47,6 +57,32 @@ const templates: Array<{ name: string; file: string; headers: string; fields: st
     fields: "학생 ID · 점수 (.xlsx 저장 후 업로드)",
   },
 ];
+
+function escapeCsvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+function downloadCredentialsCsv(kind: string, credentials: IssuedCredential[]) {
+  const lines = [
+    "이름,이메일,초기비밀번호",
+    ...credentials.map((item) =>
+      [item.name, item.email, item.initial_password].map((v) => escapeCsvCell(String(v ?? ""))).join(","),
+    ),
+  ];
+  const blob = new Blob([`\uFEFF${lines.join("\n")}\n`], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = `${kind === "교사 명단" ? "teacher" : "student"}_initial_passwords.csv`;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function downloadCsvTemplate(filename: string, headers: string) {
   const blob = new Blob([`\uFEFF${headers}\n`], { type: "text/csv;charset=utf-8;" });
@@ -83,12 +119,16 @@ export function ExcelSections() {
         string,
         unknown
       >;
+      const rawCreds = Array.isArray(res.issued_credentials)
+        ? (res.issued_credentials as IssuedCredential[])
+        : undefined;
       setLastResult({
         kind: "학생 명단",
         total_rows: Number(res.total_rows ?? 0),
         created_count: Number(res.created_count ?? 0),
         failed_count: Number(res.failed_count ?? 0),
         academic_records_created: Number(res.academic_records_created ?? 0),
+        issued_credentials: rawCreds && rawCreds.length > 0 ? rawCreds : undefined,
       });
       setStudentFile(null);
     } catch (err) {
@@ -105,11 +145,15 @@ export function ExcelSections() {
     setLastResult(null);
     try {
       const res = (await adminApi.batchImportTeachers(teacherFile)) as Record<string, unknown>;
+      const rawCreds = Array.isArray(res.issued_credentials)
+        ? (res.issued_credentials as IssuedCredential[])
+        : undefined;
       setLastResult({
         kind: "교사 명단",
         total_rows: Number(res.total_rows ?? 0),
         created_count: Number(res.created_count ?? 0),
         failed_count: Number(res.failed_count ?? 0),
+        issued_credentials: rawCreds && rawCreds.length > 0 ? rawCreds : undefined,
       });
       setTeacherFile(null);
     } catch (err) {
@@ -212,12 +256,48 @@ export function ExcelSections() {
             </div>
           ) : null}
 
+          {lastResult?.issued_credentials && lastResult.issued_credentials.length > 0 ? (
+            <div
+              role="alert"
+              className="rounded-md bg-warning-container/70 text-on-warning-container px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm"
+            >
+              <div className="flex items-start gap-gutter-sm min-w-0">
+                <Icon name="warning" className="text-[18px] shrink-0 mt-0.5" />
+                <div className="flex flex-col gap-0.5 min-w-0">
+                  <span className="font-title text-label-lg tabular-nums">
+                    초기 비밀번호 {lastResult.issued_credentials.length}건 발급 완료
+                  </span>
+                  <span className="font-body text-body-sm text-pretty">
+                    페이지를 벗어나면 초기 비밀번호는 다시 조회할 수 없습니다. 지금 CSV를 내려받아
+                    안전하게 배포해 주세요. (첫 로그인 시 비밀번호 변경 필수)
+                  </span>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                size="compact"
+                onClick={() =>
+                  downloadCredentialsCsv(lastResult.kind, lastResult.issued_credentials ?? [])
+                }
+                className="gap-gutter-xs shrink-0"
+              >
+                <Icon name="download" className="text-[18px]" />
+                초기 비밀번호 CSV 다운로드
+              </Button>
+            </div>
+          ) : null}
+
           <div className="grid md:grid-cols-2 gap-gutter-md">
             <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
-              <span className="font-title text-title-md text-on-surface">학생 명단 일괄 등록</span>
+              <span className="font-title text-title-md text-on-surface">
+                신입생 · 학생 명단 일괄 등록
+              </span>
               <span className="font-body text-body-sm text-on-surface-variant">
-                진급·반편성에서는 포트폴리오 업로드 양식(.xlsx)도 자동 인식되며 불필요한 개인정보
-                열은 저장하지 않습니다.
+                <strong>NEIS 포트폴리오 업로드 양식(.xlsx)</strong>을 아이디·이메일 없이 그대로
+                올리면 사전 등록되어 <code className="font-mono">/signup</code>에서 이메일로 계정을
+                활성화할 수 있습니다. 불필요한 개인정보 열은 자동 제외되고 동명이인 번호{" "}
+                <code className="font-mono">(1)</code>는 자동 정리됩니다.
               </span>
               <label className="flex flex-col gap-1 font-label text-label-sm text-on-surface">
                 대상 학년도

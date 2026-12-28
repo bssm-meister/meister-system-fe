@@ -1,11 +1,37 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { mapCriteriaAreas, type CriteriaAreaModel } from "@/app/admin/criteria/areas";
+import {
+  SCORING_TYPE_BY_CODE,
+  formatRates,
+  mapCriteriaAreas,
+  normalizeRuleTable,
+  type CriteriaAreaModel,
+  type CriteriaItemModel,
+} from "@/app/admin/criteria/areas";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+
+function getRubricPreview(item: CriteriaItemModel): string | null {
+  const cfg = item.rule_config;
+  if (item.scoring_type === 2) {
+    return `회차별 반영 비율: ${formatRates(cfg)}%`;
+  }
+  if (item.scoring_type === 3 || item.scoring_type === 8) {
+    const rows = normalizeRuleTable(cfg?.table ?? cfg?.rubric ?? cfg?.brackets);
+    if (rows.length > 0) {
+      return rows.map((row) => `${row.label} ${row.score}점`).join(" · ");
+    }
+  }
+  const single = cfg?.fixed_score ?? cfg?.score ?? cfg?.base_score;
+  if (single !== undefined && single !== null && Number.isFinite(Number(single))) {
+    return `기본 배점: ${Number(single)}점`;
+  }
+  return null;
+}
 import {
   criteriaApi,
   normalizeDate,
@@ -33,6 +59,7 @@ export default function EvidenceSubmitDialog() {
   const [description, setDescription] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [confirmedMatch, setConfirmedMatch] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,11 +97,16 @@ export default function EvidenceSubmitDialog() {
   const currentArea = areas.find((a) => a.area_id === selectedAreaId) ?? areas[0];
   const currentItems = currentArea?.items ?? [];
   const currentItem = currentItems.find((i) => i.item_id === selectedItemId) ?? currentItems[0];
+  const rubricPreview = currentItem ? getRubricPreview(currentItem) : null;
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!selectedItemId) {
       setError("세부 평가 항목을 선택하세요.");
+      return;
+    }
+    if (!confirmedMatch) {
+      setError("선택한 영역·항목과 증빙 자료가 일치함을 확인해 주세요.");
       return;
     }
     const trimmedDetail = detail.trim();
@@ -145,6 +177,7 @@ export default function EvidenceSubmitDialog() {
                   setSelectedAreaId(nextAreaId);
                   const nextArea = areas.find((a) => a.area_id === nextAreaId);
                   setSelectedItemId(nextArea?.items[0]?.item_id ?? 0);
+                  setConfirmedMatch(false);
                 }}
                 className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
               >
@@ -162,7 +195,10 @@ export default function EvidenceSubmitDialog() {
               <select
                 id="sub-item"
                 value={selectedItemId}
-                onChange={(event) => setSelectedItemId(Number(event.target.value))}
+                onChange={(event) => {
+                  setSelectedItemId(Number(event.target.value));
+                  setConfirmedMatch(false);
+                }}
                 className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
               >
                 {currentItems.map((item) => (
@@ -173,6 +209,35 @@ export default function EvidenceSubmitDialog() {
               </select>
             </div>
           </div>
+          {currentArea && currentItem ? (
+            <div
+              role="note"
+              className="rounded-md bg-surface-container-low border border-outline-variant/40 p-gutter-md flex flex-col gap-gutter-xs"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-gutter-xs">
+                <div className="flex flex-wrap items-center gap-gutter-xs min-w-0">
+                  <Icon name="verified" className="text-[18px] text-primary shrink-0" />
+                  <span className="font-title text-title-sm text-on-surface truncate">
+                    {currentArea.name} › {currentItem.name}
+                  </span>
+                </div>
+                <Badge tone={currentItem.requires_evidence ? "warning" : "neutral"} size="sm">
+                  {currentItem.requires_evidence ? "증빙 필수" : "증빙 선택"}
+                </Badge>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-gutter-md gap-y-1 font-label text-label-md text-on-surface-variant tabular-nums">
+                <span>
+                  배점 유형: {currentItem.scoring_type} · {SCORING_TYPE_BY_CODE[currentItem.scoring_type]}
+                </span>
+                <span>상한 점수: {currentItem.max_score}점</span>
+              </div>
+              {rubricPreview ? (
+                <p className="font-body text-body-sm text-on-surface-variant text-pretty tabular-nums">
+                  {rubricPreview}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           <div className="grid md:grid-cols-3 gap-gutter-md">
             <div className="md:col-span-2 flex flex-col gap-gutter-xs">
               <label htmlFor="sub-title" className="font-label text-label-md text-on-surface">
@@ -260,11 +325,33 @@ export default function EvidenceSubmitDialog() {
               />
             </label>
           </div>
+          <label className="rounded-md bg-primary-soft/50 border border-primary/20 px-gutter-md py-gutter-sm flex items-start gap-gutter-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={confirmedMatch}
+              onChange={(event) => {
+                setConfirmedMatch(event.target.checked);
+                if (event.target.checked) setError(null);
+              }}
+              className="mt-0.5 rounded border-outline-variant text-primary focus:ring-primary"
+            />
+            <span className="font-body text-body-sm text-on-surface">
+              선택한 영역·항목({currentArea?.name ?? "영역"} › {currentItem?.name ?? "항목"})과
+              제출할 증빙 자료가 일치함을 확인했습니다.
+            </span>
+          </label>
           <DialogFooter>
             <Button variant="text" size="compact" pill closesDialog>
               취소
             </Button>
-            <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
+            <Button
+              variant="primary"
+              size="md"
+              pill
+              type="submit"
+              disabled={!confirmedMatch || !currentItem || isSubmitting || loading}
+              className="gap-gutter-sm"
+            >
               <Icon name="upload_file" className="text-[18px]" />
               {isSubmitting ? "제출 중..." : "제출"}
             </Button>
