@@ -16,39 +16,19 @@ import type { YearStatus } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import {
   describeGradeBands,
-  formatRates,
   mapCriteriaAreas,
-  normalizeRuleTable,
-  toScoringTypeName,
+  summarizeRuleConfig,
+  toScoringTypeLabel,
   type CriteriaAreaModel,
   type CriteriaItemModel,
 } from "./areas";
 import { ItemForm } from "./item-form";
 
 function summarizeItemScoring(item: CriteriaItemModel): string {
-  const cfg = item.rule_config;
-  if (item.scoring_type === 2) {
-    return `회차 ${formatRates(cfg)}%`;
-  }
-  if (item.scoring_type === 3 || item.scoring_type === 8) {
-    const rows = normalizeRuleTable(cfg?.table ?? cfg?.rubric ?? cfg?.brackets);
-    if (rows.length > 0) {
-      const preview = rows
-        .slice(0, 3)
-        .map((row) => `${row.label} ${row.score}`)
-        .join(" / ");
-      return rows.length > 3 ? `${preview} 외 ${rows.length - 3}` : preview;
-    }
-  }
-  const single = cfg?.fixed_score ?? cfg?.score ?? cfg?.base_score;
-  if (single !== undefined && single !== null && Number.isFinite(Number(single))) {
-    return `기본 ${Number(single)}점`;
-  }
-  const unit = cfg?.unit_score ?? cfg?.unit_rate ?? cfg?.score_per_count;
-  if (unit !== undefined && unit !== null && Number.isFinite(Number(unit))) {
-    return `단위 ${Number(unit)}점`;
-  }
-  return item.requires_evidence ? "증빙 필수" : "증빙 선택";
+  return (
+    summarizeRuleConfig(item.scoring_type, item.rule_config, item.max_score) ||
+    (item.requires_evidence ? "증빙 필수" : "증빙 선택")
+  );
 }
 
 const headClass =
@@ -463,7 +443,7 @@ export function CriteriaWorkspace() {
                     {item.name}
                   </span>
                 }
-                caption={`${toScoringTypeName(item.scoring_type)} · 상한 ${item.max_score}점 · ${summarizeItemScoring(item)}`}
+                caption={`${toScoringTypeLabel(item.scoring_type)} · 상한 ${item.max_score}점 · ${summarizeItemScoring(item)}`}
                 trailing={
                   <Badge tone={item.is_active ? "success" : "neutral"} size="sm">
                     {item.is_active ? "활성" : "비활성"}
@@ -522,14 +502,14 @@ export function CriteriaWorkspace() {
                           {item.name}
                         </td>
                         <td className={cellClass}>
-                          <code
+                          <span
                             className={cn(
-                              "inline-flex items-center px-1.5 py-0.5 rounded-sm bg-surface-container font-mono text-label-md",
+                              "inline-flex items-center px-1.5 py-0.5 rounded-sm bg-surface-container font-label text-label-md",
                               textClass,
                             )}
                           >
-                            {item.scoring_type} · {toScoringTypeName(item.scoring_type)}
-                          </code>
+                            {item.scoring_type} · {toScoringTypeLabel(item.scoring_type)}
+                          </span>
                         </td>
                         <td className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant max-w-[240px] truncate tabular-nums">
                           {summarizeItemScoring(item)}

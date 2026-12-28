@@ -2,19 +2,19 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
 import { Switch } from "@/components/ui/switch";
 import { apiPatch, parseNormalizedNumber } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import {
-  SCORING_TYPE_BY_CODE,
-  formatRates,
-  normalizeRuleTable,
-  parseRatesInput,
+  SCORING_TYPE_LABELS,
+  buildRuleConfigFromDraft,
+  createRuleConfigDraft,
+  validateRuleConfigDraft,
   type CriteriaItemModel,
-  type RuleTableRow,
+  type RuleConfigDraft,
   type ScoringTypeCode,
 } from "./areas";
+import { RuleConfigEditor } from "./rule-config-editor";
 
 const controlClass =
   "w-full min-h-10 lg:min-h-9 pl-gutter-sm py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-low text-on-surface focus:outline-hidden focus:ring-2 focus:ring-primary/40";
@@ -32,9 +32,8 @@ export function ItemForm({ item, onSaved, onDeactivate }: ItemFormProps) {
   const [scoringType, setScoringType] = useState<ScoringTypeCode>(item.scoring_type);
   const [maxScore, setMaxScore] = useState(String(item.max_score));
   const [targetGrade, setTargetGrade] = useState<number>(item.target_grade ?? 0);
-  const [ratios, setRatios] = useState(formatRates(item.rule_config));
-  const [tableRows, setTableRows] = useState<RuleTableRow[]>(() =>
-    normalizeRuleTable(item.rule_config?.table),
+  const [draft, setDraft] = useState<RuleConfigDraft>(() =>
+    createRuleConfigDraft(item.rule_config, item.max_score),
   );
   const [isActive, setIsActive] = useState(item.is_active);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,8 +44,7 @@ export function ItemForm({ item, onSaved, onDeactivate }: ItemFormProps) {
     setScoringType(item.scoring_type);
     setMaxScore(String(item.max_score));
     setTargetGrade(item.target_grade ?? 0);
-    setRatios(formatRates(item.rule_config));
-    setTableRows(normalizeRuleTable(item.rule_config?.table));
+    setDraft(createRuleConfigDraft(item.rule_config, item.max_score));
     setIsActive(item.is_active);
     setError(null);
   }
@@ -64,24 +62,13 @@ export function ItemForm({ item, onSaved, onDeactivate }: ItemFormProps) {
       return;
     }
 
-    const ruleConfig: Record<string, unknown> = {
-      ...(item.rule_config ?? {}),
-      type: SCORING_TYPE_BY_CODE[scoringType],
-      max_score: parsedMax,
-    };
-
-    if (scoringType === 2) {
-      const rates = parseRatesInput(ratios);
-      if (rates.length > 0) ruleConfig.rates = rates;
-    } else if (scoringType === 3 || scoringType === 8) {
-      // BE validate_rule_config: table은 반드시 list[dict]여야 한다.
-      ruleConfig.table = tableRows
-        .filter((row) => row.label.trim())
-        .map((row) => ({
-          label: row.label.trim(),
-          score: Number.isFinite(row.score) ? row.score : 0,
-        }));
+    const draftError = validateRuleConfigDraft(scoringType, draft);
+    if (draftError) {
+      setError(draftError);
+      return;
     }
+
+    const ruleConfig = buildRuleConfigFromDraft(scoringType, draft, parsedMax);
 
     setIsSubmitting(true);
     setError(null);
@@ -124,16 +111,16 @@ export function ItemForm({ item, onSaved, onDeactivate }: ItemFormProps) {
               className={cn(controlClass, "pr-gutter-sm font-body text-body-md")}
             />
           </Field>
-          <Field id="scoring-type" label="배점 유형 (1~8)" className="col-span-2">
+          <Field id="scoring-type" label="배점 유형" className="col-span-2">
             <select
               id="scoring-type"
               value={scoringType}
               onChange={(event) => setScoringType(Number(event.target.value) as ScoringTypeCode)}
-              className={cn(controlClass, "pr-gutter-lg font-mono text-label-md")}
+              className={cn(controlClass, "pr-gutter-lg font-body text-body-sm")}
             >
               {SCORING_CODES.map((code) => (
                 <option key={code} value={code}>
-                  {code} · {SCORING_TYPE_BY_CODE[code]}
+                  {code} · {SCORING_TYPE_LABELS[code]}
                 </option>
               ))}
             </select>
@@ -165,74 +152,14 @@ export function ItemForm({ item, onSaved, onDeactivate }: ItemFormProps) {
               <option value={3}>3학년 (3)</option>
             </select>
           </Field>
-          {scoringType === 2 ? (
-            <Field id="decay-ratios" label="회차별 반영 비율 (%)" className="col-span-2">
-              <input
-                id="decay-ratios"
-                type="text"
-                value={ratios}
-                onChange={(event) => setRatios(event.target.value)}
-                placeholder="100 · 50 · 25"
-                className={cn(controlClass, "pr-gutter-sm font-body text-body-md tabular-nums")}
-              />
-            </Field>
-          ) : null}
-          {scoringType === 3 || scoringType === 8 ? (
-            <div className="col-span-2 flex flex-col gap-1">
-              <div className="flex items-center justify-between">
-                <span className="font-label text-label-md text-on-surface-variant">
-                  배점표 (list[dict])
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setTableRows((prev) => [...prev, { label: "", score: 0 }])}
-                  className="inline-flex items-center gap-0.5 font-label text-label-sm text-primary hover:underline"
-                >
-                  <Icon name="add" className="text-[14px]" />
-                  추가
-                </button>
-              </div>
-              <div className="flex flex-col gap-1">
-                {tableRows.map((row, index) => (
-                  <div key={index} className="flex items-center gap-1">
-                    <input
-                      type="text"
-                      value={row.label}
-                      placeholder="등급명"
-                      onChange={(event) =>
-                        setTableRows((prev) =>
-                          prev.map((r, i) => (i === index ? { ...r, label: event.target.value } : r)),
-                        )
-                      }
-                      className="flex-1 min-w-0 px-2 py-1 rounded-sm border border-outline-variant/50 bg-surface-container-low font-body text-body-sm"
-                    />
-                    <input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={row.score}
-                      onChange={(event) =>
-                        setTableRows((prev) =>
-                          prev.map((r, i) =>
-                            i === index ? { ...r, score: Number(event.target.value) } : r,
-                          ),
-                        )
-                      }
-                      className="w-16 px-2 py-1 rounded-sm border border-outline-variant/50 bg-surface-container-low font-body text-body-sm text-right tabular-nums"
-                    />
-                    <button
-                      type="button"
-                      aria-label={`구간 ${index + 1} 삭제`}
-                      onClick={() => setTableRows((prev) => prev.filter((_, i) => i !== index))}
-                      className="p-1 text-on-surface-variant hover:text-error"
-                    >
-                      <Icon name="close" className="text-[14px]" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
+          <div className="col-span-2">
+            <RuleConfigEditor
+              scoringType={scoringType}
+              draft={draft}
+              onChange={setDraft}
+              compact
+            />
+          </div>
           <div className="col-span-2 pt-gutter-xs flex items-center justify-between">
             <span className="font-label text-label-lg text-on-surface">활성</span>
             <Switch

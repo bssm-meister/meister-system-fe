@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 import {
-  SCORING_TYPE_BY_CODE,
-  formatRates,
   mapCriteriaAreas,
-  normalizeRuleTable,
+  summarizeRuleConfig,
+  toScoringTypeLabel,
   type CriteriaAreaModel,
   type CriteriaItemModel,
 } from "@/app/admin/criteria/areas";
@@ -16,21 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 
 function getRubricPreview(item: CriteriaItemModel): string | null {
-  const cfg = item.rule_config;
-  if (item.scoring_type === 2) {
-    return `회차별 반영 비율: ${formatRates(cfg)}%`;
-  }
-  if (item.scoring_type === 3 || item.scoring_type === 8) {
-    const rows = normalizeRuleTable(cfg?.table ?? cfg?.rubric ?? cfg?.brackets);
-    if (rows.length > 0) {
-      return rows.map((row) => `${row.label} ${row.score}점`).join(" · ");
-    }
-  }
-  const single = cfg?.fixed_score ?? cfg?.score ?? cfg?.base_score;
-  if (single !== undefined && single !== null && Number.isFinite(Number(single))) {
-    return `기본 배점: ${Number(single)}점`;
-  }
-  return null;
+  return summarizeRuleConfig(item.scoring_type, item.rule_config, item.max_score) || null;
 }
 import {
   aiApi,
@@ -278,7 +263,7 @@ export default function EvidenceSubmitDialog() {
               </div>
               <div className="flex flex-wrap items-center gap-x-gutter-md gap-y-1 font-label text-label-md text-on-surface-variant tabular-nums">
                 <span>
-                  배점 유형: {currentItem.scoring_type} · {SCORING_TYPE_BY_CODE[currentItem.scoring_type]}
+                  배점 유형: {currentItem.scoring_type} · {toScoringTypeLabel(currentItem.scoring_type)}
                 </span>
                 <span>상한 점수: {currentItem.max_score}점</span>
               </div>
