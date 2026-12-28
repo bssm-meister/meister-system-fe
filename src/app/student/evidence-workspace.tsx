@@ -328,9 +328,26 @@ export function EvidenceWorkspace() {
                 className="h-full bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col justify-between gap-gutter-sm"
               >
                 <div className="flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-md text-on-surface-variant">
-                    {area.name}
-                  </span>
+                  <div className="flex items-center justify-between gap-gutter-xs">
+                    <span className="font-label text-label-md text-on-surface-variant truncate">
+                      {area.name}
+                    </span>
+                    <Badge
+                      tone={
+                        area.grade === "S"
+                          ? "success"
+                          : area.grade === "A"
+                            ? "info"
+                            : area.grade === "B"
+                              ? "warning"
+                              : "error"
+                      }
+                      size="sm"
+                      className="shrink-0"
+                    >
+                      {area.grade || "미달성"}
+                    </Badge>
+                  </div>
                   <span className="font-title text-title-lg text-on-surface tabular-nums">
                     {area.score} / {area.max_score}점
                   </span>
@@ -341,7 +358,7 @@ export function EvidenceWorkspace() {
                   barClassName={areaBarClass(index)}
                 />
                 <p className="font-body text-body-sm text-on-surface-variant">
-                  {area.grade} · {area.status}
+                  {area.status}
                   {area.pending_count > 0 ? ` · 대기 ${area.pending_count}` : ""}
                 </p>
               </article>

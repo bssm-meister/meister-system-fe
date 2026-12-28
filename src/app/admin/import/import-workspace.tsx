@@ -2,6 +2,7 @@
 
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle } from "@/components/shell/page-layout";
+import { AttendanceListSection } from "./attendance-list-section";
 import { ExcelSections } from "./excel-sections";
 
 export function ImportWorkspace() {
@@ -14,6 +15,7 @@ export function ImportWorkspace() {
       <div className="grid lg:grid-cols-3 gap-gutter-md items-start">
         <ExcelSections />
       </div>
+      <AttendanceListSection />
     </>
   );
 }

@@ -5,6 +5,7 @@ export const dialogRegistry = {
   "appeal-review": dynamic(() => import("./appeal-review-dialog")),
   "area-create": dynamic(() => import("./area-create-dialog")),
   "area-edit": dynamic(() => import("./area-edit-dialog")),
+  "area-weights": dynamic(() => import("./area-weights-dialog")),
   "award-register": dynamic(() => import("./award-register-dialog")),
   "batch-progress": dynamic(() => import("./batch-progress-dialog")),
   "certificate-print": dynamic(() => import("./certificate-print-dialog")),

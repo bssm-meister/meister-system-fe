@@ -11,7 +11,9 @@ import { Card } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { StatCard, type Stat } from "@/components/ui/stat-card";
-import { teacherApi, useAcademicYear, useAuth } from "@/lib/api";
+import { submissionsApi, teacherApi, useAcademicYear, useAuth } from "@/lib/api";
+import type { SubmissionListRow } from "@/lib/api/endpoints/submissions";
+import { formatKstDate, submissionStatusTone } from "@/app/student/certification";
 import { formatTeacherCaption } from "./class-info";
 
 type DashboardMetrics = {
@@ -39,6 +41,7 @@ export function TeacherDashboardClient() {
 
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [monthlyRates, setMonthlyRates] = useState<MonthlyRate[]>([]);
+  const [recentSubmissions, setRecentSubmissions] = useState<SubmissionListRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -48,8 +51,14 @@ export function TeacherDashboardClient() {
     setLoading(true);
     setError(null);
     try {
-      const res = (await teacherApi.dashboard({ year })) as unknown as DashboardMetrics;
+      const [res, subRes] = await Promise.all([
+        teacherApi.dashboard({ year }) as unknown as Promise<DashboardMetrics>,
+        submissionsApi
+          .list({ year, page: 1, size: 20 })
+          .catch(() => null),
+      ]);
       setMetrics(res);
+      setRecentSubmissions(Array.isArray(subRes?.data) ? subRes.data : []);
 
       if (canViewMonthlyEvaluations) {
         const monthChecks = await Promise.all(
@@ -131,6 +140,18 @@ export function TeacherDashboardClient() {
 
   const isAdmin = user?.role === "admin";
   const achievementRate = metrics?.class_achievement_rate ?? 0;
+  const latestFive = recentSubmissions.slice(0, 5);
+  const resubmitOrAppealItems = recentSubmissions
+    .filter((item) => item.status_code === 5 || item.status_code === 6)
+    .slice(0, 5);
+  const awaitingScoreItems = recentSubmissions
+    .filter(
+      (item) =>
+        item.status_code === 1 ||
+        item.status_code === 2 ||
+        (item.granted_score == null && item.status_code !== 4),
+    )
+    .slice(0, 5);
 
   return (
     <>
@@ -289,6 +310,91 @@ export function TeacherDashboardClient() {
           )}
         </Card>
       </section>
+
+      <section
+        aria-label="제출 자료 현황 요약"
+        className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md items-stretch"
+      >
+        <SubmissionSummaryCard
+          title="최근 제출 자료"
+          icon="schedule"
+          emptyText="최근 제출된 자료가 없습니다."
+          items={latestFive}
+          href="/teacher/evidence"
+        />
+        <SubmissionSummaryCard
+          title="재제출 · 이의신청 자료"
+          icon="gavel"
+          emptyText="재제출 또는 이의신청 자료가 없습니다."
+          items={resubmitOrAppealItems}
+          href="/teacher/evidence"
+        />
+        <SubmissionSummaryCard
+          title="점수 미부여(심사 대기) 자료"
+          icon="pending_actions"
+          emptyText="심사 대기 중인 자료가 없습니다."
+          items={awaitingScoreItems}
+          href="/teacher/evidence"
+        />
+      </section>
     </>
+  );
+}
+
+function SubmissionSummaryCard({
+  title,
+  icon,
+  emptyText,
+  items,
+  href,
+}: {
+  title: string;
+  icon: string;
+  emptyText: string;
+  items: SubmissionListRow[];
+  href: string;
+}) {
+  return (
+    <Card className="flex flex-col gap-gutter-sm">
+      <div className="flex items-center justify-between gap-gutter-sm">
+        <div className="flex items-center gap-gutter-xs min-w-0">
+          <Icon name={icon} className="text-[18px] text-primary shrink-0" />
+          <h2 className="font-title text-title-md text-on-surface truncate">{title}</h2>
+        </div>
+        <Link href={href} className="font-label text-label-sm text-primary hover:underline shrink-0">
+          전체 보기
+        </Link>
+      </div>
+      {items.length === 0 ? (
+        <p className="font-body text-body-sm text-on-surface-variant py-gutter-sm">{emptyText}</p>
+      ) : (
+        <ul className="divide-y divide-outline-variant/30">
+          {items.map((item) => (
+            <li key={item.submission_id} className="py-gutter-xs">
+              <Link
+                href={href}
+                className="flex items-center justify-between gap-gutter-sm rounded-sm hover:bg-surface-container-low/70 px-1 py-1 transition-colors"
+              >
+                <div className="flex flex-col min-w-0">
+                  <span className="font-title text-label-lg text-on-surface truncate">
+                    {item.student_name} · {item.item_name ?? item.detail ?? `#${item.submission_id}`}
+                  </span>
+                  <span className="font-body text-body-sm text-on-surface-variant tabular-nums truncate">
+                    {item.area_name} · {formatKstDate(item.created_at)}
+                  </span>
+                </div>
+                <Badge
+                  tone={submissionStatusTone(item.status_code, item.status)}
+                  size="sm"
+                  className="shrink-0"
+                >
+                  {item.status}
+                </Badge>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }
