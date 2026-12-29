@@ -137,6 +137,18 @@ export function SubmissionReview({
           <Icon name="gavel" className="text-[18px]" />
           이의신청 심사
         </Button>
+      ) : detail && statusCode === 3 && detail.approval_stage === "TEACHER_CONFIRMED" ? (
+        <ApprovedRecordActions
+          submission={submission}
+          detail={detail}
+          maxScore={maxScore}
+          onBusyChange={onBusyChange}
+          onDone={onDone}
+          onConflict={(message) => {
+            setNotice(message);
+            reload();
+          }}
+        />
       ) : notice ? (
         <Button
           variant="secondary"
@@ -147,6 +159,191 @@ export function SubmissionReview({
           목록 새로고침
         </Button>
       ) : null}
+    </div>
+  );
+}
+
+function ApprovedRecordActions({
+  submission,
+  detail,
+  maxScore,
+  onBusyChange,
+  onDone,
+  onConflict,
+}: {
+  submission: SubmissionItem;
+  detail: SubmissionDetailView;
+  maxScore: number | null;
+  onBusyChange?: (busy: boolean) => void;
+  onDone: (message: string) => void;
+  onConflict: (message: string) => void;
+}) {
+  const id = useId();
+  const [editing, setEditing] = useState(false);
+  const [score, setScore] = useState(() =>
+    detail.granted_score != null ? String(detail.granted_score) : "",
+  );
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const target = `${submission.student_name} 학생의 ‘${submissionTitle(submission)}’`;
+  const scoreProblem = checkScore(score, maxScore);
+
+  async function handleSaveScore(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (scoreProblem) {
+      setError(scoreProblem);
+      return;
+    }
+    const trimmed = reason.trim();
+    if (!trimmed) {
+      setError("정정 사유를 입력해 주세요.");
+      return;
+    }
+    setBusy(true);
+    onBusyChange?.(true);
+    setError(null);
+    try {
+      const value = parseNormalizedNumber(score);
+      await submissionsApi.updateScore(detail.submission_id, {
+        score: value,
+        reason: trimmed,
+        version: detail.version,
+      });
+      notifyDataChanged("submissions");
+      setEditing(false);
+      setReason("");
+      onDone(`${target} 인정 점수를 ${value}점으로 정정했습니다.`);
+    } catch (err) {
+      if (isOptimisticLockConflict(err)) {
+        onConflict(
+          `${(err as ApiError).message} 최신 내용을 다시 불러왔으니 확인한 뒤 다시 시도해 주세요.`,
+        );
+      } else {
+        setError(err instanceof ApiError ? err.message : "점수를 정정하지 못했습니다.");
+      }
+    } finally {
+      setBusy(false);
+      onBusyChange?.(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (busy) return;
+    if (!window.confirm(`${target} 실적을 삭제할까요? 삭제하면 집계 점수에서 제외됩니다.`)) {
+      return;
+    }
+    setBusy(true);
+    onBusyChange?.(true);
+    setError(null);
+    try {
+      await submissionsApi.remove(detail.submission_id, detail.version);
+      notifyDataChanged("submissions");
+      onDone(`${target} 실적을 삭제했습니다.`);
+    } catch (err) {
+      if (isOptimisticLockConflict(err)) {
+        onConflict(
+          `${(err as ApiError).message} 최신 내용을 다시 불러왔으니 확인한 뒤 다시 시도해 주세요.`,
+        );
+      } else {
+        setError(err instanceof ApiError ? err.message : "실적을 삭제하지 못했습니다.");
+      }
+    } finally {
+      setBusy(false);
+      onBusyChange?.(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-gutter-sm pt-gutter-md border-t border-outline-variant/40">
+      {error ? <FormError message={error} /> : null}
+      {editing ? (
+        <form
+          aria-busy={busy}
+          onSubmit={(event) => void handleSaveScore(event)}
+          className="flex flex-col gap-gutter-sm"
+        >
+          <fieldset disabled={busy} className="contents">
+            <Field
+              label={
+                maxScore === null ? "새 인정 점수 (필수)" : `새 인정 점수 (필수, 최대 ${maxScore}점)`
+              }
+              htmlFor={`${id}-edit-score`}
+            >
+              <input
+                id={`${id}-edit-score`}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={maxScore ?? SCORE_LIMIT}
+                step="0.01"
+                required
+                value={score}
+                onChange={(event) => setScore(event.target.value)}
+                className={fieldClass}
+              />
+            </Field>
+            <Field label="정정 사유 (필수)" htmlFor={`${id}-edit-reason`}>
+              <textarea
+                id={`${id}-edit-reason`}
+                rows={2}
+                required
+                maxLength={5000}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="점수를 정정하는 이유를 적어 주세요."
+                className={fieldClass}
+              />
+            </Field>
+            <div className="flex items-center gap-gutter-xs">
+              <Button type="submit" size="compact" className="flex-1">
+                {busy ? "저장 중..." : "정정 저장"}
+              </Button>
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => {
+                  setEditing(false);
+                  setError(null);
+                  setScore(detail.granted_score != null ? String(detail.granted_score) : "");
+                  setReason("");
+                }}
+              >
+                취소
+              </Button>
+            </div>
+          </fieldset>
+        </form>
+      ) : (
+        <div className="flex items-center gap-gutter-xs">
+          <Button
+            variant="secondary"
+            size="compact"
+            disabled={busy}
+            onClick={() => {
+              setError(null);
+              setScore(detail.granted_score != null ? String(detail.granted_score) : "");
+              setEditing(true);
+            }}
+            className="flex-1 gap-gutter-xs"
+          >
+            <Icon name="edit" className="text-[18px]" />
+            점수 정정
+          </Button>
+          <Button
+            variant="dangerText"
+            size="compact"
+            disabled={busy}
+            onClick={() => void handleDelete()}
+            className="flex-1 gap-gutter-xs"
+          >
+            <Icon name="delete" className="text-[18px]" />
+            {busy ? "삭제 중..." : "실적 삭제"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
