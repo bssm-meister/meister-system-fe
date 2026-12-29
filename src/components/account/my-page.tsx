@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ThemeSwitch } from "@/components/account/theme-switch";
 import type { DialogId } from "@/components/dialogs/registry";
@@ -20,7 +20,7 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { notifyDataChanged } from "@/lib/data-events";
-import type { Role } from "@/lib/roles";
+import { roles, type Role } from "@/lib/roles";
 
 const categoryMeta: Record<
   NotificationCategory,
@@ -34,12 +34,31 @@ const categoryMeta: Record<
   SYSTEM: { icon: "notifications", tone: "info" },
 };
 
+/** 알림을 받고 확인할 화면. 역할 홈 아래의 이름이다. */
+const categorySection: Partial<Record<NotificationCategory, string>> = {
+  DEMERIT_ALERT: "points",
+  SUBMISSION_REVIEW: "evidence",
+  APPEAL: "evidence",
+  VOLUNTEER: "volunteer",
+  PROMOTION: "promotion",
+};
+
+/** 알림과 이어진 메뉴. 그 역할에 없는 메뉴면 undefined다. */
+function relatedNav(role: Role, category: NotificationCategory) {
+  const section = categorySection[category];
+  const { nav, home } = roles[role];
+  return section ? nav.find(({ href }) => href === `${home}/${section}`) : undefined;
+}
+
 const noticeTones = {
   info: "bg-info-container text-info",
   error: "bg-error-container text-error",
   success: "bg-success-container text-success",
   warning: "bg-warning-container text-warning",
 };
+
+const noticeAction =
+  "px-gutter-xs min-h-8 font-label text-label-md text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs";
 
 const PAGE_SIZE = 10;
 
@@ -95,7 +114,6 @@ function buildAffiliation(role: Role, user: UserProfile): { label: string; value
 }
 
 export function MyPage({ role }: { role: Role }) {
-  const router = useRouter();
   const { user, logout } = useAuth();
   const unreadCount = useUnreadCount();
 
@@ -182,7 +200,6 @@ export function MyPage({ role }: { role: Role }) {
     setLoggingOut(true);
     try {
       await logout();
-      router.replace("/login");
     } finally {
       setLoggingOut(false);
     }
@@ -313,6 +330,7 @@ export function MyPage({ role }: { role: Role }) {
             <ul className="divide-y divide-outline-variant/40 *:first:pt-0 *:last:pb-0">
               {items.map((item) => {
                 const meta = categoryMeta[item.category] ?? categoryMeta.SYSTEM;
+                const related = relatedNav(role, item.category);
                 return (
                   <li
                     key={item.notification_id}
@@ -345,14 +363,29 @@ export function MyPage({ role }: { role: Role }) {
                       <p className="font-body text-body-sm text-on-surface-variant text-pretty tabular-nums">
                         {item.message}
                       </p>
-                      {!item.is_read ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleMarkRead(item.notification_id)}
-                          className="self-start -ml-gutter-xs px-gutter-xs min-h-8 font-label text-label-md text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
-                        >
-                          읽음 처리
-                        </button>
+                      {related || !item.is_read ? (
+                        <div className="-ml-gutter-xs flex flex-wrap items-center gap-x-gutter-sm">
+                          {related ? (
+                            <Link
+                              href={related.href}
+                              onClick={() => {
+                                if (!item.is_read) void handleMarkRead(item.notification_id);
+                              }}
+                              className={cn(noticeAction, "inline-flex items-center")}
+                            >
+                              {related.label} 보기
+                            </Link>
+                          ) : null}
+                          {!item.is_read ? (
+                            <button
+                              type="button"
+                              onClick={() => void handleMarkRead(item.notification_id)}
+                              className={noticeAction}
+                            >
+                              읽음 처리
+                            </button>
+                          ) : null}
+                        </div>
                       ) : null}
                     </div>
                   </li>
@@ -373,6 +406,20 @@ export function MyPage({ role }: { role: Role }) {
           ) : null}
         </section>
       </div>
+      <nav aria-label="약관" className="flex items-center gap-gutter-md">
+        {[
+          { href: "/terms", label: "이용약관" },
+          { href: "/privacy", label: "개인정보처리방침" },
+        ].map(({ href, label }) => (
+          <Link
+            key={href}
+            href={href}
+            className="inline-flex items-center min-h-10 font-label text-label-md text-on-surface-variant hover:text-on-surface rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
     </PageMain>
   );
 }

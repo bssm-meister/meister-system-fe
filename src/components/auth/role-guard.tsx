@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { DialogButton } from "@/components/dialogs/dialog-button";
+import { DialogProvider } from "@/components/dialogs/dialog-provider";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useAcademicYear } from "@/lib/api/academic-year-context";
 import { useAuth } from "@/lib/api/auth-store";
 import type { AuthRole } from "@/lib/api/types";
-import { loginPath } from "@/lib/login-redirect";
+import { loginPath, roleHomePath, type LoginRequest } from "@/lib/login-redirect";
 
 type RoleGuardProps = {
   allowed: AuthRole[];
@@ -17,7 +19,8 @@ type RoleGuardProps = {
 
 /**
  * 역할·인증 상태에 따라 접근을 제어한다. 학년도가 정해진 뒤에 화면을 그린다.
- * - 미인증: `/login`
+ * - 미인증: 처음 화면에 로그인 창을 띄운다
+ * - 로그아웃: 로그아웃할 때 정한 곳. 따로 정하지 않았으면 처음 화면
  * - `must_change_password`: `/change-password`
  * - 권한 불일치: `/forbidden`
  */
@@ -29,11 +32,13 @@ export function RoleGuard({ allowed, children }: RoleGuardProps) {
     connectionFailed,
     retryConnection,
     sessionExpired,
+    signedOutPath,
   } = useAuth();
   const { isReady: isYearReady } = useAcademicYear();
   const router = useRouter();
   const pathname = usePathname();
   const hadUserRef = useRef(false);
+  const wasExpiredRef = useRef(false);
 
   const isAllowed = Boolean(user && allowed.includes(user.role));
   const needsPasswordChange = Boolean(user?.must_change_password);
@@ -46,9 +51,10 @@ export function RoleGuard({ allowed, children }: RoleGuardProps) {
     if (isLoading) return;
     if (!isAuthenticated || !user) {
       // 만료와 연결 실패는 아래 안내 화면에서 사용자가 직접 고른다.
+      if (sessionExpired) wasExpiredRef.current = true;
       if (sessionExpired || connectionFailed) return;
       // 로그아웃한 경우가 아니라면 로그인 뒤 보려던 화면으로 돌아온다.
-      router.replace(hadUserRef.current ? "/login" : loginPath(pathname));
+      router.replace(hadUserRef.current ? signedOutPath : loginPath({ next: pathname }));
       return;
     }
     if (needsPasswordChange) {
@@ -56,13 +62,17 @@ export function RoleGuard({ allowed, children }: RoleGuardProps) {
       return;
     }
     if (!isAllowed) {
-      router.replace("/forbidden");
+      // 로그인이 끝난 뒤 다른 역할로 로그인했다면 막힌 화면이 아니라 그 역할의 첫 화면으로 간다.
+      router.replace(wasExpiredRef.current ? roleHomePath(user.role) : "/forbidden");
+      return;
     }
+    wasExpiredRef.current = false;
   }, [
     isLoading,
     isAuthenticated,
     user,
     sessionExpired,
+    signedOutPath,
     connectionFailed,
     needsPasswordChange,
     isAllowed,
@@ -74,19 +84,27 @@ export function RoleGuard({ allowed, children }: RoleGuardProps) {
 
   if (sessionExpired) {
     return (
-      <GuardNotice
-        icon="schedule"
-        title="다시 로그인해 주세요"
-        description="오래 사용하지 않아 로그인이 끝났습니다. 로그인하면 보던 화면으로 돌아옵니다."
-      >
-        <Link
-          href={loginPath(pathname)}
-          className={buttonClass({ size: "cta", className: "gap-gutter-sm" })}
+      <DialogProvider>
+        <GuardNotice
+          icon="schedule"
+          title="다시 로그인해 주세요"
+          description="오래 사용하지 않아 로그인이 끝났습니다. 로그인하면 보던 화면으로 돌아옵니다."
         >
-          <Icon name="login" className="text-[18px]" />
-          다시 로그인
-        </Link>
-      </GuardNotice>
+          <div className="flex flex-wrap justify-center gap-gutter-sm">
+            <Link href="/" className={buttonClass({ variant: "secondary", size: "cta" })}>
+              처음 화면으로
+            </Link>
+            <DialogButton
+              dialog="login"
+              dialogData={{ next: pathname } satisfies LoginRequest}
+              className={buttonClass({ size: "cta", className: "gap-gutter-sm" })}
+            >
+              <Icon name="login" className="text-[18px]" />
+              다시 로그인
+            </DialogButton>
+          </div>
+        </GuardNotice>
+      </DialogProvider>
     );
   }
 

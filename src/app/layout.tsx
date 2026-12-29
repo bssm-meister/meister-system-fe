@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Google_Sans_Code, Google_Sans_Flex, IBM_Plex_Sans_KR, Jua } from "next/font/google";
+import { Google_Sans_Code, Google_Sans_Flex, IBM_Plex_Sans_KR, Poppins } from "next/font/google";
 import { ShellProviders } from "@/components/shell/shell-providers";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
@@ -22,16 +22,16 @@ const googleSansCode = Google_Sans_Code({
 });
 
 /** 서비스 이름(Wordmark)에만 쓴다. */
-const jua = Jua({
-  variable: "--font-jua",
-  weight: "400",
-  preload: false,
+const poppins = Poppins({
+  variable: "--font-poppins",
+  subsets: ["latin"],
+  weight: "600",
 });
 
 export const metadata: Metadata = {
   title: {
-    default: "아람",
-    template: "%s | 아람",
+    default: "aram",
+    template: "%s | aram",
   },
   description: "부산소프트웨어마이스터고등학교 마이스터 역량인증제 포털",
 };
@@ -47,7 +47,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="ko"
       data-theme="light"
       suppressHydrationWarning
-      className={`${googleSansFlex.variable} ${plexSansKr.variable} ${googleSansCode.variable} ${jua.variable}`}
+      className={`${googleSansFlex.variable} ${plexSansKr.variable} ${googleSansCode.variable} ${poppins.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />

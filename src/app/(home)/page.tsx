@@ -1,5 +1,10 @@
+import { DialogProvider } from "@/components/dialogs/dialog-provider";
 import { Landing } from "./landing";
 
 export default function HomePage() {
-  return <Landing />;
+  return (
+    <DialogProvider>
+      <Landing />
+    </DialogProvider>
+  );
 }

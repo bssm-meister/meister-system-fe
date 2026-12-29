@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AuthPage } from "@/components/auth/auth-page";
+import { LoginPrompt } from "@/components/auth/login-prompt";
 import { SignupForm } from "./signup-form";
 import { signupSteps } from "./steps";
 
@@ -15,6 +16,7 @@ export default function SignupPage() {
       steps={{ ...signupSteps, current: 0 }}
     >
       <SignupForm />
+      <LoginPrompt>이미 계정이 있나요?</LoginPrompt>
     </AuthPage>
   );
 }

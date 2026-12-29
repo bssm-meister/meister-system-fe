@@ -24,7 +24,7 @@ export function StatCard({
   valueClass = "text-on-surface",
 }: Stat) {
   return (
-    <article className="h-full bg-surface-container-lowest rounded-md lg:rounded-lg max-lg:border border-outline-variant/60 p-gutter-md flex flex-col justify-between gap-1 lg:gap-gutter-sm">
+    <div className="h-full bg-surface-container-lowest rounded-md lg:rounded-lg max-lg:border border-outline-variant/60 p-gutter-md flex flex-col justify-between gap-1 lg:gap-gutter-sm">
       <div className="flex items-center justify-between gap-gutter-xs">
         <div className="flex flex-col text-on-surface-variant">
           <span className="font-label text-label-md lg:font-title lg:text-title-md">{title}</span>
@@ -47,7 +47,7 @@ export function StatCard({
           <span className="font-title text-title-md text-on-surface-variant">{unit}</span>
         ) : null}
       </div>
-    </article>
+    </div>
   );
 }
 

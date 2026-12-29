@@ -114,7 +114,12 @@ function MobileHero({ compact }: { compact: boolean }) {
       </svg>
       <div className="relative flex flex-col gap-gutter-xs">
         <p className="font-label text-label-lg">부산소프트웨어마이스터고</p>
-        <Wordmark className="text-[3rem]" />
+        <Link
+          href="/"
+          className="self-start rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-on-primary focus-visible:ring-offset-4 focus-visible:ring-offset-primary"
+        >
+          <Wordmark className="text-[3rem]" />
+        </Link>
       </div>
     </div>
   );

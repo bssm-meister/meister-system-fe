@@ -101,18 +101,23 @@ function RevisionNotice({ count }: { count: number }) {
 function SummaryCard({
   title,
   badge,
+  href,
   className,
   children,
 }: {
   title: string;
   badge?: React.ReactNode;
+  /** 카드를 눌렀을 때 갈 화면 */
+  href?: string;
   className?: string;
   children: React.ReactNode;
 }) {
-  return (
-    <article
+  // 링크 안에서는 article이 링크의 이름을 가려 div로 둔다.
+  const Box = href ? "div" : "article";
+  const card = (
+    <Box
       className={cn(
-        "min-w-0 bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col gap-gutter-sm",
+        "h-full min-w-0 bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col gap-gutter-sm",
         className,
       )}
     >
@@ -121,7 +126,17 @@ function SummaryCard({
         {badge}
       </header>
       {children}
-    </article>
+    </Box>
+  );
+
+  if (!href) return card;
+  return (
+    <Link
+      href={href}
+      className="min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 outline-primary"
+    >
+      {card}
+    </Link>
   );
 }
 
@@ -193,7 +208,7 @@ function VolunteerCard() {
   const { cumulative_hours: hours, goal_hours: goal } = data;
   const hasGoal = goal > 0;
   return (
-    <SummaryCard title="누적 봉사시간">
+    <SummaryCard title="누적 봉사시간" href="/student/volunteer">
       <SummaryValue
         value={formatHours(hours)}
         max={hasGoal ? formatHours(goal) : undefined}
@@ -213,7 +228,7 @@ function VolunteerCard() {
 function PointsCard({ status }: { status: AnnualCertificationStatus }) {
   const { merit_total: merit, demerit_total: demerit, net_point_total: net } = status;
   return (
-    <SummaryCard title="상벌점">
+    <SummaryCard title="상벌점" href="/student/points">
       <SummaryValue
         value={net < 0 ? `−${formatScore(Math.abs(net))}` : `${net > 0 ? "+" : ""}${formatScore(net)}`}
       />

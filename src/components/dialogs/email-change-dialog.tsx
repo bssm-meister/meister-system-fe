@@ -1,12 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, authApi, useAuth } from "@/lib/api";
+import { loginPath } from "@/lib/login-redirect";
 
 function maskEmail(email: string): string {
   const [local = "", domain = ""] = email.trim().split("@");
@@ -19,7 +19,6 @@ function maskEmail(email: string): string {
 type EmailChangeData = { verified?: { email: string; token: string }; error?: string };
 
 export default function EmailChangeDialog() {
-  const router = useRouter();
   const { open, close } = useDialog();
   const { user, logout } = useAuth();
   const { verified: initialVerified, error: initialError } = useDialogData<EmailChangeData>({});
@@ -36,8 +35,7 @@ export default function EmailChangeDialog() {
       password: currentPassword,
       email_change_token: token,
     });
-    await logout();
-    router.replace("/login?emailChanged=1");
+    await logout(loginPath({ notice: "emailChanged" }));
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {

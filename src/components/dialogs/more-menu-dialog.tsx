@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { DialogButton, DialogCloseButton } from "@/components/dialogs/dialog-button";
 import { DialogFrame } from "@/components/dialogs/dialog-frame";
@@ -57,7 +57,6 @@ function RowContent({
 
 /** 모바일 하단 탭에 담지 못한 메뉴 */
 export default function MoreMenuDialog() {
-  const router = useRouter();
   const pathname = usePathname();
   const { close } = useDialog();
   const { role: authRole, logout } = useAuth();
@@ -75,7 +74,6 @@ export default function MoreMenuDialog() {
     try {
       await logout();
       close();
-      router.replace("/login");
     } finally {
       setLoggingOut(false);
     }

@@ -13,6 +13,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, authApi } from "@/lib/api";
 import type { RegisterInput } from "@/lib/api/endpoints/auth";
+import { loginPath } from "@/lib/login-redirect";
 import { readSignupFlow, writeSignupFlow, type SignupFlowState } from "../../auth-flow-storage";
 
 const consents = [
@@ -160,7 +161,7 @@ export function AccountForm() {
     try {
       await authApi.register(payload);
       isRegistered.current = true;
-      router.replace("/login?registered=1");
+      router.replace(loginPath({ notice: "registered" }));
     } catch (err: unknown) {
       setIsSubmitting(false);
       if (err instanceof ApiError) {
