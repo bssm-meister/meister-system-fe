@@ -1,79 +1,132 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
-import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { apiPost, normalizeDate, todayKstIso, useAcademicYear } from "@/lib/api";
+import {
+  ApiError,
+  fetchAllPages,
+  submissionsApi,
+  teacherApi,
+  todayKstIso,
+  useAcademicYear,
+} from "@/lib/api";
+import type { TeacherStudentRow } from "@/lib/api/endpoints/teacher";
+import { notifyDataChanged } from "@/lib/data-events";
+import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 
 export type AwardRegisterData = {
-  studentIds?: number[];
-  onSaved?: (serialNumbers: Array<{ student_id: number; serial_no: string }>) => void | Promise<void>;
+  onSaved?: () => void | Promise<void>;
 };
 
 type AwardResult = {
   awarded_students_count: number;
-  stage: "AWARDED";
   serial_numbers: Array<{ student_id: number; serial_no: string }>;
 };
 
-export default function AwardRegisterDialog() {
-  const data = useDialogData<AwardRegisterData>({});
-  const { close } = useDialog();
-  const { year } = useAcademicYear();
+type SeniorList = { students: TeacherStudentRow[]; truncated: boolean };
 
-  const [studentIdsInput, setStudentIdsInput] = useState(
-    (data.studentIds ?? []).join(", "),
+const AWARD_GRADE = 3;
+const inputClass =
+  "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";
+
+function classLabel(student: TeacherStudentRow): string {
+  return `${student.grade}학년 ${student.class_no}반 ${student.number}번`;
+}
+
+async function loadSeniors(year: number): Promise<SeniorList> {
+  const { items, truncated } = await fetchAllPages(
+    async (page, size) => {
+      const res = await teacherApi.students({
+        year,
+        scope: "all",
+        grade: AWARD_GRADE,
+        page,
+        size,
+      });
+      return {
+        items: res.data ?? [],
+        total: res.metadata?.total_elements as number | undefined,
+      };
+    },
+    { key: (student) => student.student_id },
   );
-  const [awardDate, setAwardDate] = useState(todayKstIso());
+  return {
+    students: items.sort((a, b) => a.class_no - b.class_no || a.number - b.number),
+    truncated,
+  };
+}
+
+export default function AwardRegisterDialog() {
+  const { onSaved } = useDialogData<AwardRegisterData>({});
+  const { year } = useAcademicYear();
+  const begin = useLatestRequest();
+
+  /** 불러오는 중이거나 불러오지 못했으면 null */
+  const [seniors, setSeniors] = useState<SeniorList | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [awardDate, setAwardDate] = useState(() => todayKstIso());
   const [serialPrefix, setSerialPrefix] = useState(`BSSM-MEISTER-${year}`);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<AwardResult | null>(null);
 
+  const load = useCallback(async () => {
+    const isCurrent = begin();
+    try {
+      const next = await loadSeniors(year);
+      if (isCurrent()) setSeniors(next);
+    } catch (err) {
+      if (!isCurrent()) return;
+      setLoadError(err instanceof ApiError ? err.message : "3학년 명단을 불러오지 못했습니다.");
+    }
+  }, [begin, year]);
+
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
+
+  const students = seniors?.students ?? [];
+  const keyword = query.trim();
+  const visibleStudents = students.filter(
+    (student) => student.name.includes(keyword) || classLabel(student).includes(keyword),
+  );
+
+  function toggle(studentId: number) {
+    setSelectedIds((prev) =>
+      prev.includes(studentId) ? prev.filter((id) => id !== studentId) : [...prev, studentId],
+    );
+  }
+
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    const parsedIds = studentIdsInput
-      .split(/[,\s]+/)
-      .map((token) => token.trim())
-      .filter(Boolean)
-      .map((token) => Number(token));
-
+    if (isSubmitting || selectedIds.length === 0) return;
     if (
-      parsedIds.length === 0 ||
-      parsedIds.some((id) => !Number.isInteger(id) || id < 1 || id > 2147483647)
+      !window.confirm(
+        `학생 ${selectedIds.length}명에게 ${awardDate}자로 인증서를 수여할까요? 이 화면에서는 취소할 수 없습니다.`,
+      )
     ) {
-      setError("유효한 3학년 학생 ID를 쉼표 또는 공백으로 구분해 입력하세요.");
       return;
     }
-    const uniqueIds = Array.from(new Set(parsedIds));
-    const normalizedDate = normalizeDate(awardDate);
-    if (!normalizedDate) {
-      setError("수여일 형식(YYYY-MM-DD)이 올바르지 않습니다.");
-      return;
-    }
-    const prefix = serialPrefix.trim();
-    if (prefix && !/^[A-Za-z0-9_-]+$/.test(prefix)) {
-      setError("인증서 일련번호 접두사는 영문·숫자·밑줄(_)·하이픈(-)만 사용할 수 있습니다.");
-      return;
-    }
-
     setIsSubmitting(true);
     setError(null);
-    setResult(null);
     try {
-      // BE SUB-16 AwardRequest: { student_ids, award_date, serial_prefix?, year? }
-      const res = await apiPost<AwardResult>("/submissions/award", {
-        student_ids: uniqueIds,
-        award_date: normalizedDate,
+      const prefix = serialPrefix.trim();
+      const res = (await submissionsApi.award({
+        student_ids: selectedIds,
+        award_date: awardDate,
         ...(prefix ? { serial_prefix: prefix } : {}),
         year,
-      });
+      })) as AwardResult;
       setResult(res);
-      await data.onSaved?.(res.serial_numbers);
+      notifyDataChanged("submissions");
+      await onSaved?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "인증서 공식 수여 처리 중 오류가 발생했습니다.");
+      setError(err instanceof ApiError ? err.message : "인증서를 수여하지 못했습니다.");
     } finally {
       setIsSubmitting(false);
     }
@@ -83,104 +136,198 @@ export default function AwardRegisterDialog() {
     <DialogFrame
       labelledBy="award-register-title"
       describedBy="award-register-desc"
+      busy={isSubmitting}
       className="max-w-[580px]"
     >
       <DialogHeader
         titleId="award-register-title"
-        title="인증서 공식 수여 등록 (SUB-16)"
+        title={result ? "인증서를 수여했습니다" : "공식 수여 등록"}
         descriptionId="award-register-desc"
-        description="관리자 전용 · 위원회 심의가 완료된 3학년 적격 학생에게 공식 인증서 일련번호를 발급합니다"
+        description={
+          result
+            ? `${result.awarded_students_count}명의 인증서 번호입니다`
+            : `${year}학년도 3학년 학생에게 인증서 번호를 발급합니다`
+        }
       />
-      <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
-        {error ? (
-          <div
-            role="alert"
-            className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
-          >
-            <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">{error}</span>
-          </div>
-        ) : null}
-        {result ? (
-          <div
+      {result ? (
+        <>
+          <ul
             role="status"
-            className="rounded-md bg-success-container text-on-success-container p-gutter-md flex flex-col gap-gutter-xs"
+            className="rounded-md bg-surface-container-lowest border border-outline-variant/40 divide-y divide-outline-variant/30 max-h-72 overflow-y-auto"
           >
-            <span className="font-label text-label-lg">
-              공식 수여 완료 ({result.awarded_students_count}명 · 단계 {result.stage})
-            </span>
-            <ul className="font-mono text-mono-sm flex flex-col gap-0.5 max-h-36 overflow-y-auto tabular-nums">
-              {result.serial_numbers.map((item) => (
-                <li key={item.student_id}>
-                  학생 #{item.student_id} → {item.serial_no}
+            {result.serial_numbers.map((item) => {
+              const student = students.find((row) => row.student_id === item.student_id);
+              return (
+                <li
+                  key={item.student_id}
+                  className="px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-x-gutter-md font-body text-body-md text-on-surface tabular-nums"
+                >
+                  <span>{student ? `${student.name} · ${classLabel(student)}` : "학생"}</span>
+                  <span className="font-mono text-mono-sm select-all">{item.serial_no}</span>
                 </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        <fieldset disabled={isSubmitting} className="contents">
-          <div className="flex flex-col gap-gutter-xs">
-            <label htmlFor="award-student-ids" className="font-label text-label-md text-on-surface">
-              수여 대상 학생 ID 목록 (쉼표/공백 구분)
-            </label>
-            <textarea
-              id="award-student-ids"
-              rows={3}
-              required
-              value={studentIdsInput}
-              onChange={(event) => setStudentIdsInput(event.target.value)}
-              placeholder="예: 101, 102, 103"
-              className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-mono text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-gutter-md">
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="award-date" className="font-label text-label-md text-on-surface">
-                수여일 (award_date)
-              </label>
-              <input
-                id="award-date"
-                type="date"
-                required
-                value={awardDate}
-                onChange={(event) => setAwardDate(event.target.value)}
-                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="award-prefix" className="font-label text-label-md text-on-surface">
-                일련번호 접두사 (선택)
-              </label>
-              <input
-                id="award-prefix"
-                type="text"
-                maxLength={70}
-                pattern="^[A-Za-z0-9_-]+$"
-                value={serialPrefix}
-                onChange={(event) => setSerialPrefix(event.target.value)}
-                placeholder={`BSSM-MEISTER-${year}`}
-                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-mono text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-          </div>
-          <div className="rounded-md bg-tertiary-container/60 text-on-tertiary-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
-            <Icon name="info" className="text-[18px] shrink-0 mt-0.5" />
-            <p className="font-body text-body-sm text-pretty">
-              3학년 졸업 인증 적격 기준을 충족하고 모든 미완료 실적이 위원회 심의 완료(7) 상태여야
-              수여됩니다. 수여 후 실적은 8 · 수여 단계로 전환됩니다.
-            </p>
-          </div>
+              );
+            })}
+          </ul>
           <DialogFooter>
-            <Button variant="text" size="compact" pill onClick={close}>
-              닫기
-            </Button>
-            <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
-              <Icon name="workspace_premium" className="text-[18px]" />
-              {isSubmitting ? "수여 중..." : "공식 수여 발급"}
+            <Button variant="primary" size="md" pill closesDialog>
+              확인
             </Button>
           </DialogFooter>
-        </fieldset>
-      </form>
+        </>
+      ) : (
+        <form
+          aria-busy={isSubmitting}
+          onSubmit={(event) => void handleSubmit(event)}
+          className="flex flex-col gap-gutter-md"
+        >
+          {error ? (
+            <div
+              role="alert"
+              className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
+            >
+              <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
+              <span className="min-w-0 break-words">{error}</span>
+            </div>
+          ) : null}
+          <fieldset disabled={isSubmitting} className="contents">
+            <div className="flex flex-col gap-gutter-xs">
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <label htmlFor="award-search" className="font-label text-label-md text-on-surface">
+                  수여할 학생
+                </label>
+                <span
+                  aria-live="polite"
+                  className="font-label text-label-md text-primary tabular-nums"
+                >
+                  {selectedIds.length}명 선택
+                </span>
+              </div>
+              {loadError ? (
+                <div
+                  role="alert"
+                  className="rounded-md bg-error-container px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-error font-body text-body-sm"
+                >
+                  <span>{loadError}</span>
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    onClick={() => {
+                      setLoadError(null);
+                      void load();
+                    }}
+                    className="shrink-0"
+                  >
+                    다시 시도
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  <input
+                    id="award-search"
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="이름이나 반으로 찾기"
+                    className={inputClass}
+                  />
+                  <div className="rounded-md bg-surface-container-lowest border border-outline-variant/40 max-h-56 overflow-y-auto divide-y divide-outline-variant/30">
+                    {visibleStudents.length === 0 ? (
+                      <p className="p-gutter-md text-center font-body text-body-sm text-on-surface-variant">
+                        {!seniors
+                          ? "3학년 명단을 불러오는 중..."
+                          : students.length === 0
+                            ? `${year}학년도 3학년 학생이 없습니다.`
+                            : "찾는 학생이 없습니다."}
+                      </p>
+                    ) : (
+                      visibleStudents.map((student) => (
+                        <label
+                          key={student.student_id}
+                          className="min-h-11 px-gutter-md py-gutter-xs flex items-center gap-gutter-sm cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(student.student_id)}
+                            onChange={() => toggle(student.student_id)}
+                            className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                          />
+                          <span className="flex-1 min-w-0 font-body text-body-md text-on-surface">
+                            {student.name}{" "}
+                            <span className="text-body-sm text-on-surface-variant tabular-nums">
+                              {classLabel(student)}
+                            </span>
+                          </span>
+                          <span className="font-label text-label-md text-on-surface-variant shrink-0">
+                            {student.cert_status}
+                          </span>
+                        </label>
+                      ))
+                    )}
+                  </div>
+                  {seniors?.truncated ? (
+                    <p className="font-body text-body-sm text-error">
+                      학생이 많아 일부만 불러왔습니다.
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </div>
+            <div className="grid sm:grid-cols-2 gap-gutter-md">
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="award-date" className="font-label text-label-md text-on-surface">
+                  수여일
+                </label>
+                <input
+                  id="award-date"
+                  type="date"
+                  required
+                  value={awardDate}
+                  onChange={(event) => setAwardDate(event.target.value)}
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="award-prefix" className="font-label text-label-md text-on-surface">
+                  인증서 번호 앞부분 (선택)
+                </label>
+                <input
+                  id="award-prefix"
+                  type="text"
+                  maxLength={70}
+                  pattern="[A-Za-z0-9_\-]+"
+                  title="영문, 숫자, 밑줄(_), 하이픈(-)만 쓸 수 있습니다"
+                  value={serialPrefix}
+                  onChange={(event) => setSerialPrefix(event.target.value)}
+                  className={inputClass}
+                />
+              </div>
+            </div>
+            <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+              졸업 인증 기준을 채우고 제출한 실적의 위원회 심의가 모두 끝난 학생만 수여할 수 있습니다.
+            </p>
+            <DialogFooter>
+              <Button variant="text" size="compact" pill closesDialog>
+                취소
+              </Button>
+              <Button
+                variant="primary"
+                size="md"
+                pill
+                type="submit"
+                disabled={selectedIds.length === 0}
+                className="gap-gutter-sm"
+              >
+                <Icon name="workspace_premium" className="text-[18px]" />
+                {isSubmitting
+                  ? "수여하는 중..."
+                  : selectedIds.length > 0
+                    ? `${selectedIds.length}명 수여`
+                    : "수여"}
+              </Button>
+            </DialogFooter>
+          </fieldset>
+        </form>
+      )}
     </DialogFrame>
   );
 }
