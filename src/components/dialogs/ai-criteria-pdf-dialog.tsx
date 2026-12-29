@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import {
   isDesignatedHourlyItem,
   mapCriteriaAreas,
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, aiApi, criteriaApi, useAcademicYear, useAuth } from "@/lib/api";
+import type { PdfCriteriaJobStatus } from "@/lib/api/endpoints/ai";
 import type {
   GeneratedCriteriaDraft,
   GeneratedCriteriaItemApply,
@@ -86,7 +88,15 @@ export default function AiCriteriaPdfDialog() {
   const [file, setFile] = useState<File | null>(null);
   const [grade, setGrade] = useState<number>(data.defaultGrade ?? 0);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [progress, setProgress] = useState<Pick<PdfCriteriaJobStatus, "stage" | "progress" | "message"> | null>(null);
   const [isApplying, setIsApplying] = useState(false);
+  const activeWsRef = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    return () => {
+      activeWsRef.current?.close();
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<GeneratedCriteriaDraft | null>(null);
   const [items, setItems] = useState<EditableDraftItem[]>([]);
@@ -159,21 +169,88 @@ export default function AiCriteriaPdfDialog() {
     }
 
     setIsGenerating(true);
+    setProgress({ stage: "QUEUED", progress: 5, message: "PDF 파일을 서버로 전송하고 있습니다..." });
     setError(null);
     setDraft(null);
     setItems([]);
+
+    const pollJob = async (jobId: string): Promise<GeneratedCriteriaDraft> => {
+      for (let i = 0; i < 150; i += 1) {
+        const status = await aiApi.getCriteriaPdfJob(jobId);
+        setProgress({ stage: status.stage, progress: status.progress, message: status.message });
+        if (status.stage === "COMPLETED" && status.result) {
+          return status.result;
+        }
+        if (status.stage === "FAILED") {
+          throw new Error(status.error || status.message || "AI 세부 기준 생성 호출에 실패했습니다.");
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      }
+      throw new Error("AI 분석 시간이 초과되었습니다. 다시 시도해 주세요.");
+    };
+
+    const waitViaWs = (jobId: string, ticket: string): Promise<GeneratedCriteriaDraft> =>
+      new Promise((resolve, reject) => {
+        if (typeof WebSocket === "undefined") {
+          pollJob(jobId).then(resolve, reject);
+          return;
+        }
+        let settled = false;
+        const ws = new WebSocket(aiApi.criteriaPdfWsUrl(jobId, ticket));
+        activeWsRef.current = ws;
+
+        ws.onmessage = (msgEvent) => {
+          try {
+            const payload = JSON.parse(String(msgEvent.data)) as PdfCriteriaJobStatus;
+            setProgress({
+              stage: payload.stage,
+              progress: payload.progress,
+              message: payload.message,
+            });
+            if (payload.stage === "COMPLETED" && payload.result) {
+              settled = true;
+              ws.close();
+              resolve(payload.result);
+            } else if (payload.stage === "FAILED") {
+              settled = true;
+              ws.close();
+              reject(new Error(payload.error || payload.message || "AI 세부 기준 생성 호출에 실패했습니다."));
+            }
+          } catch {
+            // 무시하고 다음 메시지 또는 폴백 대기
+          }
+        };
+
+        ws.onerror = () => {
+          if (settled) return;
+          settled = true;
+          ws.close();
+          pollJob(jobId).then(resolve, reject);
+        };
+
+        ws.onclose = () => {
+          if (activeWsRef.current === ws) activeWsRef.current = null;
+          if (!settled) {
+            settled = true;
+            pollJob(jobId).then(resolve, reject);
+          }
+        };
+      });
+
     try {
-      const generated = await aiApi.generateCriteriaFromPdf(formData);
+      const { job_id, ws_ticket } = await aiApi.startCriteriaPdfJob(formData);
+      const generated = await waitViaWs(job_id, ws_ticket);
       setDraft(generated);
       setItems(toEditableItems(generated.items ?? []));
     } catch (err) {
       setError(
-        err instanceof ApiError
+        err instanceof ApiError || err instanceof Error
           ? err.message
           : "운영계획 PDF에서 세부 기준 초안을 생성하지 못했습니다.",
       );
     } finally {
       setIsGenerating(false);
+      setProgress(null);
     }
   }
 
@@ -366,6 +443,19 @@ export default function AiCriteriaPdfDialog() {
               {isGenerating ? "PDF 분석 중..." : draft ? "초안 다시 생성" : "AI 세부 내용 생성"}
             </Button>
           </div>
+          {isGenerating && progress ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-md bg-surface-container-low px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs"
+            >
+              <div className="flex items-center justify-between gap-gutter-sm font-label text-label-md text-on-surface">
+                <span>{progress.message}</span>
+                <span className="tabular-nums text-primary">{progress.progress}%</span>
+              </div>
+              <ProgressBar value={progress.progress} size="md" />
+            </div>
+          ) : null}
         </fieldset>
       </form>
 

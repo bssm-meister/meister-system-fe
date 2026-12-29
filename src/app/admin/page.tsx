@@ -2,12 +2,20 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { GradeClassFilter, useGradeClassFilter } from "@/app/teacher/students/class-filter";
+import {
+  filterAndSortRoster,
+  formatStudentCode,
+  loadStudents,
+  type ClassStudentRow,
+} from "@/app/teacher/students/students";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
+import { Pagination } from "@/components/ui/pagination";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import {
   adminApi,
@@ -16,8 +24,33 @@ import {
   useAcademicYear,
 } from "@/lib/api";
 import { auditActionLabel } from "@/lib/audit-labels";
+import {
+  certStatusText,
+  certStatusTone,
+  formatHours,
+  formatScore,
+} from "@/lib/certification";
 import { cn } from "@/lib/cn";
+import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
+import { usePagedList } from "@/lib/hooks/use-paged-list";
+
+type StatusCardFilter = "ALL" | "CERTIFIABLE" | "REVIEWING" | "UNMET";
+
+function matchesSummaryFilter(row: ClassStudentRow, filter: StatusCardFilter): boolean {
+  if (filter === "ALL") return true;
+  const text = certStatusText(row.cert_status);
+  if (filter === "CERTIFIABLE") return text === "인증 가능" || row.cert_status === "달성";
+  if (filter === "REVIEWING") return text === "판정 전";
+  return text === "보완 필요" || row.cert_status === "미달성" || row.cert_status === "미달";
+}
+
+const summaryFilterLabels: Record<StatusCardFilter, string> = {
+  ALL: "재적 학생",
+  CERTIFIABLE: "인증 가능",
+  REVIEWING: "판정 전",
+  UNMET: "보완 필요",
+};
 
 type AuditLogRow = {
   log_id: number;
@@ -104,6 +137,7 @@ function fetchRecentLogs() {
 export default function AdminDashboardPage() {
   const { year } = useAcademicYear();
   const { open } = useDialog();
+  const [statusFilter, setStatusFilter] = useState<StatusCardFilter | null>(null);
 
   const overview = useSection(
     useCallback(() => adminApi.overview({ year }), [year]),
@@ -189,15 +223,44 @@ export default function AdminDashboardPage() {
               </div>
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm">
-              <KpiCard label="재적 학생" value={totalStudents} />
-              <KpiCard label="인증 가능" value={certifiable} valueClass="text-primary" />
-              <KpiCard label="판정 전" value={overview.data.reviewing_count} />
+              <KpiCard
+                label="재적 학생"
+                value={totalStudents}
+                selected={statusFilter === "ALL"}
+                onClick={() => setStatusFilter((prev) => (prev === "ALL" ? null : "ALL"))}
+              />
+              <KpiCard
+                label="인증 가능"
+                value={certifiable}
+                valueClass="text-primary"
+                selected={statusFilter === "CERTIFIABLE"}
+                onClick={() =>
+                  setStatusFilter((prev) => (prev === "CERTIFIABLE" ? null : "CERTIFIABLE"))
+                }
+              />
+              <KpiCard
+                label="판정 전"
+                value={overview.data.reviewing_count}
+                selected={statusFilter === "REVIEWING"}
+                onClick={() =>
+                  setStatusFilter((prev) => (prev === "REVIEWING" ? null : "REVIEWING"))
+                }
+              />
               <KpiCard
                 label="보완 필요"
                 value={overview.data.unmet_count}
                 valueClass="text-warning"
+                selected={statusFilter === "UNMET"}
+                onClick={() => setStatusFilter((prev) => (prev === "UNMET" ? null : "UNMET"))}
               />
             </div>
+            {statusFilter ? (
+              <FilteredSummaryRoster
+                year={year}
+                filter={statusFilter}
+                onClose={() => setStatusFilter(null)}
+              />
+            ) : null}
           </>
         )}
       </Card>
@@ -349,17 +412,158 @@ function KpiCard({
   label,
   value,
   valueClass,
+  selected,
+  onClick,
 }: {
   label: string;
   value: number;
   valueClass?: string;
+  selected?: boolean;
+  onClick?: () => void;
 }) {
   return (
-    <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-1">
-      <span className="font-label text-label-md text-on-surface-variant">{label}</span>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={selected}
+      className={cn(
+        "rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-1 text-left transition-colors duration-state-change border cursor-pointer",
+        "hover:bg-surface-container focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary",
+        selected ? "border-primary bg-primary-soft/40" : "border-transparent",
+      )}
+    >
+      <span className="font-label text-label-md text-on-surface-variant flex items-center justify-between w-full">
+        <span>{label}</span>
+        <Icon
+          name={selected ? "expand_less" : "expand_more"}
+          className="text-[16px] text-on-surface-variant"
+        />
+      </span>
       <span className={cn("font-headline text-headline-md tabular-nums text-on-surface", valueClass)}>
         {value}명
       </span>
+    </button>
+  );
+}
+
+function FilteredSummaryRoster({
+  year,
+  filter,
+  onClose,
+}: {
+  year: number;
+  filter: StatusCardFilter;
+  onClose: () => void;
+}) {
+  const { data, error, isLoading, reload } = useKeyedLoad(`admin-summary-roster:${year}`, () =>
+    loadStudents(year, "student_number"),
+  );
+  const all = data?.items ?? [];
+  const gradeClassFilter = useGradeClassFilter(all);
+  const [query, setQuery] = useState("");
+
+  const statusFiltered = all.filter((row) => matchesSummaryFilter(row, filter));
+  const students = filterAndSortRoster(statusFiltered, {
+    grades: gradeClassFilter.grades,
+    classNos: gradeClassFilter.classNos,
+    query,
+    sortBy: "student_number",
+  });
+  const { rows, page, totalPages, setPage } = usePagedList(
+    students,
+    [year, filter, gradeClassFilter.value, query].join("|"),
+  );
+
+  return (
+    <div className="mt-gutter-sm pt-gutter-md border-t border-outline-variant/40 flex flex-col gap-gutter-sm">
+      <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div className="flex items-center gap-gutter-xs">
+          <h3 className="font-title text-title-md text-on-surface">
+            {summaryFilterLabels[filter]} 명단
+          </h3>
+          {!isLoading && data ? (
+            <Badge tone="neutral">{students.length}명</Badge>
+          ) : null}
+        </div>
+        <Button variant="text" size="compact" onClick={onClose} className="gap-1">
+          <Icon name="close" className="text-[16px]" />
+          접기
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-gutter-sm">
+        <GradeClassFilter filter={gradeClassFilter} className="max-lg:w-full" />
+        <div className="relative flex-1 min-w-44">
+          <Icon
+            name="search"
+            className="text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2"
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="이름 또는 학번 검색"
+            aria-label="이름 또는 학번 검색"
+            className="w-full min-h-10 pl-9 pr-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:ring-2 focus:ring-primary"
+          />
+        </div>
+      </div>
+
+      {error ? (
+        <SectionError message={error} onRetry={reload} />
+      ) : isLoading && !data ? (
+        <SectionNote>학생 명단을 불러오는 중...</SectionNote>
+      ) : rows.length === 0 ? (
+        <SectionNote>해당 조건에 맞는 학생이 없습니다.</SectionNote>
+      ) : (
+        <>
+          <div className="overflow-x-auto rounded-md border border-outline-variant/40">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-outline-variant/40 bg-surface-container-low font-label text-label-md text-on-surface-variant">
+                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">학번</th>
+                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">이름</th>
+                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">총점</th>
+                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">심사 대기</th>
+                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">봉사시간</th>
+                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">순벌점</th>
+                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">인증 상태</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface tabular-nums">
+                {rows.map((student) => (
+                  <tr key={student.student_id} className="hover:bg-surface-container-low/60">
+                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
+                      {formatStudentCode(student.grade, student.class_no, student.number)}
+                    </td>
+                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap font-medium">
+                      {student.name}
+                    </td>
+                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
+                      {formatScore(student.total_score)}
+                    </td>
+                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
+                      {student.pending_submissions}건
+                    </td>
+                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
+                      {formatHours(student.volunteer_hours)}
+                    </td>
+                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
+                      {formatScore(student.net_demerit)}
+                    </td>
+                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
+                      <Badge tone={certStatusTone(student.cert_status)}>
+                        {certStatusText(student.cert_status)}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+        </>
+      )}
     </div>
   );
 }
