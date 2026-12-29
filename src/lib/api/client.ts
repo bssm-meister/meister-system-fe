@@ -313,6 +313,29 @@ export async function apiRequest<T>(
   };
 }
 
+export async function apiDownloadBlob(
+  path: string,
+  options: Omit<RequestOptions, "method" | "body"> = {},
+): Promise<Blob> {
+  const url = buildApiUrl(path, options.query);
+  const initialToken = options.skipAuth ? null : authHooks.getAccessToken();
+  let res = await executeFetch(url, { ...options, method: "GET" }, initialToken);
+
+  if (shouldAttemptRefresh(path, res.status, options.skipAuth)) {
+    const refreshedToken = await refreshAccessTokenSingleFlight();
+    if (refreshedToken) {
+      res = await executeFetch(url, { ...options, method: "GET" }, refreshedToken);
+    } else {
+      throw await parseErrorResponse(res);
+    }
+  }
+
+  if (!res.ok) {
+    throw await parseErrorResponse(res);
+  }
+  return res.blob();
+}
+
 export async function apiGet<T>(
   path: string,
   query?: QueryParams,

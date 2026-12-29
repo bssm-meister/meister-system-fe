@@ -103,40 +103,42 @@ export function StudentRoster() {
       <div className="flex-1 min-w-0 flex flex-col gap-gutter-md lg:gap-gutter-sm">
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
           <div className="flex flex-wrap items-center gap-gutter-sm max-lg:w-full">
-            <div
-              role="group"
-              aria-label="조회 범위"
-              className="inline-flex items-center p-0.5 rounded-sm lg:rounded-md bg-surface-container-high border border-outline-variant/40 shrink-0"
-            >
-              {(
-                [
-                  { value: "mine", label: "내 담당 반" },
-                  { value: "all", label: "전체 학생" },
-                ] as const
-              ).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={scope === option.value}
-                  onClick={() => {
-                    fallbackAttemptedRef.current = true;
-                    setScope(option.value);
-                    if (option.value === "mine") {
-                      setGrade("");
-                      setClassNo("");
-                    }
-                  }}
-                  className={cn(
-                    "px-gutter-sm min-h-9 rounded-sm font-label text-label-md transition-colors duration-state-change whitespace-nowrap",
-                    scope === option.value
-                      ? "bg-surface-container-lowest text-primary"
-                      : "text-on-surface-variant hover:text-on-surface",
-                  )}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
+            {isHomeroom ? (
+              <div
+                role="group"
+                aria-label="조회 범위"
+                className="inline-flex items-center p-0.5 rounded-sm lg:rounded-md bg-surface-container-high border border-outline-variant/40 shrink-0"
+              >
+                {(
+                  [
+                    { value: "mine", label: "내 담당 반" },
+                    { value: "all", label: "전체 학생" },
+                  ] as const
+                ).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={scope === option.value}
+                    onClick={() => {
+                      fallbackAttemptedRef.current = true;
+                      setScope(option.value);
+                      if (option.value === "mine") {
+                        setGrade("");
+                        setClassNo("");
+                      }
+                    }}
+                    className={cn(
+                      "px-gutter-sm min-h-9 rounded-sm font-label text-label-md transition-colors duration-state-change whitespace-nowrap",
+                      scope === option.value
+                        ? "bg-surface-container-lowest text-primary"
+                        : "text-on-surface-variant hover:text-on-surface",
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             {scope === "all" ? (
               <>
                 <select
