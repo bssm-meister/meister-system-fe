@@ -6,7 +6,6 @@ import { Button } from "@/components/ui/button";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
-import { SegmentedControl } from "@/components/ui/segmented-control";
 import { adminApi, ApiError } from "@/lib/api";
 import type { PromotionStudentReviewInput } from "@/lib/api/endpoints/admin";
 
@@ -21,62 +20,44 @@ const statusOptions: Array<{ value: EnrollmentStatus; label: string }> = [
 ];
 
 export type PromotionDetailDialogData = {
-  studentId?: number | null;
-  rosterToken?: string;
+  studentId: number;
+  rosterToken: string;
   name: string;
-  code: string;
-  previousClass?: string;
-  nextClass?: string;
-  verdict?: string;
-  memo?: string;
+  previousClass: string;
+  nextClass: string;
+  /** 명단에서 읽은 변동 상태 */
+  status: string;
+  needsReview: boolean;
   onSaved?: () => void;
 };
 
-const fallbackData: PromotionDetailDialogData = {
-  name: "학생",
-  code: "-",
-  verdict: "ENROLLED",
-};
-
-function resolveInitialStatus(verdict?: string): EnrollmentStatus {
-  const normalized = (verdict ?? "").toUpperCase();
-  const matched = statusOptions.find(
-    (option) => option.value === normalized || option.label === verdict,
-  );
-  if (matched) return matched.value;
-  if (normalized.includes("TRANSFER") || verdict === "전출") return "TRANSFERRED_OUT";
-  if (normalized.includes("LEAVE") || verdict === "휴학") return "LEAVE";
-  if (normalized.includes("DROP") || verdict === "자퇴") return "DROPOUT";
-  if (normalized.includes("GRAD") || verdict === "졸업") return "GRADUATED";
-  return "ENROLLED";
+/** 전입생은 새 학년도에 재학 상태가 된다. 이름이 비슷한 전출과 헷갈리면 안 된다. */
+function resolveInitialStatus(status: string): EnrollmentStatus {
+  const code = status.toUpperCase();
+  return statusOptions.find((option) => option.value === code)?.value ?? "ENROLLED";
 }
 
 export default function PromotionDetailDialog() {
-  const data = useDialogData<PromotionDetailDialogData>(fallbackData);
+  const data = useDialogData<PromotionDetailDialogData>({
+    studentId: 0,
+    rosterToken: "",
+    name: "",
+    previousClass: "",
+    nextClass: "",
+    status: "ENROLLED",
+    needsReview: false,
+  });
   const { close } = useDialog();
 
-  const [status, setStatus] = useState<EnrollmentStatus>(() =>
-    resolveInitialStatus(data.verdict),
-  );
-  const [reason, setReason] = useState<string>(data.memo ?? "");
+  const [status, setStatus] = useState<EnrollmentStatus>(() => resolveInitialStatus(data.status));
+  const [reason, setReason] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const initialIndex = Math.max(
-    0,
-    statusOptions.findIndex((option) => option.value === status),
-  );
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSaving) return;
     setError(null);
-
-    if (!data.studentId || !data.rosterToken) {
-      setError("학생 식별자 또는 반편성 토큰(roster_token)이 없어 저장할 수 없습니다.");
-      return;
-    }
-
     setIsSaving(true);
     try {
       await adminApi.reviewPromotionStudent(data.studentId, {
@@ -87,9 +68,7 @@ export default function PromotionDetailDialog() {
       data.onSaved?.();
       close();
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "학적 변동 검수 저장 중 오류가 발생했습니다.",
-      );
+      setError(err instanceof ApiError ? err.message : "검수 결과를 저장하지 못했습니다.");
     } finally {
       setIsSaving(false);
     }
@@ -99,13 +78,14 @@ export default function PromotionDetailDialog() {
     <DialogFrame
       labelledBy="promo-review-title"
       describedBy="promo-review-desc"
+      busy={isSaving}
       className="max-w-[560px]"
     >
       <DialogHeader
         titleId="promo-review-title"
-        title="진급 변동자 상세 검수"
+        title="변동자 검수"
         descriptionId="promo-review-desc"
-        description="학생의 학적 상태와 변동 사유를 검수해 기록합니다"
+        description="학생의 학적 상태와 바뀐 이유를 확인해 기록합니다"
       />
       <form
         aria-busy={isSaving}
@@ -128,36 +108,40 @@ export default function PromotionDetailDialog() {
                 {data.name[0] ?? "학"}
               </div>
               <div className="flex flex-col min-w-0">
-                <div className="flex items-center gap-gutter-xs">
-                  <span className="font-title text-title-md text-on-surface truncate">
-                    {data.name}
-                  </span>
-                  <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                    {data.code}
-                  </span>
-                </div>
-                <span className="font-label text-label-md text-on-surface-variant truncate">
-                  {data.previousClass ? `기존 ${data.previousClass}` : "기존 학적 없음"}
-                  {data.nextClass ? ` → ${data.nextClass}` : ""}
+                <span className="font-title text-title-md text-on-surface truncate">
+                  {data.name}
+                </span>
+                <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+                  {data.previousClass} → {data.nextClass}
                 </span>
               </div>
             </div>
-            <Badge tone="warning" className="shrink-0 whitespace-nowrap">
-              검수 필요
-            </Badge>
+            {data.needsReview ? (
+              <Badge tone="warning" className="shrink-0 whitespace-nowrap">
+                검수 필요
+              </Badge>
+            ) : null}
           </div>
           <div className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-on-surface">학적 상태</span>
-            <SegmentedControl
-              label="학적 상태"
-              defaultIndex={initialIndex}
-              items={statusOptions.map((option) => ({ label: option.label }))}
-              onChange={(idx) => setStatus(statusOptions[idx]?.value ?? "ENROLLED")}
-            />
+            <label htmlFor="promo-status" className="font-label text-label-md text-on-surface">
+              새 학년도의 학적 상태
+            </label>
+            <select
+              id="promo-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value as EnrollmentStatus)}
+              className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+            >
+              {statusOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="flex flex-col gap-gutter-xs">
             <label htmlFor="promo-memo" className="font-label text-label-md text-on-surface">
-              변동 사유 (최대 255자)
+              바뀐 이유 (선택, 255자까지)
             </label>
             <textarea
               id="promo-memo"

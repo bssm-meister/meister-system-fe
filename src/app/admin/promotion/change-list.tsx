@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useDialog } from "@/components/dialogs/dialog-provider";
-import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,293 +9,231 @@ import { FilePicker } from "@/components/ui/file-picker";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
-import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { EmptyRow } from "@/components/ui/table-rows";
-import {
-  adminApi,
-  ApiError,
-  tasksApi,
-  useAcademicYear,
-  type DelegatedPermission,
-  type TeacherPosition,
-} from "@/lib/api";
-import type {
-  PromotionPreview,
-  PromotionPreviewStudent,
-} from "@/lib/api/endpoints/admin";
+import { adminApi, ApiError, tasksApi, useAcademicYear, type TaskInfo } from "@/lib/api";
+import type { PromotionPreview, PromotionPreviewStudent } from "@/lib/api/endpoints/admin";
 import { cn } from "@/lib/cn";
-import { formatClassLabel, promotionStatusLabel, promotionStatusTone } from "./changes";
+import { describePromotionStatus, formatClassLabel } from "./changes";
+import { PromotionSteps, type PromotionStep } from "./promotion-steps";
 
-type MappingRow = {
-  id: string;
-  teacher_id: string;
-  position: TeacherPosition;
-  grade: string;
-  class_num: string;
-  delegated_permissions: DelegatedPermission[];
+/** 올린 명단 하나와 그 명단의 미리보기. 확정은 항상 여기 있는 명단으로만 한다. */
+type Roster = {
+  token: string;
+  fileName: string;
+  parsedCount: number;
+  /** 미리보기를 불러오지 못했으면 null */
+  preview: PromotionPreview | null;
 };
 
-const PERM_OPTIONS: Array<{ code: DelegatedPermission; label: string }> = [
-  { code: "EXCEL_UPLOAD", label: "Excel 업로드" },
-  { code: "BATCH_CONFIRM", label: "일괄 확정" },
-  { code: "COMMITTEE_DELIBERATE", label: "위원회 심의" },
-  { code: "DEMERIT_ALERT_RECEIVER", label: "벌점 알림" },
-];
+type Outcome =
+  | { state: "running"; taskId: string }
+  | { state: "done"; summary: string }
+  | { state: "failed" };
 
-const columns = ["학생 ID", "이름", "현재 학적", "신규 반편성", "상태", "보존 만료일"];
+const columns = ["이름", "현재 학적", "새 반편성", "상태", "보관 만료일"];
 const cellClass = "px-gutter-md py-gutter-sm whitespace-nowrap";
 const headClass = cn(cellClass, "font-label text-label-md text-on-surface-variant");
 
 export function ChangeList() {
+  const { year } = useAcademicYear();
+  // 학년도가 바뀌면 올려 둔 명단과 미리보기는 다른 해의 것이 되므로 처음부터 다시 시작한다.
+  return <PromotionFlow key={year} sourceYear={year} />;
+}
+
+function PromotionFlow({ sourceYear }: { sourceYear: number }) {
   const { open } = useDialog();
-  const { year: activeYear } = useAcademicYear();
+  const { years, isLoading: loadingYears, refreshYears } = useAcademicYear();
+  const targetYear = sourceYear + 1;
+  const hasTargetYear = years.includes(targetYear);
 
-  const [step, setStep] = useState(0);
-  const [sourceYear, setSourceYear] = useState<number>(activeYear);
-  const [targetYear, setTargetYear] = useState<number>(activeYear + 1);
-
-  const [prepareResult, setPrepareResult] = useState<{
-    target_year: number;
-    status: string;
-    copied_items_count: number;
-  } | null>(null);
-
+  const [step, setStep] = useState(hasTargetYear ? 1 : 0);
   const [rosterFile, setRosterFile] = useState<File | null>(null);
-  const [rosterToken, setRosterToken] = useState<string>("");
-  const [parsedCount, setParsedCount] = useState<number | null>(null);
-  const [preview, setPreview] = useState<PromotionPreview | null>(null);
-
-  const [mappings, setMappings] = useState<MappingRow[]>([
-    {
-      id: "row-1",
-      teacher_id: "",
-      position: "정담임",
-      grade: "1",
-      class_num: "1",
-      delegated_permissions: [],
-    },
-  ]);
-  const [reassignCount, setReassignCount] = useState<number | null>(null);
+  const [roster, setRoster] = useState<Roster | null>(null);
+  const [onlyNeedsReview, setOnlyNeedsReview] = useState(false);
   const [confirmChecked, setConfirmChecked] = useState(false);
-  const [confirmedResult, setConfirmedResult] = useState<{
-    target_year: number;
-    promoted_count: number;
-    graduated_count: number;
-    academic_records_created: number;
-    executed_at: string;
-  } | null>(null);
-
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
-  async function handlePrepare(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (isBusy) return;
-    setIsBusy(true);
-    setError(null);
-    setNotice(null);
+  const preview = roster?.preview ?? null;
+  const needsReviewCount = preview?.promotions.filter((student) => student.needs_review).length ?? 0;
+  const unmatchedCount = preview?.unmatched_count ?? 0;
+  /** 확정을 시작했으면 명단을 바꾸거나 다시 확정할 수 없다 */
+  const isLocked = outcome?.state === "running" || outcome?.state === "done";
+
+  const steps: PromotionStep[] = [
+    { label: "학년도 준비", done: hasTargetYear },
+    {
+      label: "반편성 명단",
+      done: preview !== null,
+      blockedBy: hasTargetYear ? null : `${targetYear}학년도가 먼저 필요합니다`,
+    },
+    {
+      label: "변동자 검수",
+      done: preview !== null && needsReviewCount === 0 && unmatchedCount === 0,
+      blockedBy: preview ? null : "명단을 올리면 열립니다",
+    },
+    {
+      label: "확정",
+      done: outcome?.state === "done",
+      blockedBy: preview ? null : "명단을 올리면 열립니다",
+    },
+  ];
+  // 미리보기를 다시 불러오지 못하면 검수·확정 단계가 닫히므로 명단 단계로 돌아간다.
+  const currentStep = steps[step].blockedBy ? (hasTargetYear ? 1 : 0) : step;
+
+  async function fetchPreview(token: string): Promise<boolean> {
+    setConfirmChecked(false);
     try {
-      const res = await adminApi.preparePromotion({
-        source_year: sourceYear,
+      const next = await adminApi.previewPromotion({
         target_year: targetYear,
+        roster_token: token,
       });
-      setPrepareResult(res);
-      setNotice(
-        `${res.target_year}학년도(${res.status}) 준비 완료 · 기준 항목 ${res.copied_items_count}건 복제됨`,
-      );
+      setRoster((prev) => (prev?.token === token ? { ...prev, preview: next } : prev));
+      return true;
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "진급 준비에 실패했습니다.");
-    } finally {
-      setIsBusy(false);
+      setRoster((prev) => (prev?.token === token ? { ...prev, preview: null } : prev));
+      const reason = err instanceof ApiError ? err.message : "잠시 후 다시 시도해 주세요.";
+      setError(`명단 미리보기를 불러오지 못했습니다. ${reason}`);
+      return false;
     }
   }
 
-  async function handleUploadRoster(event: React.FormEvent<HTMLFormElement>) {
+  function changeFile(file: File | null) {
+    setRosterFile(file);
+    setRoster(null);
+    setConfirmChecked(false);
+    setOnlyNeedsReview(false);
+    setOutcome(null);
+    setError(null);
+  }
+
+  async function handleUpload(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!rosterFile || isBusy) return;
     setIsBusy(true);
     setError(null);
-    setNotice(null);
+    setRoster(null);
+    setOutcome(null);
     try {
-      const res = await adminApi.uploadPromotionAssignments(rosterFile, targetYear);
-      setRosterToken(res.roster_token);
-      setParsedCount(res.parsed_students_count);
-      const pv = await adminApi.previewPromotion({
-        target_year: targetYear,
-        roster_token: res.roster_token,
+      const uploaded = await adminApi.uploadPromotionAssignments(rosterFile, targetYear);
+      setRoster({
+        token: uploaded.roster_token,
+        fileName: rosterFile.name,
+        parsedCount: uploaded.parsed_students_count,
+        preview: null,
       });
-      setPreview(pv);
-      setNotice(`반편성 명단 ${res.parsed_students_count}명 파싱 및 미리보기 완료`);
-      setStep(2);
+      if (await fetchPreview(uploaded.roster_token)) setStep(2);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "반편성 명단 업로드에 실패했습니다.");
+      setError(err instanceof ApiError ? err.message : "반편성 명단을 올리지 못했습니다.");
     } finally {
       setIsBusy(false);
     }
   }
 
-  async function loadPreview(token = rosterToken) {
-    if (!token.trim()) {
-      setError("반편성 토큰(roster_token)이 필요합니다.");
-      return;
-    }
+  async function reloadPreview() {
+    if (!roster) return;
     setIsBusy(true);
     setError(null);
-    try {
-      const pv = await adminApi.previewPromotion({
-        target_year: targetYear,
-        roster_token: token.trim(),
-      });
-      setPreview(pv);
-      setStep(2);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "진급 미리보기를 불러오지 못했습니다.");
-    } finally {
-      setIsBusy(false);
-    }
+    await fetchPreview(roster.token);
+    setIsBusy(false);
   }
 
   function reviewStudent(student: PromotionPreviewStudent) {
-    if (!student.student_id) return;
+    if (!student.student_id || !roster) return;
     open("promotion-detail", {
       data: {
         studentId: student.student_id,
-        rosterToken,
+        rosterToken: roster.token,
         name: student.name,
-        code: `#${student.student_id}`,
         previousClass: formatClassLabel(student.current_grade, student.current_class),
         nextClass: formatClassLabel(student.new_grade, student.new_class, student.new_number),
-        verdict: student.status,
-        onSaved: () => void loadPreview(rosterToken),
+        status: student.status,
+        needsReview: student.needs_review,
+        onSaved: () => void reloadPreview(),
       },
     });
   }
 
-  function updateMapping(id: string, patch: Partial<MappingRow>) {
-    setMappings((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
-  }
-
-  function toggleMappingPerm(id: string, code: DelegatedPermission) {
-    setMappings((prev) =>
-      prev.map((row) => {
-        if (row.id !== id) return row;
-        const exists = row.delegated_permissions.includes(code);
-        return {
-          ...row,
-          delegated_permissions: exists
-            ? row.delegated_permissions.filter((p) => p !== code)
-            : [...row.delegated_permissions, code],
-        };
-      }),
-    );
-  }
-
-  async function handleReassignTeachers() {
-    setError(null);
-    setNotice(null);
-    const validMappings = mappings
-      .filter((row) => row.teacher_id.trim())
-      .map((row) => ({
-        teacher_id: Number(row.teacher_id),
-        position: row.position,
-        grade: row.position === "일반교사" ? null : Number(row.grade) || null,
-        class_num: row.position === "일반교사" ? null : Number(row.class_num) || null,
-        delegated_permissions: row.delegated_permissions,
-      }));
-    if (validMappings.length === 0) {
-      setError("최소 1명 이상의 교사 ID를 입력해 주세요.");
-      return;
-    }
-    setIsBusy(true);
-    try {
-      const res = await adminApi.reassignPromotionTeachers({
-        target_year: targetYear,
-        mappings: validMappings,
-      });
-      setReassignCount(res.reassigned_count);
-      setNotice(`교사 ${res.reassigned_count}명 배정 예약이 저장되었습니다.`);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "교사 재배정 저장에 실패했습니다.");
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  async function handleConfirmPromotion() {
-    if (!rosterToken.trim() || !confirmChecked || isBusy) return;
+  async function handleConfirm() {
+    if (!roster?.preview || !confirmChecked || isBusy || isLocked) return;
     setIsBusy(true);
     setError(null);
-    setNotice(null);
     try {
       const res = await adminApi.confirmPromotion({
         target_year: targetYear,
-        roster_token: rosterToken.trim(),
+        roster_token: roster.token,
       });
-      setConfirmedResult(res);
-      setNotice(`${res.target_year}학년도 진급이 확정되었습니다.`);
+      setOutcome({
+        state: "done",
+        summary: `${res.target_year}학년도 진급을 확정했습니다. 진급 ${res.promoted_count}명 · 졸업 ${res.graduated_count}명`,
+      });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "진급 확정에 실패했습니다.");
+      setError(err instanceof ApiError ? err.message : "진급을 확정하지 못했습니다.");
     } finally {
       setIsBusy(false);
     }
   }
 
-  async function handleConfirmAsBatch() {
-    if (!rosterToken.trim() || !confirmChecked || isBusy) return;
+  function showProgress(taskId: string) {
+    open("batch-progress", {
+      data: {
+        taskId,
+        title: `${targetYear}학년도 진급 확정`,
+        unit: "명",
+        onComplete: (info: TaskInfo) =>
+          setOutcome(
+            info.status === "FAILED"
+              ? { state: "failed" }
+              : {
+                  state: "done",
+                  summary: `${targetYear}학년도 진급 확정 작업이 끝났습니다. 처리 ${info.processed_items}명${info.error_count > 0 ? ` · 오류 ${info.error_count}건은 확인이 필요합니다.` : ""}`,
+                },
+          ),
+      },
+    });
+  }
+
+  async function handleConfirmInBackground() {
+    if (!roster?.preview || !confirmChecked || isBusy || isLocked) return;
     setIsBusy(true);
     setError(null);
     try {
       const task = await tasksApi.create({
         task_type: "ANNUAL_PROMOTION",
-        payload: {
-          target_year: targetYear,
-          roster_token: rosterToken.trim(),
-        },
+        payload: { target_year: targetYear, roster_token: roster.token },
       });
-      open("batch-progress", {
-        data: {
-          taskId: task.task_id,
-          title: `${targetYear}학년도 진급 일괄 확정`,
-          unit: "명",
-        },
-      });
+      setOutcome({ state: "running", taskId: task.task_id });
+      showProgress(task.task_id);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "배치 작업 등록에 실패했습니다.");
+      setError(err instanceof ApiError ? err.message : "진급 확정 작업을 시작하지 못했습니다.");
     } finally {
       setIsBusy(false);
     }
   }
 
+  const visibleStudents =
+    preview?.promotions.filter((student) => !onlyNeedsReview || student.needs_review) ?? [];
+  const emptyMessage = onlyNeedsReview
+    ? "검수가 필요한 학생이 없습니다."
+    : "명단에 표시할 학생이 없습니다.";
+
   return (
     <>
-      <div className="flex flex-col gap-gutter-sm">
-        <Breadcrumb items={["관리자", "진급·졸업"]} />
-        <div className="flex flex-wrap items-center justify-between gap-gutter-sm lg:gap-gutter-md">
-          <div className="contents lg:flex lg:flex-wrap lg:items-center lg:gap-gutter-md">
-            <PageTitle>진급·졸업</PageTitle>
-            <div className="max-lg:order-last max-lg:w-full">
-              <SegmentedTabs
-                label="진급·졸업 단계"
-                size="sm"
-                mobile="chips-primary"
-                defaultIndex={step}
-                items={[
-                  { label: "1. 진급 준비" },
-                  { label: "2. 반편성 매칭" },
-                  { label: "3. 변동자 검수" },
-                  { label: "4. 권한 재배정 · 확정" },
-                ]}
-                onChange={setStep}
-              />
-            </div>
-          </div>
-          <Button variant="secondary" size="compact" dialog="graduate-cleanup" smallOnMobile>
-            <Icon name="inventory_2" className="text-[16px] lg:text-[18px] text-primary" />
-            졸업생 보관·정리
-          </Button>
+      <div className="flex flex-wrap items-center justify-between gap-gutter-sm lg:gap-gutter-md">
+        <div className="flex flex-col gap-gutter-xs">
+          <PageTitle>진급·졸업</PageTitle>
+          <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+            {sourceYear}학년도 학생을 {targetYear}학년도로 올립니다.
+          </p>
         </div>
+        <Button variant="secondary" size="compact" dialog="graduate-cleanup" smallOnMobile>
+          <Icon name="inventory_2" className="text-[16px] lg:text-[18px] text-primary" />
+          졸업생 보관·정리
+        </Button>
       </div>
+
+      <PromotionSteps steps={steps} current={currentStep} onSelect={setStep} />
 
       {error ? (
         <div
@@ -306,392 +243,320 @@ export function ChangeList() {
           {error}
         </div>
       ) : null}
-      {notice ? (
-        <div
-          role="status"
-          className="rounded-md bg-success-container/60 px-gutter-md py-gutter-sm text-on-success-container font-body text-body-sm"
-        >
-          {notice}
-        </div>
-      ) : null}
 
-      {step === 0 ? (
-        <Card aria-label="1단계 진급 준비" className="gap-gutter-md">
-          <CardHeader title="1. 다음 학년도 준비 및 기준 복제" />
-          <form onSubmit={(e) => void handlePrepare(e)} className="flex flex-wrap items-end gap-gutter-md">
-            <div className="flex flex-col gap-gutter-sm">
-              <label htmlFor="promo-src-year" className="font-label text-label-md">
-                원본 학년도
-              </label>
-              <input
-                id="promo-src-year"
-                type="number"
-                min={2000}
-                max={2099}
-                value={sourceYear}
-                onChange={(e) => {
-                  const next = Number(e.target.value);
-                  setSourceYear(next);
-                  setTargetYear(next + 1);
-                }}
-                className="w-32 min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
-              />
-            </div>
-            <div className="flex flex-col gap-gutter-sm">
-              <label htmlFor="promo-tgt-year" className="font-label text-label-md">
-                대상 학년도 (원본 + 1)
-              </label>
-              <input
-                id="promo-tgt-year"
-                type="number"
-                min={2001}
-                max={2100}
-                value={targetYear}
-                onChange={(e) => setTargetYear(Number(e.target.value))}
-                className="w-32 min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
-              />
-            </div>
-            <Button type="submit" disabled={isBusy}>
-              {isBusy ? "준비 중..." : "학년도 준비 및 기준 복제"}
-            </Button>
-          </form>
-          {prepareResult ? (
-            <div className="rounded-md bg-surface-container-low p-gutter-md font-body text-body-sm tabular-nums">
-              대상 학년도: {prepareResult.target_year} ({prepareResult.status}) · 복제 항목:{" "}
-              {prepareResult.copied_items_count}건
-            </div>
-          ) : null}
+      {currentStep === 0 ? (
+        <Card aria-label="학년도 준비" className="gap-gutter-md">
+          <CardHeader title={`${targetYear}학년도 준비`} />
+          <p className="font-body text-body-md text-on-surface-variant text-pretty">
+            {hasTargetYear
+              ? `${targetYear}학년도가 이미 있습니다. 반편성 명단을 올리세요.`
+              : `${targetYear}학년도가 아직 없습니다. ${sourceYear}학년도 인증 기준을 가져와 만드세요.`}
+          </p>
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            {hasTargetYear ? (
+              <Button onClick={() => setStep(1)}>다음: 반편성 명단</Button>
+            ) : (
+              <>
+                <Button
+                  onClick={() =>
+                    open("year-create", {
+                      data: { sourceYear, targetYear, onSaved: () => setStep(1) },
+                    })
+                  }
+                >
+                  {targetYear}학년도 만들기
+                </Button>
+                <Button
+                  variant="text"
+                  disabled={loadingYears}
+                  onClick={() => void refreshYears()}
+                >
+                  {loadingYears ? "확인하는 중..." : "다시 확인"}
+                </Button>
+              </>
+            )}
+          </div>
         </Card>
       ) : null}
 
-      {step === 1 ? (
-        <Card aria-label="2단계 반편성 매칭" className="gap-gutter-md">
-          <CardHeader title="2. 반편성 명단 XLSX 업로드 및 매칭" />
-          <form onSubmit={(e) => void handleUploadRoster(e)} className="flex flex-col gap-gutter-md">
-            <div className="flex flex-wrap items-end gap-gutter-md">
-              <div className="flex flex-col gap-gutter-sm">
-                <label htmlFor="roster-year" className="font-label text-label-md">
-                  대상 학년도
-                </label>
-                <input
-                  id="roster-year"
-                  type="number"
-                  value={targetYear}
-                  onChange={(e) => setTargetYear(Number(e.target.value))}
-                  className="w-32 min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
-                />
-              </div>
-              <div className="flex-1 min-w-[240px] flex flex-col gap-gutter-sm">
-                <label htmlFor="roster-file" className="font-label text-label-md">
-                  반편성 XLSX 파일 (최대 50MB)
-                </label>
-                <FilePicker
-                  id="roster-file"
-                  accept=".xlsx"
-                  file={rosterFile}
-                  onChange={setRosterFile}
-                  placeholder="반편성 또는 포트폴리오 명렬(.xlsx)을 선택하세요"
-                />
-              </div>
-              <Button type="submit" disabled={isBusy || !rosterFile}>
-                {isBusy ? "업로드 중..." : "업로드 및 미리보기"}
-              </Button>
+      {currentStep === 1 ? (
+        <Card aria-label="반편성 명단" className="gap-gutter-md">
+          <CardHeader title={`${targetYear}학년도 반편성 명단 올리기`} />
+          <form onSubmit={(e) => void handleUpload(e)} className="flex flex-col gap-gutter-md">
+            <div className="flex flex-col gap-gutter-sm">
+              <label htmlFor="roster-file" className="font-label text-label-md text-on-surface">
+                반편성 엑셀 파일
+              </label>
+              <FilePicker
+                id="roster-file"
+                accept=".xlsx"
+                file={rosterFile}
+                onChange={changeFile}
+                disabled={isBusy || isLocked}
+                placeholder="반편성 명단을 선택하세요"
+                hint="엑셀(.xlsx) · 최대 50MB"
+              />
             </div>
-            <div className="pt-gutter-sm border-t border-outline-variant/40 flex flex-wrap items-end gap-gutter-sm">
-              <div className="flex-1 min-w-[220px] flex flex-col gap-gutter-sm">
-                <label htmlFor="roster-token" className="font-label text-label-md">
-                  기존 반편성 토큰 (roster_token) 불러오기
-                </label>
-                <input
-                  id="roster-token"
-                  type="text"
-                  value={rosterToken}
-                  onChange={(e) => setRosterToken(e.target.value)}
-                  placeholder="업로드 후 발급된 토큰"
-                  className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-mono text-mono-sm"
-                />
-              </div>
-              <Button
-                variant="secondary"
-                disabled={isBusy || !rosterToken.trim()}
-                onClick={() => void loadPreview(rosterToken)}
-              >
-                미리보기 조회
-              </Button>
-            </div>
-            {parsedCount !== null ? (
-              <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                파싱된 학생 수: {parsedCount}명 · 토큰: <code>{rosterToken}</code>
-              </p>
-            ) : null}
-          </form>
-        </Card>
-      ) : null}
-
-      {step === 2 ? (
-        <section aria-label="학적 변동자 검수 목록" className="flex flex-col gap-gutter-md">
-          {preview ? (
-            <div className="flex flex-wrap items-center gap-gutter-xs lg:gap-gutter-sm tabular-nums">
-              <Badge tone="pending">전체 {preview.total_students}</Badge>
-              <Badge tone="success">정상 진급 {preview.normal_promoted_count}</Badge>
-              <Badge tone="serenity">졸업 {preview.graduates_count}</Badge>
-              <Badge tone="info">전입 {preview.transferred_in_count}</Badge>
-              <Badge tone="warning">전출 {preview.transferred_out_count}</Badge>
-              <Badge tone="error">유급 {preview.repeaters_count}</Badge>
-              <Badge tone="error">매칭 누락 {preview.unmatched_count}</Badge>
-            </div>
-          ) : (
-            <Card>
+            {isLocked ? (
               <p className="font-body text-body-sm text-on-surface-variant">
-                2단계에서 반편성 명단을 업로드하거나 토큰으로 미리보기를 불러오면 검수 대상 학생이
-                표시됩니다.
+                이미 확정을 시작해 명단을 바꿀 수 없습니다.
               </p>
-            </Card>
-          )}
+            ) : roster && !preview && !isBusy ? (
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                  {roster.fileName}에서 학생 {roster.parsedCount}명을 읽었지만 아직 미리보기를 확인하지
+                  못했습니다.
+                </p>
+                <Button variant="secondary" size="compact" onClick={() => void reloadPreview()}>
+                  미리보기 다시 불러오기
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                <Button
+                  type="submit"
+                  variant={preview ? "secondary" : "primary"}
+                  disabled={isBusy || !rosterFile}
+                >
+                  {isBusy ? "명단을 확인하는 중..." : preview ? "다시 올리기" : "올리고 미리보기"}
+                </Button>
+                {preview ? <Button onClick={() => setStep(2)}>다음: 변동자 검수</Button> : null}
+              </div>
+            )}
+          </form>
+        </Card>
+      ) : null}
 
-          {preview ? (
-            <>
-              <div className="flex flex-col gap-gutter-sm lg:hidden">
-                {preview.promotions.length === 0 ? (
-                  <EmptyCard>표시할 대상 학생이 없습니다.</EmptyCard>
-                ) : (
-                  preview.promotions.map((student, idx) => (
-                    <ListCard
-                      key={`${student.student_id ?? student.name}-${idx}`}
-                      dense
-                      title={`${student.name}${student.student_id ? ` · #${student.student_id}` : ""}`}
-                      caption={`${formatClassLabel(student.current_grade, student.current_class)} → ${formatClassLabel(student.new_grade, student.new_class, student.new_number)}`}
-                      trailing={
-                        <Badge tone={promotionStatusTone(student.status)} size="sm">
-                          {promotionStatusLabel(student.status)}
-                        </Badge>
-                      }
-                      onSelect={student.student_id ? () => reviewStudent(student) : undefined}
-                    />
-                  ))
-                )}
-              </div>
-              <div className="max-lg:hidden bg-surface-container-lowest rounded-lg overflow-x-auto">
-                <table className="w-full border-collapse text-left">
-                  <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
-                    <tr>
-                      {columns.map((column) => (
-                        <th key={column} scope="col" className={headClass}>
-                          {column}
-                        </th>
-                      ))}
-                      <th scope="col" className={cn(headClass, "text-right")}>
-                        상세 검수
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant tabular-nums">
-                    {preview.promotions.length === 0 ? (
-                      <EmptyRow colSpan={7}>표시할 대상 학생이 없습니다.</EmptyRow>
-                    ) : (
-                      preview.promotions.map((student, idx) => (
-                        <tr
-                          key={`${student.student_id ?? student.name}-${idx}`}
-                          className="hover:bg-surface-container-low/40 transition-colors"
-                        >
-                          <td className={cn(cellClass, "font-mono text-label-md")}>
-                            {student.student_id ?? "—"}
-                          </td>
-                          <td className={cn(cellClass, "font-title text-title-md text-on-surface")}>
-                            {student.name}
-                          </td>
-                          <td className={cellClass}>
-                            {formatClassLabel(student.current_grade, student.current_class)}
-                          </td>
-                          <td className={cellClass}>
-                            {formatClassLabel(
-                              student.new_grade,
-                              student.new_class,
-                              student.new_number,
-                            )}
-                          </td>
-                          <td className={cellClass}>
-                            <Badge tone={promotionStatusTone(student.status)}>
-                              {promotionStatusLabel(student.status)}
-                            </Badge>
-                          </td>
-                          <td className={cellClass}>{student.retention_until ?? "—"}</td>
-                          <td className={cn(cellClass, "text-right")}>
-                            {student.student_id ? (
-                              <button
-                                type="button"
-                                onClick={() => reviewStudent(student)}
-                                className="px-gutter-sm py-1 rounded-md text-primary hover:bg-primary-soft font-label text-label-md"
-                              >
-                                상세 검수
-                              </button>
-                            ) : (
-                              <span className="text-on-surface-variant">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </>
+      {currentStep === 2 && roster && preview ? (
+        <section aria-label="학적 변동자 검수" className="flex flex-col gap-gutter-md">
+          <p className="font-body text-body-sm text-on-surface-variant break-all tabular-nums">
+            명단: {roster.fileName} · 읽은 학생 {roster.parsedCount}명
+          </p>
+          <div className="flex flex-wrap items-center gap-gutter-xs lg:gap-gutter-sm tabular-nums">
+            <Badge tone="pending">전체 {preview.total_students}</Badge>
+            <Badge tone="success">정상 진급 {preview.normal_promoted_count}</Badge>
+            <Badge tone="serenity">졸업 {preview.graduates_count}</Badge>
+            <Badge tone="info">전입 {preview.transferred_in_count}</Badge>
+            <Badge tone="warning">전출 {preview.transferred_out_count}</Badge>
+            <Badge tone="error">유급 {preview.repeaters_count}</Badge>
+          </div>
+          {unmatchedCount > 0 ? (
+            <div
+              role="alert"
+              className="rounded-md bg-warning-container/80 text-on-warning-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm font-body text-body-sm"
+            >
+              <Icon name="warning" className="text-[18px] shrink-0 mt-0.5" />
+              명단과 기존 학생이 맞지 않는 사람이 {unmatchedCount}명 있습니다. 명단의 이름과 학번을
+              확인해 다시 올려 주세요.
+            </div>
           ) : null}
+          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <label className="inline-flex items-center gap-gutter-sm min-h-10 font-body text-body-md text-on-surface cursor-pointer">
+              <input
+                type="checkbox"
+                checked={onlyNeedsReview}
+                onChange={(event) => setOnlyNeedsReview(event.target.checked)}
+                className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+              />
+              검수가 필요한 학생만 보기 ({needsReviewCount}명)
+            </label>
+            {preview.promotions.length < preview.total_students ? (
+              <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                전체 {preview.total_students}명 중 {preview.promotions.length}명만 목록에 나옵니다.
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex flex-col gap-gutter-sm lg:hidden">
+            {visibleStudents.length === 0 ? (
+              <EmptyCard>{emptyMessage}</EmptyCard>
+            ) : (
+              visibleStudents.map((student, idx) => {
+                const status = describePromotionStatus(student.status);
+                return (
+                  <ListCard
+                    key={`${student.student_id ?? student.name}-${idx}`}
+                    dense
+                    title={student.name}
+                    caption={`${formatClassLabel(student.current_grade, student.current_class)} → ${formatClassLabel(student.new_grade, student.new_class, student.new_number)}`}
+                    trailing={
+                      <span className="flex flex-col items-end gap-1 shrink-0">
+                        <Badge tone={status.tone} size="sm">
+                          {status.label}
+                        </Badge>
+                        {student.needs_review ? (
+                          <Badge tone="warning" size="sm">
+                            검수 필요
+                          </Badge>
+                        ) : null}
+                      </span>
+                    }
+                    onSelect={
+                      student.student_id && !isLocked ? () => reviewStudent(student) : undefined
+                    }
+                  />
+                );
+              })
+            )}
+          </div>
+          <div className="max-lg:hidden bg-surface-container-lowest rounded-lg overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
+                <tr>
+                  {columns.map((column) => (
+                    <th key={column} scope="col" className={headClass}>
+                      {column}
+                    </th>
+                  ))}
+                  <th scope="col" className={headClass}>
+                    <span className="sr-only">검수</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant tabular-nums">
+                {visibleStudents.length === 0 ? (
+                  <EmptyRow colSpan={6}>{emptyMessage}</EmptyRow>
+                ) : (
+                  visibleStudents.map((student, idx) => {
+                    const status = describePromotionStatus(student.status);
+                    return (
+                      <tr key={`${student.student_id ?? student.name}-${idx}`}>
+                        <td className={cn(cellClass, "font-title text-title-md text-on-surface")}>
+                          {student.name}
+                        </td>
+                        <td className={cellClass}>
+                          {formatClassLabel(student.current_grade, student.current_class)}
+                        </td>
+                        <td className={cellClass}>
+                          {formatClassLabel(
+                            student.new_grade,
+                            student.new_class,
+                            student.new_number,
+                          )}
+                        </td>
+                        <td className={cellClass}>
+                          <span className="inline-flex items-center gap-gutter-xs">
+                            <Badge tone={status.tone}>{status.label}</Badge>
+                            {student.needs_review ? <Badge tone="warning">검수 필요</Badge> : null}
+                          </span>
+                        </td>
+                        <td className={cellClass}>{student.retention_until ?? "—"}</td>
+                        <td className={cn(cellClass, "text-right")}>
+                          {student.student_id && !isLocked ? (
+                            <Button
+                              variant="text"
+                              size="sm"
+                              label="md"
+                              aria-label={`${student.name} 검수`}
+                              onClick={() => reviewStudent(student)}
+                            >
+                              검수
+                            </Button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="flex justify-end">
+            <Button disabled={isBusy} onClick={() => setStep(3)}>
+              다음: 확정
+            </Button>
+          </div>
         </section>
       ) : null}
 
-      {step === 3 ? (
-        <div className="flex flex-col gap-gutter-md">
-          <Card aria-label="교사 재배정" className="gap-gutter-md">
-            <CardHeader title="교사 담임 · 위임 권한 재배정 (선택)">
+      {currentStep === 3 && roster && preview ? (
+        <Card aria-label="진급 확정" className="gap-gutter-md">
+          <CardHeader title={`${targetYear}학년도 진급 확정`} />
+          {outcome?.state === "done" ? (
+            <div
+              role="status"
+              className="rounded-md bg-success-container/60 text-on-success-container p-gutter-md font-body text-body-md tabular-nums text-pretty"
+            >
+              {outcome.summary}
+            </div>
+          ) : outcome?.state === "running" ? (
+            <div
+              role="status"
+              className="rounded-md bg-surface-container-low p-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm font-body text-body-md text-on-surface"
+            >
+              진급을 확정하는 중입니다.
               <Button
                 variant="secondary"
-                size="sm"
-                onClick={() =>
-                  setMappings((prev) => [
-                    ...prev,
-                    {
-                      id: `row-${Date.now()}`,
-                      teacher_id: "",
-                      position: "일반교사",
-                      grade: "",
-                      class_num: "",
-                      delegated_permissions: [],
-                    },
-                  ])
-                }
+                size="compact"
+                onClick={() => showProgress(outcome.taskId)}
               >
-                행 추가
+                진행 상황 보기
               </Button>
-            </CardHeader>
-            <p className="font-body text-body-sm text-on-surface-variant">
-              대상 학년도({targetYear}) 진급 확정 시 함께 반영할 교사 번호와 직책을 입력하세요.
-            </p>
-            <div className="flex flex-col gap-gutter-sm">
-              {mappings.map((row) => (
+            </div>
+          ) : (
+            <>
+              {outcome?.state === "failed" ? (
                 <div
-                  key={row.id}
-                  className="rounded-md bg-surface-container-low p-gutter-sm flex flex-wrap items-center gap-gutter-sm"
+                  role="alert"
+                  className="rounded-md bg-error-container text-error px-gutter-md py-gutter-sm font-body text-body-sm"
                 >
-                  <input
-                    type="number"
-                    min={1}
-                    placeholder="teacher_id"
-                    value={row.teacher_id}
-                    onChange={(e) => updateMapping(row.id, { teacher_id: e.target.value })}
-                    className="w-28 min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
-                  />
-                  <select
-                    value={row.position}
-                    onChange={(e) => {
-                      const pos = e.target.value as TeacherPosition;
-                      updateMapping(row.id, {
-                        position: pos,
-                        grade: pos === "일반교사" ? "" : row.grade || "1",
-                        class_num: pos === "일반교사" ? "" : row.class_num || "1",
-                      });
-                    }}
-                    className="min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest"
-                  >
-                    <option value="정담임">정담임</option>
-                    <option value="부담임">부담임</option>
-                    <option value="일반교사">일반교사</option>
-                  </select>
-                  <input
-                    type="number"
-                    min={1}
-                    max={3}
-                    placeholder="학년"
-                    disabled={row.position === "일반교사"}
-                    value={row.grade}
-                    onChange={(e) => updateMapping(row.id, { grade: e.target.value })}
-                    className="w-20 min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest disabled:bg-surface-container"
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    max={127}
-                    placeholder="반"
-                    disabled={row.position === "일반교사"}
-                    value={row.class_num}
-                    onChange={(e) => updateMapping(row.id, { class_num: e.target.value })}
-                    className="w-20 min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest disabled:bg-surface-container"
-                  />
-                  <div className="flex flex-wrap gap-gutter-xs">
-                    {PERM_OPTIONS.map((perm) => (
-                      <label
-                        key={perm.code}
-                        className="inline-flex items-center gap-1 font-label text-label-sm cursor-pointer"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={row.delegated_permissions.includes(perm.code)}
-                          onChange={() => toggleMappingPerm(row.id, perm.code)}
-                        />
-                        {perm.label}
-                      </label>
-                    ))}
-                  </div>
-                  {mappings.length > 1 ? (
-                    <button
-                      type="button"
-                      onClick={() => setMappings((prev) => prev.filter((item) => item.id !== row.id))}
-                      className="ml-auto font-label text-label-sm text-error hover:underline"
-                    >
-                      삭제
-                    </button>
-                  ) : null}
+                  진급 확정 작업이 실패했습니다. 학생 학적이 일부 바뀌었는지 확인한 뒤 다시 확정하세요.
                 </div>
-              ))}
-            </div>
-            <div className="flex items-center justify-between gap-gutter-sm">
-              <span className="font-body text-body-sm text-on-surface-variant">
-                {reassignCount !== null ? `최근 저장됨: ${reassignCount}명` : ""}
-              </span>
-              <Button variant="secondary" disabled={isBusy} onClick={() => void handleReassignTeachers()}>
-                교사 배정 예약 저장
-              </Button>
-            </div>
-          </Card>
-
-          <Card aria-label="최종 진급 확정" className="gap-gutter-md">
-            <CardHeader title={`${targetYear}학년도 진급 최종 확정`} />
-            <label className="flex items-center gap-gutter-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={confirmChecked}
-                onChange={(e) => setConfirmChecked(e.target.checked)}
-                className="rounded border-outline-variant text-error focus:ring-error"
-              />
-              <span className="font-body text-body-md text-on-surface">
-                변동자 검수와 교사 재배정을 확인했으며 진급 확정을 진행합니다.
-              </span>
-            </label>
-            <div className="flex flex-wrap items-center gap-gutter-sm">
-              <Button
-                variant="primary"
-                disabled={isBusy || !confirmChecked || !rosterToken.trim()}
-                onClick={() => void handleConfirmPromotion()}
-              >
-                {isBusy ? "확정 중..." : "진급 즉시 확정"}
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={isBusy || !confirmChecked || !rosterToken.trim()}
-                onClick={() => void handleConfirmAsBatch()}
-              >
-                배치 작업으로 확정
-              </Button>
-            </div>
-            {confirmedResult ? (
-              <div className="rounded-md bg-success-container/50 p-gutter-md font-body text-body-sm tabular-nums">
-                진급 {confirmedResult.promoted_count}명 · 졸업 {confirmedResult.graduated_count}명 ·
-                학적 레코드 생성 {confirmedResult.academic_records_created}건 · 실행 시각{" "}
-                {confirmedResult.executed_at}
+              ) : null}
+              <dl className="grid grid-cols-[auto_1fr] gap-x-gutter-md gap-y-gutter-xs font-body text-body-md tabular-nums">
+                <dt className="text-on-surface-variant">명단</dt>
+                <dd className="text-on-surface break-all">{roster.fileName}</dd>
+                <dt className="text-on-surface-variant">학생</dt>
+                <dd className="text-on-surface">
+                  전체 {preview.total_students}명 · 정상 진급 {preview.normal_promoted_count}명 · 졸업{" "}
+                  {preview.graduates_count}명
+                </dd>
+                <dt className="text-on-surface-variant">남은 확인</dt>
+                <dd
+                  className={
+                    needsReviewCount + unmatchedCount > 0 ? "text-error" : "text-on-surface"
+                  }
+                >
+                  {needsReviewCount + unmatchedCount > 0
+                    ? `검수 필요 ${needsReviewCount}명 · 명단 불일치 ${unmatchedCount}명`
+                    : "없음"}
+                </dd>
+              </dl>
+              <label className="flex items-start gap-gutter-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={confirmChecked}
+                  disabled={isBusy}
+                  onChange={(e) => setConfirmChecked(e.target.checked)}
+                  className="mt-1 rounded-xs border-outline-variant text-error focus:ring-error"
+                />
+                <span className="font-body text-body-md text-on-surface text-pretty">
+                  {needsReviewCount + unmatchedCount > 0
+                    ? `아직 확인하지 않은 학생이 있음을 알고 있으며, 위 명단으로 ${targetYear}학년도 진급을 확정합니다.`
+                    : `위 명단으로 ${targetYear}학년도 진급을 확정합니다.`}
+                </span>
+              </label>
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                <Button disabled={isBusy || !confirmChecked} onClick={() => void handleConfirm()}>
+                  {isBusy ? "처리 중..." : "진급 확정"}
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={isBusy || !confirmChecked}
+                  onClick={() => void handleConfirmInBackground()}
+                >
+                  백그라운드에서 확정
+                </Button>
               </div>
-            ) : null}
-          </Card>
-        </div>
+              <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+                학생이 많아 오래 걸리면 백그라운드에서 확정하세요. 다른 화면으로 옮겨도 계속 진행됩니다.
+              </p>
+            </>
+          )}
+          <p className="pt-gutter-sm border-t border-outline-variant/40 font-body text-body-sm text-on-surface-variant text-pretty">
+            담임·부담임과 맡은 권한은 화면 위에서 {targetYear}학년도를 고른 뒤 사용자·명단에서 바꿉니다.
+          </p>
+        </Card>
       ) : null}
     </>
   );
