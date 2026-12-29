@@ -95,7 +95,11 @@ export default function VolunteerEditDialog() {
     if (trimmedTitle !== data.title.trim()) payload.title = trimmedTitle;
     if (trimmedOrg !== data.organization.trim()) payload.organization = trimmedOrg;
     if (parsedHours !== Number(data.approvedHours)) payload.approved_hours = parsedHours;
-    if (trimmedContent !== data.activityContent.trim() && trimmedContent) {
+    if (trimmedContent !== data.activityContent.trim()) {
+      if (!trimmedContent) {
+        setError("활동 내용을 비울 수 없습니다.");
+        return;
+      }
       payload.activity_content = trimmedContent;
     }
     if (trimmedComment !== data.reviewComment.trim()) {
@@ -217,7 +221,7 @@ export default function VolunteerEditDialog() {
                   type="number"
                   step="0.5"
                   min={0.5}
-                  max={24}
+                  max={999.5}
                   required
                   value={approvedHours}
                   onChange={(event) => setApprovedHours(event.target.value)}
