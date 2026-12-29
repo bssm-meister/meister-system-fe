@@ -281,16 +281,24 @@ export function EvidenceWorkspace() {
             caption={`누계 · 순수 ${(status?.net_point_total ?? 0) >= 0 ? "+" : ""}${status?.net_point_total ?? 0}점`}
             badge={
               <Badge
-                tone={(status?.demerit_total ?? 0) >= 10 ? "warning" : "success"}
+                tone={Math.abs(status?.demerit_total ?? 0) >= 10 ? "warning" : "success"}
                 className="shrink-0 whitespace-nowrap"
               >
-                {(status?.demerit_total ?? 0) >= 10 ? "주의" : "양호"}
+                {Math.abs(status?.demerit_total ?? 0) >= 10 ? "주의" : "양호"}
               </Badge>
             }
           >
             <dl className="grid grid-cols-2 gap-gutter-xs">
-              <PointsCell label="상점" value={`+${status?.merit_total ?? 0}`} className="text-success" />
-              <PointsCell label="벌점" value={`−${status?.demerit_total ?? 0}`} className="text-error" />
+              <PointsCell
+                label="상점"
+                value={`+${Math.abs(status?.merit_total ?? 0)}`}
+                className="text-success"
+              />
+              <PointsCell
+                label="벌점"
+                value={`−${Math.abs(status?.demerit_total ?? 0)}`}
+                className="text-error"
+              />
             </dl>
           </SummaryCard>
         </section>
