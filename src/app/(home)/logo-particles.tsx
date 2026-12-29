@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { LOGO } from "@/lib/logo";
-import { createLogoScene, logoReveal, smooth, type LogoPlacement } from "./logo-scene";
+import { createLogoScene, LOGO_COMPLETE_AT, logoReveal, smooth, type LogoPlacement } from "./logo-scene";
 
 type LogoParticlesProps = {
   /** 메인 화면에서 로고가 크게 놓일 자리 */
@@ -15,21 +15,20 @@ type LogoParticlesProps = {
   logoRef: React.RefObject<SVGSVGElement | null>;
   /** 로고가 들어오면 오른쪽으로 비켜 주는 서비스 이름 */
   nameRef: React.RefObject<HTMLElement | null>;
-  paused: boolean;
+  /** 움직임을 줄인 환경에서는 완성된 로고만 보인다. */
   reducedMotion: boolean;
-  /** 시작할 장면(초). 처음 그릴 때만 쓴다. */
-  startAt: number;
 };
 
 /** 메인 화면 높이에서 이만큼 스크롤하면 로고가 상단바에 도착한다. */
 const TRAVEL = 0.55;
 /** 상단바에서 로고와 이름 사이의 간격 */
 const NAME_GAP = 10;
+/** 장면을 트는 빠르기. 로고가 4초 만에 완성된다. */
+const SPEED = 1.5;
 
 /**
  * 입자 캔버스와, 스크롤에 따라 가운데에서 좌상단으로 옮겨 가는 로고.
  * 매 프레임 바뀌는 값이라 React 상태를 거치지 않고 스타일을 바로 고친다.
- * 처음부터 다시 틀려면 key를 바꾼다.
  */
 export function LogoParticles({
   stageRef,
@@ -37,12 +36,10 @@ export function LogoParticles({
   slotRef,
   logoRef,
   nameRef,
-  paused,
   reducedMotion,
-  startAt,
 }: LogoParticlesProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const timeRef = useRef(startAt);
+  const timeRef = useRef(0);
   const renderRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -54,6 +51,7 @@ export function LogoParticles({
     const name = nameRef.current;
     if (!canvas || !stage || !header || !slot || !logo || !name) return;
     const scene = createLogoScene(canvas);
+    if (reducedMotion) timeRef.current = LOGO_COMPLETE_AT;
 
     // 가운데 자리는 문서 기준, 상단바 자리는 화면 기준 좌표다.
     let from = { x: 0, y: 0, size: 1 };
@@ -130,17 +128,17 @@ export function LogoParticles({
   }, [stageRef, headerRef, slotRef, logoRef, nameRef, reducedMotion]);
 
   useEffect(() => {
-    if (paused) return;
+    if (reducedMotion) return;
     let last = performance.now();
     let request = requestAnimationFrame(function tick(now) {
       // 다른 탭에 다녀와도 장면이 건너뛰지 않게 한 번에 흐르는 시간을 제한한다.
-      timeRef.current += Math.min(0.06, Math.max(0, now - last) / 1000);
+      timeRef.current += Math.min(0.06, Math.max(0, now - last) / 1000) * SPEED;
       last = now;
       renderRef.current?.();
-      request = requestAnimationFrame(tick);
+      if (timeRef.current < LOGO_COMPLETE_AT) request = requestAnimationFrame(tick);
     });
     return () => cancelAnimationFrame(request);
-  }, [paused]);
+  }, [reducedMotion]);
 
   return (
     <canvas

@@ -2,16 +2,14 @@ import { LOGO } from "@/lib/logo";
 
 const TAU = Math.PI * 2;
 
-/** 입자가 다 모여 로고가 완성되는 시점(초). 그 뒤로는 배경만 일렁인다. */
+/** 입자가 다 모여 로고가 완성되는 시점. 장면은 여기서 멈춘다. */
 export const LOGO_COMPLETE_AT = 6;
 
 /** 로고 좌표계에서 입자 사이의 간격 */
 const GRID = 6;
-const AMBIENT_COUNT = 170;
-const WAVE_ROWS = 14;
 
 /** 날아다니는 동안의 입자 색. 로고가 완성되면 원래 링 색의 로고로 바뀐다. */
-const PARTICLE_COLORS = [LOGO.blue, "#9db4e6", "#eef2fb"];
+const PARTICLE_COLORS = [LOGO.blue, "#9db4e6"];
 
 type Particle = {
   /** 로고 안에서 자리 잡을 위치 */
@@ -57,7 +55,7 @@ function createParticles(random: () => number): Particle[] {
         angle: random() * TAU,
         spread: 0.2 + 0.84 * random(),
         size: 0.68 + 0.53 * random(),
-        color: tone < 0.6 ? 0 : tone < 0.9 ? 1 : 2,
+        color: tone < 0.65 ? 0 : 1,
       });
     }
   }
@@ -82,11 +80,6 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
 
   const random = createRandom(105);
   const particles = createParticles(random);
-  const ambient = Array.from({ length: AMBIENT_COUNT }, () => ({
-    x: random() - 0.5,
-    y: random() - 0.5,
-    size: 0.45 + random(),
-  }));
 
   let width = 0;
   let height = 0;
@@ -120,20 +113,6 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
     g.save();
     g.translate(center.x, center.y);
 
-    // 양옆에서 일렁이는 물결
-    g.fillStyle = PARTICLE_COLORS[1];
-    for (let row = 0; row < WAVE_ROWS; row++) {
-      for (let x = -width / 2; x < width / 2; x += 8) {
-        const n = x / width;
-        const y =
-          height *
-            (0.065 * Math.sin(n * 8 + time * 0.9 + row * 0.12) +
-              0.055 * Math.cos(n * 11 - time * 0.65 + row * 0.14)) +
-          (row - WAVE_ROWS / 2) * 4;
-        circle(x, y, 0.85, 0.3 * smooth((Math.abs(n) - 0.17) / 0.28));
-      }
-    }
-
     // 링이 되는 입자
     let color = -1;
     for (const p of reveal < 1 ? particles : []) {
@@ -142,7 +121,6 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
       const angle = p.angle + away * 2.45 + 0.53 * time;
       const x = (logoX + p.x * scale) * gathered + away * width * 0.62 * p.spread * Math.cos(angle);
       const y = (logoY + p.y * scale) * gathered + away * height * 0.47 * p.spread * Math.sin(angle);
-      const glow = 0.73 + 0.27 * Math.cos(p.order * TAU * 2 - time * 3 + p.delay);
 
       if (p.color !== color) {
         color = p.color;
@@ -152,27 +130,14 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
         x,
         y,
         Math.max(0.68, 2.6 * scale) * p.size,
-        (0.28 + 0.71 * gathered) * glow * (1 - reveal),
+        (0.28 + 0.71 * gathered) * (1 - reveal),
       );
     }
-
-    // 배경에 떠 있는 먼지
-    g.fillStyle = PARTICLE_COLORS[1];
-    ambient.forEach((p, i) => {
-      circle(
-        width * p.x + Math.sin(time + i) * 9,
-        height * p.y + Math.cos(time + i) * 12,
-        p.size,
-        0.18 + 0.12 * Math.sin(time + i),
-      );
-    });
 
     // 링 둘레를 돌다가 마지막에 제자리를 찾는 점
     if (reveal < 1) {
       const { dot, outer, gold } = LOGO;
       const orbiting = 1 - settled;
-      g.shadowBlur = 20 * (1 - reveal);
-      g.shadowColor = gold;
       g.fillStyle = gold;
       circle(
         logoX + (dot.x * settled + Math.cos(time * 1.7) * outer * 1.2 * orbiting) * scale,

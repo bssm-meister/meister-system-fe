@@ -2,14 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { LogoMark } from "@/components/shell/logo-mark";
 import { Wordmark } from "@/components/shell/wordmark";
-import { Icon } from "@/components/ui/icon";
 import { roleHomePath, useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
 import { LogoParticles } from "./logo-particles";
-import { LOGO_COMPLETE_AT } from "./logo-scene";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
@@ -37,10 +35,6 @@ const steps = [
 
 const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-blue-light";
-const controlClass = cn(
-  "inline-flex items-center justify-center w-11 h-11 rounded-full border border-white/25 text-white/80 hover:text-white hover:border-white/50 transition-colors duration-state-change",
-  focusRing,
-);
 const primaryLinkClass = cn(
   "inline-flex items-center min-h-13 px-7 rounded-full bg-brand-blue-light text-landing font-label text-title-md font-bold whitespace-nowrap hover:bg-white transition-colors duration-state-change",
   focusRing,
@@ -58,8 +52,6 @@ export function Landing() {
   const logoRef = useRef<SVGSVGElement>(null);
   const nameRef = useRef<HTMLSpanElement>(null);
   const reducedMotion = useReducedMotion();
-  const [pausedByUser, setPausedByUser] = useState<boolean | null>(null);
-  const [run, setRun] = useState(0);
 
   useEffect(() => {
     if (isLoading || !user) return;
@@ -68,7 +60,6 @@ export function Landing() {
 
   // 로그인 여부를 알기 전에는 배경만 보여, 대시보드로 가는 사용자에게 메인 화면이 번쩍이지 않게 한다.
   const ready = !isLoading && !user;
-  const paused = pausedByUser ?? reducedMotion;
 
   return (
     <div className="min-h-svh bg-landing text-landing-text">
@@ -135,19 +126,16 @@ export function Landing() {
           <section className="relative isolate flex flex-col h-svh min-h-[600px] pt-18 overflow-hidden bg-[radial-gradient(ellipse_at_50%_36%,var(--color-landing-glow),transparent_58%)]">
             {ready ? (
               <LogoParticles
-                key={run}
                 stageRef={stageRef}
                 headerRef={headerRef}
                 slotRef={slotRef}
                 logoRef={logoRef}
                 nameRef={nameRef}
-                paused={paused}
                 reducedMotion={reducedMotion}
-                startAt={run === 0 && reducedMotion ? LOGO_COMPLETE_AT : 0}
               />
             ) : null}
             <div ref={stageRef} className="flex-1 min-h-0" />
-            <div className="shrink-0 flex flex-col items-center px-5 pt-gutter-lg text-center">
+            <div className="shrink-0 flex flex-col items-center px-5 pt-gutter-lg pb-12 md:pb-16 text-center">
               <p className="font-label text-label-lg text-brand-blue-light">
                 마이스터 역량인증제 포털
               </p>
@@ -168,27 +156,6 @@ export function Landing() {
                   회원가입
                 </Link>
               </div>
-            </div>
-            <div className="shrink-0 flex justify-end gap-gutter-sm px-5 md:px-[6%] pt-gutter-lg pb-5">
-              <button
-                type="button"
-                aria-label="애니메이션 처음부터 다시 보기"
-                onClick={() => {
-                  setRun((value) => value + 1);
-                  setPausedByUser(false);
-                }}
-                className={controlClass}
-              >
-                <Icon name="replay" className="text-[20px]" />
-              </button>
-              <button
-                type="button"
-                aria-label={paused ? "애니메이션 재생" : "애니메이션 일시 정지"}
-                onClick={() => setPausedByUser(!paused)}
-                className={controlClass}
-              >
-                <Icon name={paused ? "play_arrow" : "pause"} className="text-[20px]" />
-              </button>
             </div>
           </section>
 
