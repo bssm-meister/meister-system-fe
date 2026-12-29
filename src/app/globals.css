@@ -198,7 +198,7 @@
   --font-body: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
   --font-label: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
   --font-sans: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
-  --font-brand: var(--font-jua), var(--font-plex-sans-kr), sans-serif;
+  --font-brand: var(--font-poppins), sans-serif;
   --font-mono: var(--font-google-sans-code), var(--font-plex-sans-kr), monospace;
 }
 

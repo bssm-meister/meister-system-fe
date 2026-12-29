@@ -18,7 +18,7 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
           background: "#f5f3f7",
         }}
       >
-        <title>화면을 표시하지 못했습니다 | 아람</title>
+        <title>화면을 표시하지 못했습니다 | aram</title>
         <main>
           <h1 style={{ fontSize: 24, margin: "0 0 8px" }}>화면을 표시하지 못했습니다</h1>
           <p style={{ margin: "0 0 24px" }}>잠시 후 다시 시도해 주세요.</p>
