@@ -741,3 +741,62 @@ export function mapCriteriaAreas(
     };
   });
 }
+
+/**
+ * rule_config에 메타 키(rule_type, legacy_type 등)만 있고 실제 배점 규칙 값이 없는지 판별합니다.
+ * 편집창에서 저장값과 기본 초안값을 구분해 안내하기 위해 사용합니다.
+ */
+export function hasConfiguredRuleEntries(
+  scoringType: ScoringTypeCode | number | null | undefined,
+  rawConfig: Record<string, unknown> | null | undefined,
+): boolean {
+  if (!rawConfig || typeof rawConfig !== "object") return false;
+  const code = toScoringTypeCode(scoringType ?? undefined);
+  const nonEmptyArray = (v: unknown) => Array.isArray(v) && v.length > 0;
+  const hasNum = (v: unknown) => v !== undefined && v !== null && v !== "" && Number.isFinite(Number(v));
+
+  switch (code) {
+    case 1:
+      return hasNum(rawConfig.score) || hasNum(rawConfig.fixed_score);
+    case 2:
+      return nonEmptyArray(rawConfig.rates) || nonEmptyArray(rawConfig.decay_rates);
+    case 3:
+      return nonEmptyArray(rawConfig.table) || nonEmptyArray(rawConfig.brackets);
+    case 4:
+      return (
+        hasNum(rawConfig.points_per_hour) ||
+        hasNum(rawConfig.unit_score) ||
+        hasNum(rawConfig.per_hour)
+      );
+    case 5:
+      return (
+        hasNum(rawConfig.points_per_unit) ||
+        hasNum(rawConfig.per_unit) ||
+        hasNum(rawConfig.penalty_per_unit) ||
+        hasNum(rawConfig.base_score)
+      );
+    case 6: {
+      const w = rawConfig.weights;
+      if (Array.isArray(w)) return w.length > 0;
+      if (w && typeof w === "object") return Object.keys(w).length > 0;
+      return false;
+    }
+    case 7:
+      return nonEmptyArray(rawConfig.cutoffs) || nonEmptyArray(rawConfig.scores);
+    case 8:
+      return (
+        nonEmptyArray(rawConfig.rubric) ||
+        nonEmptyArray(rawConfig.levels) ||
+        nonEmptyArray(rawConfig.tiers) ||
+        nonEmptyArray(rawConfig.grades) ||
+        (Boolean(rawConfig.rubric) &&
+          typeof rawConfig.rubric === "object" &&
+          !Array.isArray(rawConfig.rubric) &&
+          Object.keys(rawConfig.rubric as object).length > 0)
+      );
+    default: {
+      const metaKeys = new Set(["type", "rule_type", "scoring_type", "legacy_type", "max_score"]);
+      return Object.keys(rawConfig).some((k) => !metaKeys.has(k));
+    }
+  }
+}

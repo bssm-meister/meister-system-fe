@@ -8,6 +8,7 @@ import {
   createRuleConfigDraft,
   findDuplicateWeightKey,
   getAvailableScoringTypes,
+  hasConfiguredRuleEntries,
   isDesignatedHourlyItem,
   validateRuleConfigDraft,
   type CriteriaItemModel,
@@ -37,7 +38,7 @@ export default function ItemEditDialog() {
   const data = useDialogData<ItemEditData>({ areaId: 0, areaName: "" });
   const { close } = useDialog();
   const { item, readOnly = false } = data;
-  const hasSavedRule = Object.keys(item?.rule_config ?? {}).length > 0;
+  const hasSavedRule = hasConfiguredRuleEntries(item?.scoring_type ?? null, item?.rule_config);
 
   const [name, setName] = useState(item?.name ?? "");
   const [scoringType, setScoringType] = useState<ScoringTypeCode>(item?.scoring_type ?? 3);
@@ -257,11 +258,14 @@ export default function ItemEditDialog() {
               role="note"
               className="rounded-md bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-sm"
             >
-              이 항목에는 아직 저장된 배점 규칙이 없습니다. 아래 값은 예시입니다.
-              {readOnly ? "" : " 저장하면 이 값이 적용됩니다."}
+              {readOnly
+                ? "저장된 배점 규칙이 없습니다."
+                : "현재 저장된 배점 규칙이 없어 기본 입력값(예시)을 미리 채워두었습니다. 수정 후 저장해야 반영됩니다."}
             </p>
           ) : null}
-          <RuleConfigEditor scoringType={scoringType} draft={draft} onChange={setDraft} />
+          {readOnly && item && !hasSavedRule ? null : (
+            <RuleConfigEditor scoringType={scoringType} draft={draft} onChange={setDraft} />
+          )}
           {duplicateKey ? (
             <p
               role="alert"
