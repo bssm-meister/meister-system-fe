@@ -95,8 +95,8 @@ export function MobileDashboard({
             <ProgressBar value={status?.volunteer_hours ?? 0} max={85} />
           </div>
           <div className="flex items-center justify-end gap-gutter-xs tabular-nums">
-            <Badge tone="success">상점 +{status?.merit_total ?? 0}</Badge>
-            <Badge tone="error">벌점 −{status?.demerit_total ?? 0}</Badge>
+            <Badge tone="success">상점 +{Math.abs(status?.merit_total ?? 0)}</Badge>
+            <Badge tone="error">벌점 −{Math.abs(status?.demerit_total ?? 0)}</Badge>
           </div>
         </div>
       </article>
