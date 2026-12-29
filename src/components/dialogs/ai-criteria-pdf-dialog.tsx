@@ -77,6 +77,39 @@ function toEditableItems(items: GeneratedCriteriaItemDraft[]): EditableDraftItem
   });
 }
 
+const ACTIVE_JOB_STORAGE_PREFIX = "ai_pdf_active_job:";
+
+function readStoredPdfJob(key: string): { jobId: string; grade: number } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { jobId?: unknown; grade?: unknown };
+    if (typeof parsed.jobId === "string" && parsed.jobId) {
+      return {
+        jobId: parsed.jobId,
+        grade: typeof parsed.grade === "number" ? parsed.grade : 0,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredPdfJob(key: string, value: { jobId: string; grade: number } | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (value) {
+      window.sessionStorage.setItem(key, JSON.stringify(value));
+    } else {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // 무시
+  }
+}
+
 export default function AiCriteriaPdfDialog() {
   const data = useDialogData<AiCriteriaPdfData>({});
   const { user } = useAuth();
@@ -84,6 +117,7 @@ export default function AiCriteriaPdfDialog() {
 
   const isAdmin = user?.role === "admin";
   const targetYear = data.year ?? contextYear;
+  const jobStorageKey = `${ACTIVE_JOB_STORAGE_PREFIX}${user?.uuid ?? user?.id ?? "anon"}:${targetYear}`;
 
   const [file, setFile] = useState<File | null>(null);
   const [grade, setGrade] = useState<number>(data.defaultGrade ?? 0);
@@ -91,9 +125,12 @@ export default function AiCriteriaPdfDialog() {
   const [progress, setProgress] = useState<Pick<PdfCriteriaJobStatus, "stage" | "progress" | "message"> | null>(null);
   const [isApplying, setIsApplying] = useState(false);
   const activeWsRef = useRef<WebSocket | null>(null);
+  const unmountedRef = useRef(false);
 
   useEffect(() => {
+    unmountedRef.current = false;
     return () => {
+      unmountedRef.current = true;
       activeWsRef.current?.close();
     };
   }, []);
@@ -109,6 +146,54 @@ export default function AiCriteriaPdfDialog() {
     if (fetchedAreas.length > 0) return fetchedAreas;
     return data.areas ?? [];
   }, [data.areas, fetchedAreas]);
+
+  useEffect(() => {
+    const stored = readStoredPdfJob(jobStorageKey);
+    if (!stored) return;
+    let cancelled = false;
+
+    async function resumeJob(jobId: string, storedGrade: number) {
+      setIsGenerating(true);
+      setGrade(storedGrade);
+      setProgress({ stage: "QUEUED", progress: 10, message: "진행 중인 PDF 분석 상태를 불러오고 있습니다..." });
+      try {
+        for (let i = 0; i < 150; i += 1) {
+          if (cancelled) return;
+          const status = await aiApi.getCriteriaPdfJob(jobId);
+          if (cancelled) return;
+          setProgress({ stage: status.stage, progress: status.progress, message: status.message });
+          if (status.stage === "COMPLETED" && status.result) {
+            writeStoredPdfJob(jobStorageKey, null);
+            setDraft(status.result);
+            setItems(toEditableItems(status.result.items ?? []));
+            return;
+          }
+          if (status.stage === "FAILED") {
+            writeStoredPdfJob(jobStorageKey, null);
+            setError(status.error || status.message || "AI 세부 기준 생성 호출에 실패했습니다.");
+            return;
+          }
+          await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        }
+      } catch (err) {
+        if (cancelled) return;
+        writeStoredPdfJob(jobStorageKey, null);
+        if (err instanceof ApiError && err.status !== 404) {
+          setError(err.message);
+        }
+      } finally {
+        if (!cancelled) {
+          setIsGenerating(false);
+          setProgress(null);
+        }
+      }
+    }
+
+    void resumeJob(stored.jobId, stored.grade);
+    return () => {
+      cancelled = true;
+    };
+  }, [jobStorageKey]);
 
   useEffect(() => {
     if (!isAdmin || !targetYear) return;
@@ -176,7 +261,13 @@ export default function AiCriteriaPdfDialog() {
 
     const pollJob = async (jobId: string): Promise<GeneratedCriteriaDraft> => {
       for (let i = 0; i < 150; i += 1) {
+        if (unmountedRef.current) {
+          throw new Error("__UNMOUNTED__");
+        }
         const status = await aiApi.getCriteriaPdfJob(jobId);
+        if (unmountedRef.current) {
+          throw new Error("__UNMOUNTED__");
+        }
         setProgress({ stage: status.stage, progress: status.progress, message: status.message });
         if (status.stage === "COMPLETED" && status.result) {
           return status.result;
@@ -200,6 +291,7 @@ export default function AiCriteriaPdfDialog() {
         activeWsRef.current = ws;
 
         ws.onmessage = (msgEvent) => {
+          if (unmountedRef.current) return;
           try {
             const payload = JSON.parse(String(msgEvent.data)) as PdfCriteriaJobStatus;
             setProgress({
@@ -222,7 +314,7 @@ export default function AiCriteriaPdfDialog() {
         };
 
         ws.onerror = () => {
-          if (settled) return;
+          if (settled || unmountedRef.current) return;
           settled = true;
           ws.close();
           pollJob(jobId).then(resolve, reject);
@@ -232,25 +324,37 @@ export default function AiCriteriaPdfDialog() {
           if (activeWsRef.current === ws) activeWsRef.current = null;
           if (!settled) {
             settled = true;
-            pollJob(jobId).then(resolve, reject);
+            if (unmountedRef.current) {
+              reject(new Error("__UNMOUNTED__"));
+            } else {
+              pollJob(jobId).then(resolve, reject);
+            }
           }
         };
       });
 
     try {
       const { job_id, ws_ticket } = await aiApi.startCriteriaPdfJob(formData);
+      writeStoredPdfJob(jobStorageKey, { jobId: job_id, grade });
       const generated = await waitViaWs(job_id, ws_ticket);
+      writeStoredPdfJob(jobStorageKey, null);
       setDraft(generated);
       setItems(toEditableItems(generated.items ?? []));
     } catch (err) {
+      if (err instanceof Error && err.message === "__UNMOUNTED__") {
+        return;
+      }
+      writeStoredPdfJob(jobStorageKey, null);
       setError(
         err instanceof ApiError || err instanceof Error
           ? err.message
           : "운영계획 PDF에서 세부 기준 초안을 생성하지 못했습니다.",
       );
     } finally {
-      setIsGenerating(false);
-      setProgress(null);
+      if (!unmountedRef.current) {
+        setIsGenerating(false);
+        setProgress(null);
+      }
     }
   }
 
@@ -454,6 +558,9 @@ export default function AiCriteriaPdfDialog() {
                 <span className="tabular-nums text-primary">{progress.progress}%</span>
               </div>
               <ProgressBar value={progress.progress} size="md" />
+              <p className="font-body text-body-sm text-on-surface-variant">
+                창을 닫고 다른 화면으로 이동해도 분석은 계속 진행되며, 완료 시 알림으로 안내됩니다.
+              </p>
             </div>
           ) : null}
         </fieldset>
