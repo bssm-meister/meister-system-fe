@@ -177,7 +177,7 @@ export function SignupForm() {
           // BE는 모든 purpose에 대해 reset_token 필드로 1회성 토큰을 반환한다.
           const registerToken = verifyRes.reset_token ?? verifyRes.register_token;
           if (!registerToken) {
-            throw new Error("가입 인증 토큰을 받지 못했습니다. 다시 인증해 주세요.");
+            throw new Error("이메일 인증을 마치지 못했습니다. 인증번호를 다시 받아 주세요.");
           }
           writeSignupFlow({
             ...baseFlow,
@@ -213,10 +213,10 @@ export function SignupForm() {
             setCodeInput(e.target.value);
             if (errorMessage) setErrorMessage(null);
           }}
-          placeholder="예: INV-2026-... 또는 관리자 등록 코드"
+          placeholder="학교에서 받은 코드"
           mono
           required
-          helper="INV-로 시작하면 초대 코드, 그 외에는 관리자 코드로 처리됩니다."
+          helper="학교에서 받은 코드를 그대로 입력하세요."
         />
       ) : (
         <>
@@ -286,7 +286,7 @@ export function SignupForm() {
         required
         helper={
           !codeMode && rosterRole === "teacher"
-            ? "사전 등록된 교사 명단과 대조합니다"
+            ? "학교에 등록된 교사 이메일이어야 합니다. 이 주소로 6자리 인증번호를 보냅니다."
             : "이 주소로 6자리 인증번호를 보냅니다."
         }
       />
@@ -311,7 +311,7 @@ export function SignupForm() {
             className="gap-gutter-xs max-md:rounded-full"
           >
             <Icon name="badge" className="text-[16px]" />
-            명단 가입으로 돌아가기
+            코드 없이 가입하기
           </Button>
         ) : (
           <Button

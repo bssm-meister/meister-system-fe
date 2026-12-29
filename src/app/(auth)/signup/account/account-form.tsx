@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AuthActions } from "@/components/auth/auth-actions";
 import { Note } from "@/components/auth/note";
 import { TextField } from "@/components/auth/text-field";
 import { DialogButton } from "@/components/dialogs/dialog-button";
+import { LEGAL_DOCUMENTS } from "@/components/legal/legal-documents";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -14,17 +15,9 @@ import { ApiError, authApi } from "@/lib/api";
 import type { RegisterInput } from "@/lib/api/endpoints/auth";
 import { readSignupFlow, writeSignupFlow, type SignupFlowState } from "../../auth-flow-storage";
 
-const TERMS_VERSION = "2026-12-21";
-const PRIVACY_VERSION = "2026-12-21";
-
 const consents = [
-  { id: "terms", label: "[필수] 이용약관 동의", version: `버전 ${TERMS_VERSION}`, kind: "terms" },
-  {
-    id: "privacy",
-    label: "[필수] 개인정보 수집·이용 동의",
-    version: `버전 ${PRIVACY_VERSION}`,
-    kind: "privacy",
-  },
+  { id: "terms", label: "[필수] 이용약관 동의" },
+  { id: "privacy", label: "[필수] 개인정보 수집·이용 동의" },
 ] as const;
 
 const checkbox =
@@ -56,10 +49,10 @@ function formatModeLabel(flow: SignupFlowState): string {
     if (flow.roster_role === "student" && flow.student_number) {
       return `학생 (${flow.student_number})`;
     }
-    return "교사 명단";
+    return "교사";
   }
-  if (flow.mode === "admin") return "관리자 코드";
-  return "초대 코드";
+  if (flow.mode === "admin") return "관리자 코드로 가입";
+  return "초대 코드로 가입";
 }
 
 export function AccountForm() {
@@ -68,7 +61,21 @@ export function AccountForm() {
   const [agreed, setAgreed] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const isRegistered = useRef(false);
   const allAgreed = agreed.length === consents.length;
+
+  // 가입 정보를 바로 지우면 로그인 화면으로 넘어가기 전에 "인증 정보가 없다"는 안내가 잠깐 보인다.
+  // 화면을 떠날 때 지운다.
+  useLayoutEffect(
+    () => () => {
+      if (!isRegistered.current) return;
+      isRegistered.current = false;
+      writeSignupFlow(null);
+      setAgreed([]);
+      setIsSubmitting(false);
+    },
+    [],
+  );
 
   if (!flow || !flow.verified || !flow.register_token) {
     return (
@@ -117,9 +124,9 @@ export function AccountForm() {
       email: flow.email,
       register_token: flow.register_token,
       terms_agreed: true as const,
-      terms_version: TERMS_VERSION,
+      terms_version: LEGAL_DOCUMENTS.terms.consentVersion,
       privacy_agreed: true as const,
-      privacy_version: PRIVACY_VERSION,
+      privacy_version: LEGAL_DOCUMENTS.privacy.consentVersion,
     };
 
     if (flow.mode === "roster") {
@@ -152,9 +159,10 @@ export function AccountForm() {
 
     try {
       await authApi.register(payload);
-      writeSignupFlow(null);
+      isRegistered.current = true;
       router.replace("/login?registered=1");
     } catch (err: unknown) {
+      setIsSubmitting(false);
       if (err instanceof ApiError) {
         setErrorMessage(err.message);
       } else if (err instanceof Error && err.message.trim()) {
@@ -162,8 +170,6 @@ export function AccountForm() {
       } else {
         setErrorMessage("회원가입 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.");
       }
-    } finally {
-      setIsSubmitting(false);
     }
   }
 
@@ -258,7 +264,7 @@ export function AccountForm() {
           </span>
         </label>
         <div className="border-t border-outline-variant/50" />
-        {consents.map(({ id, label, version, kind }) => (
+        {consents.map(({ id, label }) => (
           <div key={id} className="flex items-start md:items-center justify-between gap-gutter-sm">
             <label className="flex items-start gap-gutter-sm cursor-pointer min-w-0">
               <input
@@ -277,15 +283,15 @@ export function AccountForm() {
               <span className="flex flex-col min-w-0">
                 <span className="font-body text-body-md text-on-surface">{label}</span>
                 <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                  {version}
+                  시행일 {LEGAL_DOCUMENTS[id].effectiveDate}
                 </span>
               </span>
             </label>
             <DialogButton
               dialog="terms-view"
-              dialogData={{ type: kind }}
+              dialogData={{ type: id }}
               aria-label={`${label} 내용 보기`}
-              className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+              className="min-h-10 px-gutter-xs font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             >
               보기 ›
             </DialogButton>
@@ -308,14 +314,13 @@ export function AccountForm() {
             label: isSubmitting ? "가입 중..." : "가입 완료",
             icon: "check",
             disabled: !allAgreed || isSubmitting,
-            describedBy: allAgreed ? undefined : "consent-error",
+            describedBy: allAgreed ? undefined : "consent-hint",
           }}
         />
         {allAgreed ? null : (
           <p
-            id="consent-error"
-            role="status"
-            className="font-body text-body-sm text-error text-center md:text-right"
+            id="consent-hint"
+            className="font-body text-body-sm text-on-surface-variant text-center md:text-right"
           >
             필수 항목에 모두 동의해야 가입할 수 있습니다.
           </p>
