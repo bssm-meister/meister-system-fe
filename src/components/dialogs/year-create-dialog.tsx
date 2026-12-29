@@ -14,13 +14,14 @@ export type YearCreateData = {
 export default function YearCreateDialog() {
   const data = useDialogData<YearCreateData>({});
   const { close } = useDialog();
-  const { years, year: currentYear, refreshYears, setYear } = useAcademicYear();
+  const { yearItems, year: currentYear, refreshYears, setYear } = useAcademicYear();
+  const realYears = yearItems.map((item) => item.year);
 
-  const defaultNewYear = years.length > 0 ? Math.max(...years) + 1 : currentYear;
+  const defaultNewYear = realYears.length > 0 ? Math.max(...realYears) + 1 : currentYear;
   const [targetYear, setTargetYear] = useState(String(defaultNewYear));
-  const [status, setStatus] = useState<YearStatus>(years.length > 0 ? "GRACE_PERIOD" : "ACTIVE");
-  const [sourceYear, setSourceYear] = useState(years.length > 0 ? String(years[0]) : "");
-  const [shouldCopy, setShouldCopy] = useState(years.length > 0);
+  const [status, setStatus] = useState<YearStatus>(realYears.length > 0 ? "GRACE_PERIOD" : "ACTIVE");
+  const [sourceYear, setSourceYear] = useState(realYears.length > 0 ? String(realYears[0]) : "");
+  const [shouldCopy, setShouldCopy] = useState(realYears.length > 0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,11 +36,11 @@ export default function YearCreateDialog() {
     setIsSubmitting(true);
     setError(null);
     try {
-      const exists = years.includes(parsedTarget);
+      const exists = realYears.includes(parsedTarget);
       if (!exists) {
         await criteriaApi.createYear({ year: parsedTarget, status });
       }
-      if (years.length > 0 && shouldCopy && sourceYear) {
+      if (realYears.length > 0 && shouldCopy && sourceYear) {
         const parsedSource = Number(sourceYear);
         if (parsedSource === parsedTarget) {
           setError("복제 원본 학년도와 대상 학년도가 같을 수 없습니다.");
@@ -116,7 +117,7 @@ export default function YearCreateDialog() {
             </div>
           </div>
 
-          {years.length > 0 ? (
+          {realYears.length > 0 ? (
             <>
               <label className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer">
                 <input
@@ -145,7 +146,7 @@ export default function YearCreateDialog() {
                     onChange={(event) => setSourceYear(event.target.value)}
                     className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
                   >
-                    {years.map((item) => (
+                    {realYears.map((item) => (
                       <option key={item} value={item}>
                         {item}학년도
                       </option>
