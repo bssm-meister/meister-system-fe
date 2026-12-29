@@ -135,7 +135,13 @@ export function EvidenceBrowser() {
 
   async function handleDelete(item: EvidenceListItem) {
     try {
-      await submissionsApi.remove(item.submission_id);
+      let version =
+        detail && detail.submission_id === item.submission_id ? detail.version : undefined;
+      if (version === undefined) {
+        const fetched = await submissionsApi.detail(item.submission_id);
+        version = fetched.version;
+      }
+      await submissionsApi.remove(item.submission_id, version);
       await loadList();
     } catch (err) {
       setError(err instanceof Error ? err.message : "증빙 삭제에 실패했습니다.");

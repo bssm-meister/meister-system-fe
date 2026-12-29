@@ -8,7 +8,8 @@ import { Button, buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
-import { ApiError, teacherApi, useAcademicYear, useAuth, type PageMetadata } from "@/lib/api";
+import { ApiError, studentApi, teacherApi, useAcademicYear, useAuth, type PageMetadata } from "@/lib/api";
+import type { CumulativeCertificationStatus } from "@/lib/api/endpoints/student";
 import { cn } from "@/lib/cn";
 import { certStatusTone, formatStudentCode, type ClassStudentRow } from "./students";
 
@@ -27,7 +28,7 @@ const PAGE_SIZE = 50;
 const selectClass =
   "shrink-0 min-h-10 pl-gutter-sm lg:pl-gutter-md pr-gutter-xl py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest font-label text-label-md lg:text-label-lg text-on-surface";
 
-export function StudentRoster() {
+export function StudentRoster({ viewMode = "annual" }: { viewMode?: "annual" | "cumulative" }) {
   const { user } = useAuth();
   const { year } = useAcademicYear();
   const isHomeroom = user?.position === "정담임" || user?.position === "부담임";
@@ -40,6 +41,8 @@ export function StudentRoster() {
   const [meta, setMeta] = useState<PageMetadata | null>(null);
   const [students, setStudents] = useState<ClassStudentRow[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [cumulative, setCumulative] = useState<CumulativeCertificationStatus | null>(null);
+  const [cumulativeLoading, setCumulativeLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fallbackAttemptedRef = useRef(false);
@@ -105,6 +108,46 @@ export function StudentRoster() {
   }, [loadStudents]);
 
   const selected = students.find((student) => student.student_id === selectedId) ?? students[0] ?? null;
+
+  useEffect(() => {
+    if (viewMode !== "cumulative" || !selected?.student_id) return;
+    let cancelled = false;
+    const targetStudentId = selected.student_id;
+    void (async () => {
+      setCumulativeLoading(true);
+      try {
+        const res = await studentApi.cumulativeCertification(targetStudentId);
+        if (!cancelled) setCumulative(res);
+      } catch {
+        if (!cancelled) setCumulative(null);
+      } finally {
+        if (!cancelled) setCumulativeLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [viewMode, selected?.student_id]);
+
+  const matchedCumulative =
+    cumulative && selected && cumulative.student_id === selected.student_id ? cumulative : null;
+  const cumulativeScore =
+    typeof matchedCumulative?.cumulative_score === "number"
+      ? matchedCumulative.cumulative_score
+      : typeof matchedCumulative?.total_score === "number"
+        ? matchedCumulative.total_score
+        : null;
+  const cumulativeStatus =
+    typeof matchedCumulative?.cert_status === "string"
+      ? matchedCumulative.cert_status
+      : typeof matchedCumulative?.status === "string"
+        ? matchedCumulative.status
+        : null;
+  const cumulativeVolunteer =
+    typeof (matchedCumulative?.volunteer_requirement as { completed_hours?: unknown } | undefined)
+      ?.completed_hours === "number"
+      ? ((matchedCumulative?.volunteer_requirement as { completed_hours: number }).completed_hours)
+      : null;
 
   return (
     <div className="flex max-lg:flex-col lg:items-start gap-gutter-md">
@@ -367,12 +410,20 @@ export function StudentRoster() {
                 {selected.grade}학년 {selected.class_no}반 {selected.number}번
               </span>
             </div>
-            <Badge tone={certStatusTone(selected.cert_status)}>{selected.cert_status}</Badge>
+            <Badge tone={certStatusTone(viewMode === "cumulative" && cumulativeStatus ? cumulativeStatus : selected.cert_status)}>
+              {viewMode === "cumulative" && cumulativeStatus ? cumulativeStatus : selected.cert_status}
+            </Badge>
           </div>
           <div className="bg-surface-container-low rounded-md p-gutter-md flex items-baseline justify-between gap-gutter-sm">
-            <span className="font-title text-title-md text-on-surface-variant">당해 총점</span>
+            <span className="font-title text-title-md text-on-surface-variant">
+              {viewMode === "cumulative" ? "3년 누적 총점" : "당해 총점"}
+            </span>
             <span className="font-headline text-headline-lg text-on-surface tabular-nums">
-              {selected.total_score}점
+              {viewMode === "cumulative"
+                ? cumulativeLoading
+                  ? "…"
+                  : `${cumulativeScore ?? selected.total_score}점`
+                : `${selected.total_score}점`}
             </span>
           </div>
           <dl className="flex flex-col gap-gutter-xs divide-y divide-outline-variant/30">
@@ -383,9 +434,14 @@ export function StudentRoster() {
               </dd>
             </div>
             <div className="py-gutter-xs flex justify-between">
-              <dt className="font-body text-body-md text-on-surface-variant">봉사시간</dt>
+              <dt className="font-body text-body-md text-on-surface-variant">
+                {viewMode === "cumulative" ? "누적 봉사시간" : "봉사시간"}
+              </dt>
               <dd className="font-title text-title-md tabular-nums">
-                {selected.volunteer_hours} / 85h
+                {viewMode === "cumulative" && cumulativeVolunteer !== null
+                  ? cumulativeVolunteer
+                  : selected.volunteer_hours}{" "}
+                / 85h
               </dd>
             </div>
             <div className="py-gutter-xs flex justify-between">

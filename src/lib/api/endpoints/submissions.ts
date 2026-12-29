@@ -185,8 +185,11 @@ export const submissionsApi = {
   resubmit: (submissionId: number, body: FormData | Record<string, unknown>) =>
     apiPost<unknown>(`/submissions/${submissionId}/resubmit`, body),
 
-  remove: (submissionId: number) =>
-    apiDelete<unknown>(`/submissions/${submissionId}`),
+  remove: (submissionId: number, version?: number) =>
+    apiDelete<unknown>(
+      `/submissions/${submissionId}`,
+      version !== undefined ? { query: { version } } : undefined,
+    ),
 
   approve: (submissionId: number, body: ApproveSubmissionInput) =>
     apiPatch<unknown>(`/submissions/${submissionId}/approve`, body),
