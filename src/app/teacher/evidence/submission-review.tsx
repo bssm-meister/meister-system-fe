@@ -18,7 +18,6 @@ import { RadioCard } from "@/components/ui/radio-card";
 import {
   aiApi,
   ApiError,
-  downloadWithTicket,
   isOptimisticLockConflict,
   parseNormalizedNumber,
   submissionsApi,
@@ -27,6 +26,7 @@ import type { ReviewDraftResult } from "@/lib/api/endpoints/ai";
 import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { notifyDataChanged } from "@/lib/data-events";
 import { Field, fieldClass, FormError } from "../form-parts";
+import { SubmissionAttachments } from "./submission-attachments";
 import { checkScore, SCORE_LIMIT, type useMaxScores } from "./scores";
 import {
   isAppeal,
@@ -120,7 +120,7 @@ export function SubmissionReview({
           <TextBlock title="학생이 적은 설명">
             {detail.description || "적은 설명이 없습니다."}
           </TextBlock>
-          <Attachments detail={detail} />
+          <SubmissionAttachments detail={detail} />
           {detail.teacher_comment ? (
             <TextBlock title="지난 심사 의견">{detail.teacher_comment}</TextBlock>
           ) : null}
@@ -371,72 +371,6 @@ function TextBlock({ title, children }: { title: string; children: React.ReactNo
       <p className="font-body text-body-md text-on-surface whitespace-pre-wrap break-words">
         {children}
       </p>
-    </section>
-  );
-}
-
-function Attachments({ detail }: { detail: SubmissionDetailView }) {
-  const [downloading, setDownloading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const isWebLink = detail.link_url ? /^https?:\/\//i.test(detail.link_url) : false;
-
-  async function handleDownload() {
-    if (downloading) return;
-    setDownloading(true);
-    setError(null);
-    try {
-      await downloadWithTicket(
-        () => submissionsApi.issueDownloadTicket(detail.submission_id),
-        detail.original_filename ?? undefined,
-      );
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "첨부파일을 내려받지 못했습니다.");
-    } finally {
-      setDownloading(false);
-    }
-  }
-
-  return (
-    <section className="flex flex-col gap-gutter-xs">
-      <h3 className="font-label text-label-md text-on-surface-variant">첨부파일</h3>
-      {detail.file_path ? (
-        <div className="rounded-md bg-surface-container-low px-gutter-sm py-gutter-xs flex items-center justify-between gap-gutter-sm">
-          <span className="min-w-0 flex items-center gap-gutter-xs font-body text-body-md text-on-surface">
-            <Icon name="description" className="text-[18px] text-primary shrink-0" />
-            <span className="truncate">{detail.original_filename ?? "첨부파일"}</span>
-          </span>
-          <Button
-            variant="text"
-            size="compact"
-            label="md"
-            disabled={downloading}
-            onClick={() => void handleDownload()}
-            className="shrink-0"
-          >
-            {downloading ? "받는 중..." : "다운로드"}
-          </Button>
-        </div>
-      ) : (
-        <p className="font-body text-body-md text-on-surface">첨부한 파일이 없습니다.</p>
-      )}
-      {error ? <FormError message={error} /> : null}
-      {detail.link_url ? (
-        isWebLink ? (
-          <a
-            href={detail.link_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="min-h-10 inline-flex items-center gap-gutter-xs font-label text-label-md text-primary hover:underline"
-          >
-            <Icon name="open_in_new" className="text-[16px]" />
-            학생이 낸 링크 열기
-          </a>
-        ) : (
-          <p className="font-body text-body-sm text-on-surface-variant break-all">
-            학생이 낸 링크: {detail.link_url}
-          </p>
-        )
-      ) : null}
     </section>
   );
 }

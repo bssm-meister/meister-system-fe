@@ -18,6 +18,8 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' blob: data:",
+  // 첨부한 PDF를 화면에서 미리 볼 때 쓴다.
+  "frame-src 'self' blob:",
   `connect-src 'self' ${directApiOrigin()}${isDev ? " ws: wss:" : ""}`.trim(),
   "object-src 'none'",
   "base-uri 'self'",

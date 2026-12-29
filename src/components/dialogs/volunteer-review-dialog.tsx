@@ -13,12 +13,12 @@ import {
 import { Field, fieldClass, FormError } from "@/app/teacher/form-parts";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
+import { AttachmentFile } from "@/components/ui/attachment-file";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { RadioCard } from "@/components/ui/radio-card";
 import {
   ApiError,
-  downloadWithTicket,
   isOptimisticLockConflict,
   parseNormalizedNumber,
   useAcademicYear,
@@ -325,43 +325,16 @@ function CheckLabel({
 }
 
 function Certificate({ record }: { record: VolunteerRecordView }) {
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleDownload() {
-    if (isDownloading) return;
-    setIsDownloading(true);
-    setError(null);
-    try {
-      await downloadWithTicket(
-        () => volunteerApi.issueRecordDownloadTicket(recordId(record)),
-        `${record.title} 확인서`,
-      );
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "확인서를 내려받지 못했습니다.");
-    } finally {
-      setIsDownloading(false);
-    }
-  }
-
   if (!record.attachment_path) {
     return (
       <p className="font-body text-body-sm text-on-surface-variant">첨부한 확인서가 없습니다.</p>
     );
   }
   return (
-    <>
-      {error ? <FormError message={error} /> : null}
-      <Button
-        variant="secondary"
-        size="compact"
-        disabled={isDownloading}
-        onClick={() => void handleDownload()}
-        className="self-start gap-gutter-xs"
-      >
-        <Icon name="download" className="text-[18px] text-primary" />
-        {isDownloading ? "받는 중..." : "확인서 받기"}
-      </Button>
-    </>
+    <AttachmentFile
+      name={`${record.title} 확인서`}
+      path={String(record.attachment_path)}
+      getTicket={() => volunteerApi.issueRecordDownloadTicket(recordId(record))}
+    />
   );
 }
