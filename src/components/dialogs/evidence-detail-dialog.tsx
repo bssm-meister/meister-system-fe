@@ -1,6 +1,6 @@
 "use client";
 
-import { submissionStatusTone } from "@/lib/certification";
+import { submissionStatusText, submissionStatusTone } from "@/lib/certification";
 import { EvidenceDetailBody } from "@/app/student/evidence/evidence-detail";
 import { evidenceTitle } from "@/app/student/evidence/evidences";
 import { useSubmissionDetail } from "@/app/student/evidence/use-submissions";
@@ -25,7 +25,7 @@ function EvidenceDetail({ evidence }: EvidenceDetailData) {
     <DialogFrame labelledBy="sub-detail-title" className="max-w-[560px] max-md:pb-5!">
       <DialogHeader titleId="sub-detail-title" title={evidenceTitle(evidence, load.data)} />
       <Badge tone={submissionStatusTone(statusCode, status)} className="self-start">
-        {status}
+        {submissionStatusText(statusCode, status)}
       </Badge>
       <EvidenceDetailBody evidence={evidence} load={load} />
     </DialogFrame>

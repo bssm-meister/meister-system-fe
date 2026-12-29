@@ -15,7 +15,7 @@ export function RadioCard({ label, size = "md", className, ...props }: RadioCard
         "has-checked:border-primary/40 has-checked:bg-primary-soft has-checked:text-primary",
         size === "md"
           ? "gap-gutter-sm px-gutter-md min-h-11 text-label-lg bg-surface-container-lowest hover:bg-surface-container-low"
-          : "justify-center gap-gutter-xs px-gutter-sm min-h-10 text-label-md bg-surface-container-low hover:bg-surface-container",
+          : "justify-center gap-gutter-xs px-gutter-sm min-h-10 max-lg:min-h-11 text-label-md bg-surface-container-low hover:bg-surface-container",
         className,
       )}
     >

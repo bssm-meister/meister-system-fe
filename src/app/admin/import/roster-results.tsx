@@ -1,7 +1,8 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useState } from "react";
 import type { BatchImportResult, IssuedCredential } from "@/lib/api/endpoints/admin";
+import { useUnloadWarning } from "@/lib/hooks/use-unload-warning";
 
 export type RosterKind = "student" | "teacher";
 
@@ -31,13 +32,7 @@ export function RosterResultsProvider({ children }: { children: React.ReactNode 
     (result) => result.credentials.length > 0 && !result.isDownloaded,
   );
 
-  // 창을 닫거나 새로고침하기 전에 한 번 묻는다.
-  useEffect(() => {
-    if (!hasUnsavedPasswords) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [hasUnsavedPasswords]);
+  useUnloadWarning(hasUnsavedPasswords);
 
   return <RosterResultsContext value={value}>{children}</RosterResultsContext>;
 }

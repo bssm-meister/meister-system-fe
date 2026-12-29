@@ -3,12 +3,14 @@
 import { useState } from "react";
 import { canResubmitEvidence } from "@/app/student/evidence/evidences";
 import { useSubmissionDetail } from "@/app/student/evidence/use-submissions";
+import { submissionStatusText } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { SubmittedDialog } from "@/components/dialogs/submitted-dialog";
 import { uploadHint, uploadSizeError } from "@/lib/upload-limit";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
+import { FieldError, useFieldProblem } from "@/components/ui/field-error";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, isOptimisticLockConflict, submissionsApi } from "@/lib/api";
@@ -18,7 +20,7 @@ import { notifyDataChanged } from "@/lib/data-events";
 export type EvidenceResubmitData = { submissionId: number };
 
 const inputClass =
-  "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";
+  "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-error";
 
 export default function EvidenceResubmitDialog() {
   const data = useDialogData<EvidenceResubmitData | null>(null);
@@ -101,20 +103,25 @@ function ResubmitForm({
   const [linkUrl, setLinkUrl] = useState(detail.link_url ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const field = useFieldProblem();
   const canResubmit = canResubmitEvidence(detail.status_code);
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (isSubmitting || !canResubmit) return;
+    if (!title.trim()) {
+      field.report({ id: "resubmit-detail", message: "활동명을 입력해 주세요." });
+      return;
+    }
     const sizeError = uploadSizeError(file);
     if (sizeError) {
-      setError(sizeError);
+      field.report({ id: "resubmit-file", message: sizeError });
       return;
     }
 
     const form = new FormData();
     form.append("version", String(detail.version));
-    if (title.trim()) form.append("detail", title.trim());
+    form.append("detail", title.trim());
     if (activityDate) form.append("activity_date", activityDate);
     if (description.trim()) form.append("description", description.trim());
     if (linkUrl.trim()) form.append("link_url", linkUrl.trim());
@@ -142,7 +149,12 @@ function ResubmitForm({
   }
 
   return (
-    <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+    <form
+      aria-busy={isSubmitting}
+      onSubmit={handleSubmit}
+      onChange={field.clear}
+      className="flex flex-col gap-gutter-md"
+    >
       {error ? (
         <div
           role="alert"
@@ -163,13 +175,13 @@ function ResubmitForm({
         ) : null}
         {!canResubmit ? (
           <p className="font-body text-body-md text-on-surface">
-            지금은 ‘{detail.status}’ 상태라 다시 제출할 수 없습니다.
+            지금은 ‘{submissionStatusText(detail.status_code, detail.status)}’ 상태라 다시 제출할 수 없습니다.
           </p>
         ) : null}
         <div className="grid md:grid-cols-3 gap-gutter-md">
           <div className="md:col-span-2 flex flex-col gap-gutter-xs">
             <label htmlFor="resubmit-detail" className="font-label text-label-md text-on-surface">
-              활동명
+              활동명 (필수)
             </label>
             <input
               id="resubmit-detail"
@@ -179,7 +191,9 @@ function ResubmitForm({
               value={title}
               onChange={(event) => setTitle(event.target.value)}
               className={inputClass}
+              {...field.invalidProps("resubmit-detail")}
             />
+            <FieldError problem={field.problem} id="resubmit-detail" />
           </div>
           <div className="flex flex-col gap-gutter-xs">
             <label htmlFor="resubmit-date" className="font-label text-label-md text-on-surface">
@@ -220,7 +234,9 @@ function ResubmitForm({
             onChange={setFile}
             placeholder={detail.original_filename ?? "파일을 선택하세요"}
             hint={detail.file_path ? "선택하지 않으면 지금 파일을 그대로 씁니다" : uploadHint}
+            errorId={field.errorIdOf("resubmit-file")}
           />
+          <FieldError problem={field.problem} id="resubmit-file" />
         </div>
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="resubmit-link" className="font-label text-label-md text-on-surface">

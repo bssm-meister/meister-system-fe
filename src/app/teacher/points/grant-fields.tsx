@@ -128,7 +128,11 @@ export function usePointsGrant(
     submit,
     submitLabel: isSubmitting
       ? "부여 중..."
-      : students.length > 1
+      : students.length === 0
+        ? "학생을 골라 주세요"
+        : !rule
+          ? "생활규정 항목을 골라 주세요"
+          : students.length > 1
         ? `${students.length}명에게 상벌점 부여`
         : "상벌점 부여",
   };

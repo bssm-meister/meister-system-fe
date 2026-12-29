@@ -475,7 +475,7 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
                               variant="text"
                               size="sm"
                               label="md"
-                              aria-label={`${student.name} 검수`}
+                              aria-label={`검수, ${student.name}`}
                               onClick={() => reviewStudent(student)}
                             >
                               검수

@@ -291,7 +291,7 @@ export function AccountForm() {
             <DialogButton
               dialog="terms-view"
               dialogData={{ type: id }}
-              aria-label={`${label} 내용 보기`}
+              aria-label={`보기, ${label}`}
               className="min-h-10 px-gutter-xs font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             >
               보기 ›

@@ -38,9 +38,9 @@ export const roles: Record<Role, RoleConfig> = {
     nav: [
       { href: "/teacher", label: "대시보드", icon: "dashboard", tab: "대시보드" },
       { href: "/teacher/evidence", label: "증빙 심사", icon: "fact_check", tab: "심사" },
-      { href: "/teacher/volunteer", label: "봉사시간", icon: "volunteer_activism", tab: "봉사" },
+      { href: "/teacher/volunteer", label: "봉사시간", icon: "volunteer_activism" },
       { href: "/teacher/students", label: "담당 학생", icon: "groups", tab: "학생" },
-      { href: "/teacher/points", label: "상벌점 관리", icon: "stars" },
+      { href: "/teacher/points", label: "상벌점 관리", icon: "stars", tab: "상벌점" },
       { href: "/teacher/ai", label: "AI 교사 도우미", icon: "smart_toy" },
     ],
     cta: { label: "실적 등록", icon: "add_circle", dialog: "record-register" },

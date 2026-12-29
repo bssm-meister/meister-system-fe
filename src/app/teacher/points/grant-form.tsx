@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useRevealAlerts } from "@/lib/hooks/use-reveal-alerts";
 import { DoneNotice } from "../form-parts";
 import type { StudentDirectory } from "../students/use-student-directory";
 import { PointsGrantFields, usePointsGrant } from "./grant-fields";
@@ -10,9 +11,12 @@ import { PointsGrantFields, usePointsGrant } from "./grant-fields";
 export function GrantForm({ directory }: { directory: StudentDirectory }) {
   const [notice, setNotice] = useState<string | null>(null);
   const grant = usePointsGrant([], setNotice);
+  const formRef = useRef<HTMLFormElement>(null);
+  useRevealAlerts(formRef);
 
   return (
     <form
+      ref={formRef}
       aria-labelledby="grant-form-title"
       aria-busy={grant.isSubmitting}
       onSubmit={(event) => {
@@ -24,7 +28,7 @@ export function GrantForm({ directory }: { directory: StudentDirectory }) {
       <h2 id="grant-form-title" className="font-headline text-headline-md text-on-surface">
         상벌점 부여
       </h2>
-      {notice ? <DoneNotice message={notice} /> : null}
+      {notice ? <DoneNotice message={notice} onClose={() => setNotice(null)} /> : null}
       <PointsGrantFields grant={grant} directory={directory} />
       <Button
         type="submit"

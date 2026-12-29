@@ -11,6 +11,7 @@ export {
   buildApiUrl,
   configureAuthClient,
   downloadWithTicket,
+  fetchWithTicket,
   isOptimisticLockConflict,
   isTransientError,
   refreshAccessTokenSingleFlight,

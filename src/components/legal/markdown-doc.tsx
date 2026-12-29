@@ -263,7 +263,11 @@ export function MarkdownDoc({
         return (
           <div
             key={idx}
-            className="overflow-x-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest"
+            role="region"
+            aria-label={`표: ${block.headers.join(", ")}`}
+            // 좁은 화면에서 옆으로 넘치면 키보드로도 밀어 볼 수 있어야 한다.
+            tabIndex={0}
+            className="overflow-x-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest focus-visible:outline-2 outline-primary"
           >
             <table className="w-full text-left border-collapse">
               <thead>

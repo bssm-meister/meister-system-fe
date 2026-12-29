@@ -145,6 +145,10 @@ export function SidebarView({
       </div>
       <div className="pt-gutter-md border-t border-outline-variant/40 flex flex-col gap-gutter-xs">
         <NavLink
+          item={{ href: `${home}/help`, label: "도움말", icon: "help" }}
+          current={pathname === `${home}/help`}
+        />
+        <NavLink
           item={{ href: `${home}/mypage`, label: "마이페이지", icon: "account_circle" }}
           current={pathname === `${home}/mypage`}
         />

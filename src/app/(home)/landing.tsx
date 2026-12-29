@@ -4,12 +4,12 @@ import Link from "next/link";
 import { Suspense, useRef, useSyncExternalStore } from "react";
 import { LogoMark } from "@/components/shell/logo-mark";
 import { Wordmark } from "@/components/shell/wordmark";
-import { buttonClass } from "@/components/ui/button";
+import { commonAnswers } from "@/components/help/common-answers";
 import { useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
-import { loginPath } from "@/lib/login-redirect";
 import { HomeLogin } from "./home-login";
 import { LogoParticles } from "./logo-particles";
+import { MainNav } from "./main-nav";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
@@ -38,25 +38,24 @@ const steps = [
   { title: "위원회 심의", body: "교사 확인을 마친 실적을 인증위원회가 심의해 확정합니다." },
 ];
 
+const faqs = [
+  {
+    term: "어떤 활동을 낼 수 있나요?",
+    text: "학년도마다 영역별로 정한 항목에 맞는 활동이면 됩니다. 로그인해서 ‘증빙 제출’을 누르면 낼 수 있는 항목을 영역별로 볼 수 있습니다.",
+  },
+  commonAnswers.files,
+  commonAnswers.appeal,
+  commonAnswers.signUp,
+  commonAnswers.forgotPassword,
+];
+
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-4 outline-primary";
 const pagePadding = "px-5 md:px-[6%]";
 const sectionClass = cn(
   pagePadding,
-  "grid gap-x-16 gap-y-6 lg:grid-cols-[4fr_7fr] py-12 md:py-16 border-t border-outline-variant/40",
+  "scroll-mt-18 outline-hidden grid gap-x-16 gap-y-6 lg:grid-cols-[4fr_7fr] py-12 md:py-16 border-t border-outline-variant/40",
 );
 const sectionTitleClass = "font-headline text-headline-lg text-on-surface";
-
-/** 서버에 다녀오지 않고 주소만 바꿔 로그인 창을 연다. */
-function openLogin(event: { preventDefault: () => void }) {
-  event.preventDefault();
-  window.history.pushState({ loginOpenedHere: true }, "", loginPath());
-}
-
-/** 이 화면에서 연 창이면 뒤로 가서 닫고, 로그인 주소로 바로 들어왔으면 주소만 되돌린다. */
-function closeLogin() {
-  if (window.history.state?.loginOpenedHere) window.history.back();
-  else window.history.replaceState(null, "", "/");
-}
 
 /** 로그인 전에 보이는 메인 화면. 로그인 창도 이 위에 띄운다. */
 export function Landing() {
@@ -72,14 +71,14 @@ export function Landing() {
   const ready = !isLoading && !user;
 
   return (
-    <div className="min-h-svh bg-surface-container-low text-on-surface">
+    <div className="isolate min-h-svh bg-surface-container-low text-on-surface">
       {ready ? null : (
         <p role="status" className="sr-only">
           불러오는 중입니다…
         </p>
       )}
       <Suspense fallback={null}>
-        <HomeLogin onClose={closeLogin} />
+        <HomeLogin />
       </Suspense>
       <div
         className={cn(
@@ -91,7 +90,7 @@ export function Landing() {
           ref={headerRef}
           className={cn(
             pagePadding,
-            "fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-gutter-md h-18 border-b border-transparent transition-colors duration-surface-enter data-docked:bg-surface-container-low data-docked:border-outline-variant/40",
+            "fixed inset-x-0 top-0 z-20 flex items-center justify-between gap-gutter-md h-18 border-b border-transparent transition-colors duration-surface-enter data-docked:bg-surface-container-low data-docked:border-outline-variant/40 has-aria-expanded:bg-surface-container-low",
           )}
         >
           <Link
@@ -107,30 +106,7 @@ export function Landing() {
               <Wordmark className="text-[1.5rem]" />
             </span>
           </Link>
-          <nav aria-label="메인 메뉴" className="flex items-center gap-gutter-md md:gap-gutter-xl">
-            <a
-              href="#guide"
-              onClick={(event) => {
-                if (reducedMotion) return;
-                event.preventDefault();
-                document.getElementById("guide")?.scrollIntoView({ behavior: "smooth" });
-              }}
-              className={cn(
-                "inline-flex items-center min-h-11 font-label text-label-lg whitespace-nowrap hover:text-primary transition-colors duration-state-change rounded-xs",
-                focusRing,
-              )}
-            >
-              인증제 소개
-            </a>
-            <Link
-              href={loginPath()}
-              onNavigate={openLogin}
-              aria-haspopup="dialog"
-              className={buttonClass({ variant: "secondary", size: "cta" })}
-            >
-              로그인
-            </Link>
-          </nav>
+          <MainNav reducedMotion={reducedMotion} />
           <LogoMark
             ref={logoRef}
             className="pointer-events-none fixed left-0 top-0 opacity-0"
@@ -138,7 +114,7 @@ export function Landing() {
         </header>
 
         <main>
-          <section className="relative isolate flex flex-col h-svh min-h-[600px] pt-18 overflow-hidden">
+          <section className="flex flex-col h-svh min-h-[600px] pt-18">
             {ready ? (
               <LogoParticles
                 stageRef={stageRef}
@@ -157,26 +133,10 @@ export function Landing() {
               <p className="mt-3 font-body text-[1.0625rem] leading-relaxed text-on-surface-variant text-balance break-keep">
                 자격증, 대회, 프로젝트 같은 활동의 증빙을 내면 심사를 거쳐 영역별 점수로 인정받습니다.
               </p>
-              <div className="mt-7 flex items-center gap-gutter-sm">
-                <Link
-                  href={loginPath()}
-                  onNavigate={openLogin}
-                  aria-haspopup="dialog"
-                  className={buttonClass({ size: "lg" })}
-                >
-                  로그인
-                </Link>
-                <Link
-                  href="/signup"
-                  className={buttonClass({ variant: "secondary", size: "lg" })}
-                >
-                  회원가입
-                </Link>
-              </div>
             </div>
           </section>
 
-          <section id="guide" aria-labelledby="guide-title" className={cn(sectionClass, "scroll-mt-18")}>
+          <section id="guide" tabIndex={-1} aria-labelledby="guide-title" className={sectionClass}>
             <h2 id="guide-title" className={sectionTitleClass}>
               인증 영역
             </h2>
@@ -192,7 +152,7 @@ export function Landing() {
             </div>
           </section>
 
-          <section aria-labelledby="steps-title" className={sectionClass}>
+          <section id="steps" tabIndex={-1} aria-labelledby="steps-title" className={sectionClass}>
             <h2 id="steps-title" className={sectionTitleClass}>
               인정 절차
             </h2>
@@ -209,6 +169,33 @@ export function Landing() {
               ))}
             </ol>
           </section>
+
+          <section id="faq" tabIndex={-1} aria-labelledby="faq-title" className={sectionClass}>
+            <h2 id="faq-title" className={sectionTitleClass}>
+              자주 묻는 질문
+            </h2>
+            <div className="flex flex-col items-start gap-gutter-lg">
+              <dl className="flex flex-col gap-gutter-lg">
+                {faqs.map(({ term, text }) => (
+                  <div key={term} className="flex flex-col gap-1">
+                    <dt className="font-title text-title-lg">{term}</dt>
+                    <dd className="max-w-[38em] font-body text-[1rem] leading-relaxed text-on-surface-variant text-pretty break-keep">
+                      {text}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+              <Link
+                href="/help"
+                className={cn(
+                  "inline-flex items-center min-h-11 font-label text-label-lg text-primary hover:underline rounded-xs",
+                  focusRing,
+                )}
+              >
+                도움말 전체 보기
+              </Link>
+            </div>
+          </section>
         </main>
 
         <footer className={cn(
@@ -216,7 +203,10 @@ export function Landing() {
             "flex flex-wrap items-center justify-between gap-x-gutter-lg gap-y-gutter-xs py-gutter-lg border-t border-outline-variant/40 font-body text-body-sm text-on-surface-variant",
           )}>
           <span>부산소프트웨어마이스터고등학교</span>
-          <span className="flex gap-gutter-md">
+          <span className="flex flex-wrap gap-x-gutter-md">
+            <Link href="/help" className={cn("py-1 hover:text-on-surface rounded-xs", focusRing)}>
+              도움말
+            </Link>
             <Link href="/terms" className={cn("py-1 hover:text-on-surface rounded-xs", focusRing)}>
               이용약관
             </Link>

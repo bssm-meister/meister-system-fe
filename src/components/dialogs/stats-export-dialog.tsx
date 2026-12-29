@@ -58,6 +58,7 @@ export default function StatsExportDialog() {
 
   return (
     <DialogFrame
+      confirmDiscard={false}
       labelledBy="stats-export-title"
       describedBy="stats-export-desc"
       busy={isDownloading}

@@ -503,10 +503,10 @@ function parseFilenameFromDisposition(disposition: string | null): string | null
 /**
  * 60초 1회용 다운로드 티켓을 발급받아 실제 파일 다운로드를 실행한다.
  */
-export async function downloadWithTicket(
+export async function fetchWithTicket(
   getTicket: () => Promise<DownloadTicket>,
   fallbackFilename?: string,
-): Promise<void> {
+): Promise<{ blob: Blob; filename: string }> {
   const ticketInfo = await getTicket();
   const rawUrl = ticketInfo.download_url ?? ticketInfo.downloadUrl;
   if (!rawUrl) {
@@ -529,7 +529,15 @@ export async function downloadWithTicket(
     ticketInfo.file_name ??
     fallbackFilename ??
     "download";
+  return { blob, filename };
+}
 
+/** 1회용 티켓으로 파일을 받아 저장한다. */
+export async function downloadWithTicket(
+  getTicket: () => Promise<DownloadTicket>,
+  fallbackFilename?: string,
+): Promise<void> {
+  const { blob, filename } = await fetchWithTicket(getTicket, fallbackFilename);
   const objectUrl = URL.createObjectURL(blob);
   try {
     const anchor = document.createElement("a");

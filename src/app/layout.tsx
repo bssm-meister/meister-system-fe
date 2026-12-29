@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Google_Sans_Code, Google_Sans_Flex, IBM_Plex_Sans_KR, Poppins } from "next/font/google";
+import { NumberWheelGuard, SkipLink } from "@/components/shell/page-helpers";
 import { ShellProviders } from "@/components/shell/shell-providers";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
@@ -58,6 +59,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="font-body antialiased">
+        <SkipLink />
+        <NumberWheelGuard />
         <ShellProviders>{children}</ShellProviders>
       </body>
     </html>

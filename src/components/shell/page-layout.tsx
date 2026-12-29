@@ -52,6 +52,7 @@ type SidePanelProps = {
   children: React.ReactNode;
 };
 
+/** 데스크톱에서는 목록을 내려도 제자리에 남고 안에서 따로 스크롤한다. */
 export function SidePanel({ label, className, children }: SidePanelProps) {
   return (
     <aside
@@ -59,11 +60,13 @@ export function SidePanel({ label, className, children }: SidePanelProps) {
       className={cn(
         "bg-surface-container-lowest border-outline-variant/60 flex flex-col",
         "max-lg:mx-mobile-margin max-lg:mb-gutter-md max-lg:p-gutter-md max-lg:rounded-md max-lg:border max-lg:gap-gutter-md max-lg:scroll-mt-[72px]",
-        "lg:shrink-0 lg:justify-between lg:gap-gutter-lg lg:p-gutter-lg lg:border-l lg:border-outline-variant/40",
+        "lg:shrink-0 lg:border-l lg:border-outline-variant/40",
         className,
       )}
     >
-      {children}
+      <div className="max-lg:contents lg:sticky lg:top-0 lg:h-[calc(100dvh-4rem)] lg:overflow-y-auto lg:p-gutter-lg lg:flex lg:flex-col lg:justify-between lg:gap-gutter-lg">
+        {children}
+      </div>
     </aside>
   );
 }

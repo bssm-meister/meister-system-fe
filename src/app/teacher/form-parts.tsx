@@ -41,14 +41,23 @@ export function FormError({ message, children }: { message: string; children?: R
   );
 }
 
-/** 저장이 끝났음을 화면에 알린다. */
-export function DoneNotice({ message }: { message: string }) {
+/** 저장이 끝났음을 알린다. 목록을 내린 채로도 보이게 화면 위에 붙고, 닫을 때까지 남는다. */
+export function DoneNotice({ message, onClose }: { message: string; onClose: () => void }) {
   return (
-    <p
+    <div
       role="status"
-      className="rounded-md bg-success-container text-on-success-container px-gutter-md py-gutter-sm font-body text-body-sm tabular-nums"
+      className="sticky top-16 lg:top-2 z-10 rounded-md bg-success-container text-on-success-container shadow-md pl-gutter-md pr-gutter-xs py-gutter-xs flex items-center gap-gutter-sm font-body text-body-sm tabular-nums"
     >
-      {message}
-    </p>
+      <Icon name="check_circle" className="text-[18px]" />
+      <span className="flex-1 min-w-0 break-words">{message}</span>
+      <button
+        type="button"
+        aria-label="안내 닫기"
+        onClick={onClose}
+        className="w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-full hover:bg-on-success-container/10 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-on-success-container"
+      >
+        <Icon name="close" className="text-[18px]" />
+      </button>
+    </div>
   );
 }

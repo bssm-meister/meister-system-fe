@@ -403,7 +403,7 @@ export default function GradeBandsDialog() {
                             variant="text"
                             size="compact"
                             label="md"
-                            aria-label={`${row.area_name} 급간 정하기`}
+                            aria-label={`급간 정하기, ${row.area_name}`}
                             onClick={() => addBands(row)}
                           >
                             급간 정하기

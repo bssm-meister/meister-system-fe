@@ -191,7 +191,7 @@ export default function AdminDashboardPage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm">
               <KpiCard label="재적 학생" value={totalStudents} />
               <KpiCard label="인증 가능" value={certifiable} valueClass="text-primary" />
-              <KpiCard label="검토중" value={overview.data.reviewing_count} />
+              <KpiCard label="판정 전" value={overview.data.reviewing_count} />
               <KpiCard
                 label="보완 필요"
                 value={overview.data.unmet_count}
@@ -247,7 +247,7 @@ export default function AdminDashboardPage() {
           <CardHeader title="학년별 학급 현황" divided={false}>
             <Link
               href="/admin/import"
-              className="font-label text-label-md text-primary hover:underline"
+              className="min-h-10 inline-flex items-center font-label text-label-md text-primary hover:underline"
             >
               일괄 등록
             </Link>
@@ -280,7 +280,7 @@ export default function AdminDashboardPage() {
         <CardHeader title="최근 시스템 활동">
           <Link
             href="/admin/audit"
-            className="font-label text-label-md text-primary hover:underline"
+            className="min-h-10 inline-flex items-center font-label text-label-md text-primary hover:underline"
           >
             전체 감사 로그
           </Link>

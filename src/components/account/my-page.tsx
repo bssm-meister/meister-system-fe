@@ -58,7 +58,7 @@ const noticeTones = {
 };
 
 const noticeAction =
-  "px-gutter-xs min-h-8 font-label text-label-md text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs";
+  "px-gutter-xs min-h-10 font-label text-label-md text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs";
 
 const PAGE_SIZE = 10;
 
@@ -237,7 +237,7 @@ export function MyPage({ role }: { role: Role }) {
               </div>
             </div>
           </header>
-          <dl className="divide-y divide-outline-variant/40 *:first:pt-0 *:last:pb-0">
+          <div className="divide-y divide-outline-variant/40 *:first:pt-0 *:last:pb-0">
             <Row label="아이디" value={user.id} />
             <Row
               label="이메일"
@@ -251,7 +251,7 @@ export function MyPage({ role }: { role: Role }) {
             />
             {affiliation ? <Row {...affiliation} /> : null}
             <Row label="다크 모드" value="어두운 화면으로 보기" control={<ThemeSwitch />} />
-          </dl>
+          </div>
           {/* 데스크톱은 사이드바에 로그아웃이 있다 */}
           <div className="pt-gutter-sm border-t border-outline-variant/40 flex justify-end lg:hidden">
             <Button
@@ -437,7 +437,7 @@ function Row({
 }) {
   return (
     <div className="py-gutter-sm lg:py-gutter-md flex items-center justify-between gap-gutter-sm">
-      <div
+      <dl
         className={cn(
           "min-w-0 flex-1 flex lg:flex-row lg:items-center lg:justify-start lg:gap-gutter-md",
           action || control ? "flex-col" : "items-center justify-between gap-gutter-sm",
@@ -447,7 +447,7 @@ function Row({
           {label}
         </dt>
         <dd className="font-body text-body-md text-on-surface tabular-nums break-words min-w-0">{value}</dd>
-      </div>
+      </dl>
       {action ? (
         <Button
           variant="text"

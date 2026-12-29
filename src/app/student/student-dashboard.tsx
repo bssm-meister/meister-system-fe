@@ -12,10 +12,12 @@ import { cn } from "@/lib/cn";
 import { useDataChanged } from "@/lib/data-events";
 import {
   areaBarClass,
+  certStatusText,
   certStatusTone,
   formatHours,
   formatKstDate,
   formatScore,
+  submissionStatusText,
   submissionStatusTone,
 } from "@/lib/certification";
 import { evidenceCategory, evidenceTitle } from "./evidence/evidences";
@@ -83,7 +85,7 @@ export function StudentDashboard() {
 function RevisionNotice({ count }: { count: number }) {
   return (
     <Link
-      href="/student/evidence"
+      href="/student/evidence?tab=revision"
       className="rounded-lg bg-warning-container/70 text-on-warning-container p-gutter-md flex items-center gap-gutter-sm focus-visible:outline-2 outline-primary"
     >
       <Icon name="error" className="text-[20px] shrink-0" />
@@ -177,13 +179,18 @@ function ScoreCard({
   return (
     <SummaryCard
       title="총 인증 점수"
-      badge={<Badge tone={certStatusTone(status.cert_status)}>{status.cert_status}</Badge>}
+      badge={<Badge tone={certStatusTone(status.cert_status)}>{certStatusText(status.cert_status)}</Badge>}
       className="max-lg:col-span-2"
     >
       <SummaryValue value={formatScore(score)} max={formatScore(max)} />
       <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
         {notes.join(" · ")}
       </p>
+      {certStatusText(status.cert_status) === "판정 전" ? (
+        <p className="font-body text-body-sm text-on-surface-variant">
+          아직 심사하지 않은 증빙이 있어 달성 여부가 정해지지 않았습니다.
+        </p>
+      ) : null}
     </SummaryCard>
   );
 }
@@ -365,7 +372,7 @@ function RecentEvidences({
                   </span>
                 ) : null}
                 <Badge tone={submissionStatusTone(evidence.status_code, evidence.status)} size="sm">
-                  {evidence.status}
+                  {submissionStatusText(evidence.status_code, evidence.status)}
                 </Badge>
               </button>
             </li>

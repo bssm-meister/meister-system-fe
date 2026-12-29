@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { useMaxScores } from "@/app/teacher/evidence/scores";
-import { SubmissionReview } from "@/app/teacher/evidence/submission-review";
+import {
+  emptyReviewDraft,
+  SubmissionReview,
+  type ReviewDraft,
+} from "@/app/teacher/evidence/submission-review";
 import { submissionTitle, type SubmissionItem } from "@/app/teacher/evidence/submissions";
 import { DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
@@ -22,6 +26,7 @@ function ReviewDialog({ submission, onDone }: EvidenceReviewData) {
   const { close } = useDialog();
   const maxScores = useMaxScores();
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<ReviewDraft>(emptyReviewDraft);
 
   return (
     <DialogFrame
@@ -36,10 +41,12 @@ function ReviewDialog({ submission, onDone }: EvidenceReviewData) {
         descriptionId="evidence-review-desc"
         description={[submission.student_name, submission.student_number].filter(Boolean).join(" ")}
       />
-      <div className="max-md:pb-5">
+      <div>
         <SubmissionReview
           submission={submission}
           maxScores={maxScores}
+          draft={draft}
+          onDraftChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
           onBusyChange={setBusy}
           onDone={(message) => {
             onDone(message);

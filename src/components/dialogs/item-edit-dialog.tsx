@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  SCORING_CODES,
   SCORING_TYPE_LABELS,
   buildRuleConfigFromDraft,
   createRuleConfigDraft,
@@ -29,7 +30,6 @@ export type ItemEditData = {
   onSaved?: () => void | Promise<void>;
 };
 
-const SCORING_CODES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
 export default function ItemEditDialog() {
   const data = useDialogData<ItemEditData>({ areaId: 0, areaName: "" });

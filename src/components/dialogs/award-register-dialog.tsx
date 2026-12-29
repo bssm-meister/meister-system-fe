@@ -14,6 +14,7 @@ import {
   useAcademicYear,
 } from "@/lib/api";
 import type { TeacherStudentRow } from "@/lib/api/endpoints/teacher";
+import { certStatusText } from "@/lib/certification";
 import { notifyDataChanged } from "@/lib/data-events";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 
@@ -258,7 +259,7 @@ export default function AwardRegisterDialog() {
                             </span>
                           </span>
                           <span className="font-label text-label-md text-on-surface-variant shrink-0">
-                            {student.cert_status}
+                            {certStatusText(student.cert_status)}
                           </span>
                         </label>
                       ))

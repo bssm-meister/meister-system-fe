@@ -1,15 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { SidePanel } from "@/components/shell/page-layout";
+import { AttachmentFile } from "@/components/ui/attachment-file";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ApiError, downloadWithTicket, submissionsApi } from "@/lib/api";
+import { submissionsApi } from "@/lib/api";
 import type { StudentSubmissionRow } from "@/lib/api/endpoints/student";
 import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { cn } from "@/lib/cn";
-import { formatKstDate, formatKstDateTime, submissionStatusTone } from "@/lib/certification";
+import { formatKstDate, formatKstDateTime, submissionStatusText, submissionStatusTone } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import type { KeyedLoad } from "@/lib/hooks/use-keyed-load";
 import {
@@ -47,7 +47,7 @@ export function EvidenceDetailPanel({ evidence }: { evidence: StudentSubmissionR
             tone={submissionStatusTone(statusCode, status)}
             className="shrink-0 whitespace-nowrap mt-1"
           >
-            {status}
+            {submissionStatusText(statusCode, status)}
           </Badge>
         </div>
         <EvidenceDetailBody evidence={evidence} load={load} />
@@ -188,24 +188,6 @@ function EvidenceActions({
 }
 
 function Attachments({ detail }: { detail: SubmissionDetailView }) {
-  const [isDownloading, setIsDownloading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleDownload() {
-    setIsDownloading(true);
-    setError(null);
-    try {
-      await downloadWithTicket(
-        () => submissionsApi.issueDownloadTicket(detail.submission_id),
-        detail.original_filename ?? undefined,
-      );
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "파일을 내려받지 못했습니다.");
-    } finally {
-      setIsDownloading(false);
-    }
-  }
-
   if (!detail.file_path && !detail.link_url) {
     return (
       <p className="font-body text-body-sm text-on-surface-variant">
@@ -217,24 +199,11 @@ function Attachments({ detail }: { detail: SubmissionDetailView }) {
   return (
     <>
       {detail.file_path ? (
-        <div className="flex items-center justify-between gap-gutter-sm pl-gutter-md pr-gutter-xs py-gutter-xs rounded-md bg-surface-container-low">
-          <span className="flex items-center gap-gutter-sm min-w-0">
-            <Icon name="description" className="text-[18px] text-primary shrink-0" />
-            <span className="font-body text-body-md text-on-surface truncate">
-              {detail.original_filename ?? "첨부 파일"}
-            </span>
-          </span>
-          <Button
-            variant="text"
-            label="md"
-            size="compact"
-            disabled={isDownloading}
-            onClick={() => void handleDownload()}
-            className="shrink-0"
-          >
-            {isDownloading ? "받는 중..." : "내려받기"}
-          </Button>
-        </div>
+        <AttachmentFile
+          name={detail.original_filename ?? "첨부파일"}
+          path={detail.file_path}
+          getTicket={() => submissionsApi.issueDownloadTicket(detail.submission_id)}
+        />
       ) : null}
       {detail.link_url ? (
         <a
@@ -244,13 +213,8 @@ function Attachments({ detail }: { detail: SubmissionDetailView }) {
           className="self-start inline-flex items-center gap-gutter-xs min-h-10 font-label text-label-lg text-primary hover:underline rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
         >
           <Icon name="open_in_new" className="text-[16px]" />
-          제출한 링크 열기
+          제출한 링크 새 창으로 열기
         </a>
-      ) : null}
-      {error ? (
-        <p role="alert" className="font-body text-body-sm text-error">
-          {error}
-        </p>
       ) : null}
     </>
   );

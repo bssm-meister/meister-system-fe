@@ -2,13 +2,16 @@ import { LOGO } from "@/lib/logo";
 
 const TAU = Math.PI * 2;
 
-/** 입자가 다 모여 로고가 완성되는 시점. 장면은 여기서 멈춘다. */
-export const LOGO_COMPLETE_AT = 6;
+/** 입자가 다 모여 로고 모양이 되는 시점. 장면은 여기서 멈추고 그 모양이 남는다. */
+export const LOGO_COMPLETE_AT = 4.9;
 
 /** 로고 좌표계에서 입자 사이의 간격 */
 const GRID = 6;
 
-/** 날아다니는 동안의 입자 색. 로고가 완성되면 원래 링 색의 로고로 바뀐다. */
+/** 입자 반지름의 기준. 로고 좌표계의 길이다. */
+const PARTICLE_RADIUS = 2.6;
+
+/** 링을 이루는 입자의 색 */
 const PARTICLE_COLORS = [LOGO.blue, "#9db4e6"];
 
 type Particle = {
@@ -67,12 +70,21 @@ function createParticles(random: () => number): Particle[] {
 /** 로고의 중심과 크기. scale은 로고 좌표 1이 화면에서 차지하는 길이다. */
 export type LogoPlacement = { x: number; y: number; scale: number };
 
-/** 완성된 로고가 드러난 정도. 0이면 입자만, 1이면 로고만 보인다. */
-export function logoReveal(time: number) {
-  return smooth((time - 4.7) / 1.15);
+/** 다 모인 입자를 색마다 한 번에 칠할 수 있게 묶는다. 스크롤하는 동안 수천 개를 따로 그리지 않는다. */
+function createAssembledPaths(particles: Particle[]) {
+  return PARTICLE_COLORS.map((_, color) => {
+    const path = new Path2D();
+    for (const p of particles) {
+      if (p.color !== color) continue;
+      const radius = PARTICLE_RADIUS * p.size;
+      path.moveTo(p.x + radius, p.y);
+      path.arc(p.x, p.y, radius, 0, TAU);
+    }
+    return path;
+  });
 }
 
-/** 입자가 모여 로고가 되는 장면. 완성된 로고는 그리지 않고 DOM의 로고에 자리를 넘긴다. */
+/** 입자가 모여 로고가 되는 장면. 화면에 고정된 캔버스에 그리므로 좌표는 모두 화면 기준이다. */
 export function createLogoScene(canvas: HTMLCanvasElement) {
   const context = canvas.getContext("2d");
   if (!context) return null;
@@ -80,6 +92,7 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
 
   const random = createRandom(105);
   const particles = createParticles(random);
+  const assembled = createAssembledPaths(particles);
 
   let width = 0;
   let height = 0;
@@ -101,21 +114,45 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
     g.fill();
   }
 
-  /** center는 흩어진 입자가 퍼져 있는 중심, logo는 입자가 모일 자리다. */
-  function draw(time: number, center: { x: number; y: number }, logo: LogoPlacement, reveal: number) {
+  /** 다 모인 뒤의 모양 */
+  function drawAssembled({ x, y, scale }: LogoPlacement, alpha: number) {
+    g.save();
+    g.translate(x, y);
+    g.scale(scale, scale);
+    g.globalAlpha = alpha;
+    assembled.forEach((path, color) => {
+      g.fillStyle = PARTICLE_COLORS[color];
+      g.fill(path);
+    });
+    g.fillStyle = LOGO.gold;
+    circle(LOGO.dot.x, LOGO.dot.y, LOGO.dot.r, alpha);
+    g.restore();
+  }
+
+  /**
+   * center는 흩어진 입자가 퍼져 있는 중심, logo는 입자가 모일 자리다.
+   * alpha는 입자가 보이는 정도로, 로고 이미지로 바뀌는 동안 1에서 0이 된다.
+   */
+  function draw(time: number, center: { x: number; y: number }, logo: LogoPlacement, alpha: number) {
+    g.clearRect(0, 0, width, height);
+    if (alpha <= 0) return;
+    if (time >= LOGO_COMPLETE_AT) {
+      drawAssembled(logo, alpha);
+      return;
+    }
+
     const { scale } = logo;
     const settled = smooth((time - 3.45) / 1.45);
     // 스크롤로 로고가 옮겨 가도 입자가 따라가 모이게 한다.
     const logoX = logo.x - center.x;
     const logoY = logo.y - center.y;
 
-    g.clearRect(0, 0, width, height);
     g.save();
     g.translate(center.x, center.y);
 
     // 링이 되는 입자
     let color = -1;
-    for (const p of reveal < 1 ? particles : []) {
+    for (const p of particles) {
       const gathered = smooth((time - 0.12 - 1.45 * p.order - p.delay * 0.77) / 1.95);
       const away = 1 - gathered;
       const angle = p.angle + away * 2.45 + 0.53 * time;
@@ -129,23 +166,21 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
       circle(
         x,
         y,
-        Math.max(0.68, 2.6 * scale) * p.size,
-        (0.28 + 0.71 * gathered) * (1 - reveal),
+        Math.max(0.68, PARTICLE_RADIUS * scale) * p.size,
+        (0.28 + 0.72 * gathered) * alpha,
       );
     }
 
     // 링 둘레를 돌다가 마지막에 제자리를 찾는 점
-    if (reveal < 1) {
-      const { dot, outer, gold } = LOGO;
-      const orbiting = 1 - settled;
-      g.fillStyle = gold;
-      circle(
-        logoX + (dot.x * settled + Math.cos(time * 1.7) * outer * 1.2 * orbiting) * scale,
-        logoY + (dot.y * settled + Math.sin(time * 1.7) * outer * 0.8 * orbiting) * scale,
-        (16 + (dot.r - 16) * settled) * scale,
-        smooth(time / 0.65) * (1 - smooth((reveal - 0.7) / 0.3)),
-      );
-    }
+    const { dot, outer, gold } = LOGO;
+    const orbiting = 1 - settled;
+    g.fillStyle = gold;
+    circle(
+      logoX + (dot.x * settled + Math.cos(time * 1.7) * outer * 1.2 * orbiting) * scale,
+      logoY + (dot.y * settled + Math.sin(time * 1.7) * outer * 0.8 * orbiting) * scale,
+      (16 + (dot.r - 16) * settled) * scale,
+      smooth(time / 0.65) * alpha,
+    );
 
     g.restore();
   }

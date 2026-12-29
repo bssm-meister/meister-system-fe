@@ -21,6 +21,13 @@ const sizes = {
   lg: "px-gutter-lg py-gutter-sm min-h-12",
 };
 
+/** 손가락으로 누르는 화면에서는 버튼을 더 크게 둔다. */
+const touchHeights: Partial<Record<keyof typeof sizes, string>> = {
+  sm: "max-lg:min-h-11",
+  compact: "max-lg:min-h-11",
+  md: "max-lg:min-h-11",
+};
+
 const labels = {
   sm: "text-label-sm",
   md: "text-label-md",
@@ -56,8 +63,9 @@ export function buttonClass({
     variants[variant],
     sizes[size],
     labels[label],
+    smallOnMobile ? "max-lg:min-h-10" : touchHeights[size],
     smallOnMobile &&
-      "gap-gutter-xs max-lg:min-h-9 max-lg:px-gutter-sm max-lg:py-gutter-xs max-lg:rounded-sm max-lg:text-label-md",
+      "gap-gutter-xs max-lg:px-gutter-sm max-lg:py-gutter-xs max-lg:rounded-sm max-lg:text-label-md",
     className,
   );
 }
