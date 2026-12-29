@@ -9,11 +9,10 @@ import { RadioCard } from "@/components/ui/radio-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { adminApi, ApiError, downloadWithTicket, useAcademicYear } from "@/lib/api";
 
-type ExportFormat = "xlsx" | "pdf" | "csv";
+type ExportFormat = "xlsx" | "pdf";
 const formats: Array<{ value: ExportFormat; label: string }> = [
   { value: "xlsx", label: "엑셀" },
   { value: "pdf", label: "PDF" },
-  { value: "csv", label: "CSV" },
 ];
 
 export default function StatsExportDialog() {

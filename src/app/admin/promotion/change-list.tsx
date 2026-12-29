@@ -183,6 +183,9 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
         name: student.name,
         previousClass: formatClassLabel(student.current_grade, student.current_class),
         nextClass: formatClassLabel(student.new_grade, student.new_class, student.new_number),
+        newGrade: student.new_grade,
+        newClass: student.new_class,
+        newNumber: student.new_number,
         status: student.status,
         needsReview: student.needs_review,
         onSaved: () => void reloadPreview(),
@@ -314,8 +317,10 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
         </Card>
       ) : null}
 
-      {currentStep === 1 ? (
-        <Card aria-label="반편성 명단" className="gap-gutter-md">
+      <Card
+        aria-label="반편성 명단"
+        className={cn("gap-gutter-md", currentStep !== 1 && "hidden")}
+      >
           <CardHeader title={`${targetYear}학년도 반편성 명단 입력`}>
             {inputMode === "excel" ? (
               <Button
@@ -416,7 +421,6 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
             </>
           )}
         </Card>
-      ) : null}
 
       {currentStep === 2 && roster && preview ? (
         <section aria-label="학적 변동자 검수" className="flex flex-col gap-gutter-md">
