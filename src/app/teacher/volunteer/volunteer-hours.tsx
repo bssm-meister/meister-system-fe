@@ -26,7 +26,7 @@ import type { VolunteerSummaryRow } from "@/lib/api/endpoints/volunteer";
 import { cn } from "@/lib/cn";
 import { useDataChanged } from "@/lib/data-events";
 import { DoneNotice } from "../form-parts";
-import { ClassSelect, useClassFilter } from "../students/class-filter";
+import { GradeClassFilter, useGradeClassFilter } from "../students/class-filter";
 import { useStudentDirectory } from "../students/use-student-directory";
 import { ApprovedRecords } from "./approved-records";
 
@@ -73,7 +73,7 @@ export function VolunteerHours() {
   const { open } = useDialog();
 
   const directory = useStudentDirectory();
-  const classFilter = useClassFilter(directory.students);
+  const classFilter = useGradeClassFilter(directory.students);
   const summary = useKeyedLoad(`volunteer-summary:${year}`, () => loadSummaries(year));
   const pending = useKeyedLoad(`volunteer-pending:${year}`, () => loadPending(year));
   const criteria = useKeyedLoad(`volunteer-criteria:${year}`, () =>
@@ -215,7 +215,7 @@ export function VolunteerHours() {
             <ErrorNotice onRetry={criteria.reload}>{`목표 시간을 불러오지 못했습니다. ${criteria.error}`}</ErrorNotice>
           ) : null}
           <div className="flex flex-wrap items-center gap-gutter-sm">
-            <ClassSelect filter={classFilter} />
+            <GradeClassFilter filter={classFilter} />
             <Button
               variant="secondary"
               size="compact"
