@@ -1,17 +1,19 @@
 "use client";
 
-import Link from "next/link";
+import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
-import { roles, type Role } from "@/lib/roles";
+import type { Role } from "@/lib/roles";
 import { useUnreadCount } from "./unread-count";
 
-/** 읽지 않은 알림 수를 보이고, 누르면 마이페이지의 알림 목록으로 간다. */
+/** 읽지 않은 알림 수를 보이고, 누르면 알림 팝업을 연다. */
 export function NotificationLink({ role }: { role: Role }) {
   const count = useUnreadCount();
+  const { open } = useDialog();
 
   return (
-    <Link
-      href={`${roles[role].home}/mypage#notifications`}
+    <button
+      type="button"
+      onClick={() => open("notifications", { data: { role } })}
       aria-label={count > 0 ? `알림, 읽지 않음 ${count}건` : "알림"}
       className="relative inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-low transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
     >
@@ -24,6 +26,6 @@ export function NotificationLink({ role }: { role: Role }) {
           {count > 99 ? "99+" : count}
         </span>
       ) : null}
-    </Link>
+    </button>
   );
 }

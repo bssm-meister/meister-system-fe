@@ -32,6 +32,7 @@ export function AccountDetail({ account, onUpdated, ref }: AccountDetailProps) {
   const [isBusy, setIsBusy] = useState(false);
 
   const isTeacher = account.role === "teacher";
+  const isStudent = account.role === "student";
   const classroom = formatAccountClassroom(account);
   const isHomeroomPosition = account.position === "정담임" || account.position === "부담임";
   const autoPermissions = isHomeroomPosition
@@ -49,6 +50,21 @@ export function AccountDetail({ account, onUpdated, ref }: AccountDetailProps) {
         position: account.position ?? "일반교사",
         grade: account.grade,
         class_no: account.class_no,
+        onSaved: onUpdated,
+      },
+    });
+  }
+
+  function editStudentPlacement() {
+    open("student-placement", {
+      data: {
+        uuid: account.uuid,
+        loginId: account.id,
+        name: account.name,
+        email: account.email,
+        grade: account.grade,
+        class_no: account.class_no,
+        number: account.number,
         onSaved: onUpdated,
       },
     });
@@ -208,6 +224,17 @@ export function AccountDetail({ account, onUpdated, ref }: AccountDetailProps) {
               >
                 <Icon name="admin_panel_settings" className="text-[18px] text-primary" />
                 직책·담임 학급 바꾸기
+              </Button>
+            ) : null}
+            {isStudent ? (
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={editStudentPlacement}
+                className="w-full gap-gutter-xs"
+              >
+                <Icon name="edit_note" className="text-[18px] text-primary" />
+                학반번호 바꾸기
               </Button>
             ) : null}
             <Button
