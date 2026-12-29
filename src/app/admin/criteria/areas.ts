@@ -270,6 +270,12 @@ export function createRuleConfigDraft(
   };
 }
 
+/** 가중치 항목명이 겹치면 저장할 때 한쪽 값이 사라진다. 겹치는 이름을 찾는다. */
+export function findDuplicateWeightKey(draft: RuleConfigDraft): string | null {
+  const keys = draft.weightRows.map((row) => row.key.trim()).filter(Boolean);
+  return keys.find((key, index) => keys.indexOf(key) !== index) ?? null;
+}
+
 export function validateRuleConfigDraft(
   scoringType: ScoringTypeCode,
   draft: RuleConfigDraft,
@@ -337,6 +343,8 @@ export function validateRuleConfigDraft(
   if (scoringType === 6) {
     const active = draft.weightRows.filter((r) => r.key.trim() || r.weight.trim());
     const hasKeys = active.some((r) => r.key.trim().length > 0);
+    const duplicateKey = findDuplicateWeightKey(draft);
+    if (duplicateKey) return `중복된 가중치 항목명이 있습니다: ${duplicateKey}`;
     for (let i = 0; i < active.length; i += 1) {
       const r = active[i];
       if (hasKeys && !r.key.trim()) {

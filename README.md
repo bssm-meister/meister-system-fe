@@ -47,7 +47,7 @@ docker build --build-arg BE_API_ORIGIN=https://api.example.com -t aram-frontend 
 | 공개   | `/terms`, `/privacy`                                                                                                                                    |
 | 학생   | `/student`와 그 아래 `evidence`, `volunteer`, `points`, `ai`, `mypage`                                                                                  |
 | 교사   | `/teacher`와 그 아래 `evidence`, `volunteer`, `students`, `students/[학생 번호]`, `points`, `ai`, `mypage`                                              |
-| 관리자 | `/admin`과 그 아래 `criteria`, `promotion`, `users`, `points`, `import`, `audit`, `ai`, `mypage`                                                        |
+| 관리자 | `/admin`과 그 아래 `criteria`, `promotion`, `users`, `points`, `volunteer`, `import`, `audit`, `ai`, `mypage`                                           |
 
 로그인하지 않았거나 역할이 다르면 `RoleGuard`가 로그인 화면이나 `/forbidden`으로 보냅니다. 화면을 가릴 뿐이므로 실제 권한은 백엔드가 확인해야 합니다.
 

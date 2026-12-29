@@ -5,6 +5,7 @@ import {
   SCORING_TYPE_LABELS,
   buildRuleConfigFromDraft,
   createRuleConfigDraft,
+  findDuplicateWeightKey,
   validateRuleConfigDraft,
   type CriteriaItemModel,
   type RuleConfigDraft,
@@ -50,6 +51,7 @@ export default function ItemEditDialog() {
   const [draft, setDraft] = useState(initialDraft);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const duplicateKey = scoringType === 6 ? findDuplicateWeightKey(draft) : null;
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -241,6 +243,14 @@ export default function ItemEditDialog() {
             </p>
           ) : null}
           <RuleConfigEditor scoringType={scoringType} draft={draft} onChange={setDraft} />
+          {duplicateKey ? (
+            <p
+              role="alert"
+              className="rounded-md bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-sm"
+            >
+              가중치 항목명 ‘{duplicateKey}’이(가) 겹칩니다. 서로 다른 이름으로 바꿔야 저장됩니다.
+            </p>
+          ) : null}
         </fieldset>
         <DialogFooter>
           <Button variant="text" size="compact" pill closesDialog>

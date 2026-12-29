@@ -17,7 +17,7 @@ import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 import { AccountDetail } from "./account-detail";
 import { accountRoleLabel, accountRoleTone, formatAccountClassroom } from "./accounts";
 import { InvitationPanel } from "./invitation-panel";
-import { Pagination } from "./pagination";
+import { Pagination } from "@/components/ui/pagination";
 
 type UserTab = {
   label: string;

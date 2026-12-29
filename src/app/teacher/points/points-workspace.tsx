@@ -55,6 +55,8 @@ export function PointsWorkspace() {
   const [query, setQuery] = useState("");
 
   const isAdmin = user?.role === "admin";
+  /** 담임이 아닌 교사는 서버가 본인이 부여한 내역만 주므로 거를 것이 없다. */
+  const isHomeroom = user?.role === "teacher" && Boolean(user.grade && user.class_no);
   const isMine = (record: PointView) =>
     Boolean(user?.name) && record.assigned_by_name === user?.name;
   const canEdit = (record: PointView) => isAdmin || isMine(record);
@@ -119,7 +121,7 @@ export function PointsWorkspace() {
               <option value="MERIT">상점만</option>
               <option value="DEMERIT">벌점만</option>
             </select>
-            {isAdmin ? null : (
+            {!isHomeroom ? null : (
               <Button
                 variant="secondary"
                 size="compact"

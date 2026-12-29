@@ -13,7 +13,7 @@ import { adminApi, ApiError, type PageMetadata } from "@/lib/api";
 import type { InvitationInfo, IssuedInvitation } from "@/lib/api/endpoints/admin";
 import { cn } from "@/lib/cn";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
-import { Pagination } from "./pagination";
+import { Pagination } from "@/components/ui/pagination";
 
 type LoadedInvitations = {
   page: number;

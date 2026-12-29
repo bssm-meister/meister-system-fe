@@ -21,13 +21,14 @@ import { EmptyCard } from "@/components/ui/list-card";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { EmptyRow } from "@/components/ui/table-rows";
-import { fetchAllPages, useAcademicYear, volunteerApi } from "@/lib/api";
+import { fetchAllPages, useAcademicYear, useAuth, volunteerApi } from "@/lib/api";
 import type { VolunteerSummaryRow } from "@/lib/api/endpoints/volunteer";
 import { cn } from "@/lib/cn";
 import { useDataChanged } from "@/lib/data-events";
 import { DoneNotice } from "../form-parts";
 import { ClassSelect, useClassFilter } from "../students/class-filter";
 import { useStudentDirectory } from "../students/use-student-directory";
+import { ApprovedRecords } from "./approved-records";
 
 type ReviewTarget = VolunteerReviewData["target"];
 
@@ -53,7 +54,8 @@ async function loadPending(year: number) {
     ),
     fetchAllPages(
       async (page, size) =>
-        (await volunteerApi.listPlans({ year, status: "SUBMITTED", page, size })).data,
+        (await volunteerApi.listPlans({ year, status: "SUBMITTED", scope: "all", page, size }))
+          .data,
       { key: (plan) => plan.plan_id },
     ),
   ]);
@@ -64,7 +66,9 @@ async function loadPending(year: number) {
   };
 }
 
+/** 교사와 관리자가 함께 쓰는 봉사시간 화면 */
 export function VolunteerHours() {
+  const { user } = useAuth();
   const { year } = useAcademicYear();
   const { open } = useDialog();
 
@@ -159,7 +163,7 @@ export function VolunteerHours() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-        <PageTitle>봉사시간</PageTitle>
+        <PageTitle>{user?.role === "admin" ? "봉사시간 관리" : "봉사시간"}</PageTitle>
         <div className="flex items-center gap-gutter-sm max-lg:w-full max-lg:*:flex-1">
           <Button
             variant="secondary"
@@ -181,6 +185,7 @@ export function VolunteerHours() {
         items={[
           { label: "학생별 누적" },
           { label: "신청 심사", count: pending.data ? String(pendingCount) : undefined },
+          { label: "승인 내역" },
         ]}
         onChange={setTab}
       />
@@ -350,6 +355,8 @@ export function VolunteerHours() {
             </div>
           </section>
         </>
+      ) : tab === 2 ? (
+        <ApprovedRecords directory={directory} classFilter={classFilter} onDone={setNotice} />
       ) : pending.isLoading ? (
         <p role="status" className="font-body text-body-md text-on-surface-variant">
           신청 목록을 불러오는 중...

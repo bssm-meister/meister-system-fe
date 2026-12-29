@@ -34,6 +34,11 @@ export type AnnualCertificationStatus = {
 export type CumulativeCertificationStatus = {
   student_id: number;
   years?: AnnualCertificationStatus[];
+  cumulative_score?: number | null;
+  total_score?: number | null;
+  cert_status?: string | null;
+  status?: string | null;
+  volunteer_requirement?: { completed_hours?: number | null } | null;
   [key: string]: unknown;
 };
 

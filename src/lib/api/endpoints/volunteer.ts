@@ -74,6 +74,16 @@ export type VolunteerRecordReviewInput = VerifiedExceptions & {
   review_comment?: string | null;
 };
 
+export type VolunteerRecordUpdateInput = {
+  version: number;
+  title?: string;
+  organization?: string;
+  applied_hours?: number;
+  approved_hours?: number;
+  activity_content?: string;
+  review_comment?: string | null;
+};
+
 /** BE-4c: location_type은 INSCHOOL | OUTSCHOOL 허용 (ASSISTANT는 INSCHOOL만) */
 export type GrantActivityInput = VerifiedExceptions & {
   title: string;
@@ -194,8 +204,14 @@ export type VolunteerSummaryPage = {
 
 export const volunteerApi = {
   // 사전 계획서
-  listPlans: (query?: PageQuery & { status?: PlanStatus; student_id?: number; year?: number }) =>
-    apiGetEnvelope<VolunteerPlanList>("/volunteer/plans", query),
+  listPlans: (
+    query?: PageQuery & {
+      status?: PlanStatus;
+      student_id?: number;
+      year?: number;
+      scope?: "mine" | "all";
+    },
+  ) => apiGetEnvelope<VolunteerPlanList>("/volunteer/plans", query),
   getPlan: (planId: number) => apiGet<VolunteerPlanView>(`/volunteer/plans/${planId}`),
   createPlan: (body: FormData | Record<string, unknown>) =>
     apiPost<VolunteerPlanView>("/volunteer/plans", body),
@@ -219,7 +235,7 @@ export const volunteerApi = {
   getRecord: (recordId: number) => apiGet<VolunteerRecordView>(`/volunteer/records/${recordId}`),
   createRecord: (body: FormData | Record<string, unknown>) =>
     apiPost<VolunteerRecordView>("/volunteer/records", body),
-  updateRecord: (recordId: number, body: FormData | Record<string, unknown>) =>
+  updateRecord: (recordId: number, body: FormData | VolunteerRecordUpdateInput | Record<string, unknown>) =>
     apiPatch<VolunteerRecordView>(`/volunteer/records/${recordId}`, body),
   deleteRecord: (recordId: number, version?: number) =>
     apiDelete<unknown>(`/volunteer/records/${recordId}`, version !== undefined ? { query: { version } } : undefined),

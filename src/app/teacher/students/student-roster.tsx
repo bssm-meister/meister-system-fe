@@ -6,9 +6,11 @@ import { useState } from "react";
 import { formatHours, formatScore } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
+import { usePagedList } from "@/lib/hooks/use-paged-list";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard } from "@/components/ui/list-card";
+import { Pagination } from "@/components/ui/pagination";
 import { EmptyRow } from "@/components/ui/table-rows";
 import { useAcademicYear } from "@/lib/api";
 import { cn } from "@/lib/cn";
@@ -46,6 +48,10 @@ export function StudentRoster() {
       classFilter.matches(student) &&
       (!activeStatus || student.cert_status === activeStatus) &&
       (!keyword || `${student.name} ${codeOf(student)}`.toLowerCase().includes(keyword)),
+  );
+  const { rows, page, totalPages, setPage, range } = usePagedList(
+    students,
+    [year, classFilter.value, activeStatus, keyword].join("|"),
   );
   const emptyText = isLoading
     ? "학생 목록을 불러오는 중..."
@@ -91,7 +97,7 @@ export function StudentRoster() {
             aria-live="polite"
             className="font-label text-label-md text-on-surface-variant tabular-nums"
           >
-            {students.length}명
+            {students.length}명{range ? ` · ${range}` : ""}
           </span>
         ) : null}
       </div>
@@ -109,7 +115,7 @@ export function StudentRoster() {
             <EmptyCard>{emptyText}</EmptyCard>
           </li>
         ) : null}
-        {students.map((student) => (
+        {rows.map((student) => (
           <li key={student.student_id}>
             <Link
               href={hrefOf(student)}
@@ -164,7 +170,7 @@ export function StudentRoster() {
           </thead>
           <tbody className="divide-y divide-outline-variant/30">
             {students.length === 0 ? <EmptyRow colSpan={7}>{emptyText}</EmptyRow> : null}
-            {students.map((student) => (
+            {rows.map((student) => (
               <tr
                 key={student.student_id}
                 onClick={() => router.push(hrefOf(student))}
@@ -204,6 +210,7 @@ export function StudentRoster() {
           </tbody>
         </table>
       </div>
+      <Pagination page={page} totalPages={totalPages} onChange={setPage} />
     </div>
   );
 }

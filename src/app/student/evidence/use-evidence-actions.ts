@@ -27,7 +27,7 @@ export function useEvidenceActions() {
         data,
         onSubmit: async () => {
           try {
-            await submissionsApi.remove(evidence.submission_id);
+            await submissionsApi.remove(evidence.submission_id, evidence.version);
           } catch (err) {
             // 그 사이 심사가 끝났거나 이미 지워졌으면 뒤의 목록도 최신으로 바꾼다.
             if (!isTransientError(err)) notifyDataChanged("submissions");

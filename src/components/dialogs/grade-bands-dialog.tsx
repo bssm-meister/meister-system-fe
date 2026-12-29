@@ -37,6 +37,9 @@ type RowDraft = {
 
 const bandFields = ["s", "a", "b"] as const;
 
+/** 순서가 서버의 학년 번호다. 0은 학년을 나누지 않는 누적 기준 */
+const gradeLabels = ["전체(누적)", "1학년", "2학년", "3학년"];
+
 /** 새로 정할 때 채워 두는 시작값 */
 const starterPercents = { s: 90, a: 80, b: 70 };
 
@@ -134,7 +137,7 @@ export default function GradeBandsDialog() {
   }
 
   function changeGrade(nextGrade: number) {
-    if (dirty && !window.confirm(`저장하지 않은 ${grade}학년 급간이 사라집니다. 학년을 바꿀까요?`)) {
+    if (dirty && !window.confirm(`저장하지 않은 ${gradeLabels[grade]} 급간이 사라집니다. 학년을 바꿀까요?`)) {
       setGradeControlKey((prev) => prev + 1);
       return;
     }
@@ -189,7 +192,7 @@ export default function GradeBandsDialog() {
     }
     if (
       !window.confirm(
-        `${activeYear}학년도 ${grade}학년 「${row.area_name}」의 등급 급간을 삭제할까요? 바로 삭제됩니다.`,
+        `${activeYear}학년도 ${gradeLabels[grade]} 「${row.area_name}」의 등급 급간을 삭제할까요? 바로 삭제됩니다.`,
       )
     ) {
       return;
@@ -285,14 +288,14 @@ export default function GradeBandsDialog() {
           </div>
         ) : null}
         <fieldset disabled={isSubmitting} className="contents">
-          <div className="grid md:grid-cols-2 gap-gutter-sm">
+          <div className="flex flex-col gap-gutter-sm">
             <SegmentedControl
               key={gradeControlKey}
               label="학년 선택"
-              defaultIndex={grade - 1}
+              defaultIndex={grade}
               size="lg"
-              items={[{ label: "1학년" }, { label: "2학년" }, { label: "3학년" }]}
-              onChange={(index) => changeGrade(index + 1)}
+              items={gradeLabels.map((label) => ({ label }))}
+              onChange={changeGrade}
             />
             <SegmentedControl
               key={mode}
@@ -317,11 +320,11 @@ export default function GradeBandsDialog() {
               </div>
             ) : !rows ? (
               <p className="p-gutter-lg text-center font-body text-body-sm text-on-surface-variant">
-                {grade}학년 급간을 불러오는 중...
+                {gradeLabels[grade]} 급간을 불러오는 중...
               </p>
             ) : rows.length === 0 ? (
               <p className="p-gutter-lg text-center font-body text-body-sm text-on-surface-variant">
-                {grade}학년에 등록된 인증 영역이 없습니다. 영역을 먼저 추가하세요.
+                {gradeLabels[grade]} 기준에 등록된 인증 영역이 없습니다. 영역을 먼저 추가하세요.
               </p>
             ) : (
               <table className="w-full border-collapse text-left">

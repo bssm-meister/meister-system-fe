@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  certStatusTone,
   formatHours,
   formatKstDate,
   formatScore,
@@ -195,6 +196,8 @@ function StudentDetail({ studentId }: { studentId: number }) {
         ))}
       </section>
 
+      <CumulativeCard studentId={studentId} goal={goal} />
+
       <Card aria-label="영역별 점수" className="gap-gutter-sm">
         <CardHeader title="영역별 점수" />
         {areas.length === 0 ? (
@@ -294,6 +297,50 @@ function StudentDetail({ studentId }: { studentId: number }) {
         )}
       />
     </>
+  );
+}
+
+/** 학년도와 상관없이 입학 후 쌓인 값. 서버가 주지 않은 값을 당해 값으로 채우지 않는다. */
+function CumulativeCard({ studentId, goal }: { studentId: number; goal?: number }) {
+  const { data, error, isLoading, reload } = useKeyedLoad(`cumulative:${studentId}`, () =>
+    studentApi.cumulativeCertification(studentId),
+  );
+  useDataChanged("submissions", reload);
+  useDataChanged("points", reload);
+  useDataChanged("volunteer", reload);
+
+  const status = data?.cert_status ?? data?.status;
+  const hours = data?.volunteer_requirement?.completed_hours;
+  return (
+    <Card aria-label="3년 누적" className="gap-gutter-sm">
+      <CardHeader title="3년 누적">
+        {status ? <Badge tone={certStatusTone(status)}>{status}</Badge> : null}
+      </CardHeader>
+      {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
+      {isLoading ? (
+        <p role="status" className="font-body text-body-md text-on-surface-variant">
+          불러오는 중...
+        </p>
+      ) : data ? (
+        <dl className="grid grid-cols-2 gap-gutter-sm tabular-nums">
+          <div>
+            <dt className="font-label text-label-md text-on-surface-variant">누적 총점</dt>
+            <dd className="font-title text-title-lg text-on-surface">
+              {formatScore(data.cumulative_score ?? data.total_score)}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-label text-label-md text-on-surface-variant">누적 봉사시간</dt>
+            <dd className="font-title text-title-lg text-on-surface">
+              {formatHours(hours)}
+              {goal ? (
+                <span className="font-body text-body-md text-on-surface-variant"> / {goal}시간</span>
+              ) : null}
+            </dd>
+          </div>
+        </dl>
+      ) : null}
+    </Card>
   );
 }
 
