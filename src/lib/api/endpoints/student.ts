@@ -42,6 +42,8 @@ export type StudentSubmissionRow = {
   student_id: number;
   item_id: number;
   item_name: string | null;
+  /** 학생이 적은 활동명. 서버가 목록에 넣어 주지 않으면 비어 있다. */
+  detail?: string | null;
   area_id: number;
   area_name: string;
   status_code: number;
@@ -57,6 +59,26 @@ export type StudentSubmissionsPage = {
   items: StudentSubmissionRow[];
 };
 
+export type CertificateType = "yearly" | "graduation";
+
+export type CertificateView = {
+  certificate_no: string | null;
+  student_name: string;
+  grade: number;
+  class_no: number;
+  number: number;
+  awarded_date: string | null;
+  principal_name: string;
+  scores: {
+    job_basic: number;
+    major_tech: number;
+    personality: number;
+    humanities: number;
+    language: number;
+    total: number;
+  };
+};
+
 export const studentApi = {
   certificationStatus: (studentId: number, query?: { year?: number }) =>
     apiGet<AnnualCertificationStatus>(`/students/${studentId}/certification-status`, query),
@@ -64,8 +86,8 @@ export const studentApi = {
   cumulativeCertification: (studentId: number) =>
     apiGet<CumulativeCertificationStatus>(`/students/${studentId}/cumulative-certification`),
 
-  certificate: (studentId: number, query?: { year?: number }) =>
-    apiGet<unknown>(`/students/${studentId}/certificate`, query),
+  certificate: (studentId: number, query: { type: CertificateType; year?: number }) =>
+    apiGet<CertificateView>(`/students/${studentId}/certificate`, query),
 
   submissions: (
     studentId: number,
