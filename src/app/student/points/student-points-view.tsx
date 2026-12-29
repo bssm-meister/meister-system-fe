@@ -1,338 +1,210 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
-import { StatCard, StatTile, type Stat } from "@/components/ui/stat-card";
+import { StatTile } from "@/components/ui/stat-card";
 import { EmptyRow } from "@/components/ui/table-rows";
-import { ApiError, apiGet, pointsApi, useAcademicYear } from "@/lib/api";
-import type { PointView, RuleView } from "@/lib/api/endpoints/points";
+import { fetchAllPages, pointsApi, useAcademicYear } from "@/lib/api";
+import type { PointType, PointView } from "@/lib/api/endpoints/points";
 import { cn } from "@/lib/cn";
+import { useDataChanged } from "@/lib/data-events";
+import { formatKstDate } from "@/lib/certification";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 
 const columns: Array<{ caption: string; className?: string }> = [
-  { caption: "발생일", className: "whitespace-nowrap" },
-  { caption: "구분", className: "whitespace-nowrap" },
-  { caption: "생활규정 항목" },
-  { caption: "반영 영역", className: "whitespace-nowrap" },
-  { caption: "인증 반영 여부", className: "whitespace-nowrap" },
-  { caption: "점수", className: "text-right whitespace-nowrap" },
-  { caption: "부여 교사", className: "whitespace-nowrap" },
+  { caption: "발생일" },
+  { caption: "구분" },
+  { caption: "항목·사유", className: "w-full" },
+  { caption: "점수", className: "text-right" },
+  { caption: "부여한 선생님" },
 ];
 
-type PointViewWithReflection = PointView & {
-  related_area?: string | null;
-  is_reflected?: boolean | null;
-};
+/** 순벌점이 이 점수가 되면 담임·부담임 선생님께 알림이 간다. */
+const alertLevels = [10, 20];
 
-function getReflectedArea(item: PointViewWithReflection, rulesByName: Map<string, RuleView>): string {
-  if (item.related_area && item.related_area.trim()) return item.related_area.trim();
-  const matched = item.rule_name ? rulesByName.get(item.rule_name) : undefined;
-  if (matched?.related_area && matched.related_area.trim()) return matched.related_area.trim();
-  return "인성/직업의식";
+function signedPoints(type: PointType, points: number): string {
+  if (points === 0) return "0점";
+  return `${type === "MERIT" ? "+" : "−"}${Math.abs(points)}점`;
 }
 
-function isPointReflected(item: PointViewWithReflection): boolean {
-  if (typeof item.is_reflected === "boolean") return item.is_reflected;
-  return Number.isFinite(item.points) && Math.abs(item.points) > 0;
+function sumPoints(items: PointView[], type: PointType): number {
+  return items
+    .filter((item) => item.type === type)
+    .reduce((sum, item) => sum + Math.abs(item.points), 0);
 }
 
-const tileClasses = ["bg-primary-soft/60", "bg-error-container/60", "bg-surface-container-low"];
-
-function formatScore(type: PointView["type"], value: number): string {
-  const abs = Math.abs(value);
-  return type === "MERIT" ? `+${abs}` : `−${abs}`;
+function TypeBadge({ type }: { type: PointType }) {
+  return (
+    <Badge tone={type === "MERIT" ? "primary" : "error"}>
+      {type === "MERIT" ? "상점" : "벌점"}
+    </Badge>
+  );
 }
 
 export function StudentPointsView() {
   const { year } = useAcademicYear();
-  const [items, setItems] = useState<PointView[]>([]);
-  const [rules, setRules] = useState<RuleView[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    setReloadKey((key) => key + 1);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const [pointsRes, rulesRes] = await Promise.all([
-          pointsApi.list({ year: year || undefined, page: 1, size: 100 }),
-          apiGet<RuleView[]>("/merit/rules", { year: year || undefined, is_active: true }),
-        ]);
-        if (cancelled) return;
-        setItems(Array.isArray(pointsRes.data?.items) ? pointsRes.data.items : []);
-        setRules(Array.isArray(rulesRes) ? rulesRes : []);
-        setError(null);
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof ApiError
-              ? err.message
-              : "상벌점 내역을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
+  const points = useKeyedLoad(String(year), async () => {
+    const result = await fetchAllPages(
+      async (page, size) => (await pointsApi.list({ year, page, size })).data,
+      { key: (item) => item.point_id },
+    );
+    return {
+      ...result,
+      items: result.items.sort(
+        (a, b) => b.occurred_at.localeCompare(a.occurred_at) || b.point_id - a.point_id,
+      ),
     };
-  }, [year, reloadKey]);
+  });
+  useDataChanged("points", points.reload);
+  const rules = useKeyedLoad(String(year), () => pointsApi.listRules({ year, is_active: true }));
 
-  const rulesByName = new Map<string, RuleView>();
-  for (const rule of rules) {
-    rulesByName.set(rule.name, rule);
-  }
-
-  const totalMerit = items
-    .filter((item) => item.type === "MERIT")
-    .reduce((sum, item) => sum + Math.abs(item.points), 0);
-  const totalDemerit = items
-    .filter((item) => item.type === "DEMERIT")
-    .reduce((sum, item) => sum + Math.abs(item.points), 0);
-  const netScore = totalMerit - totalDemerit;
-  const netDemerit = Math.max(0, totalDemerit - totalMerit);
-  const nextThreshold = netDemerit < 10 ? 10 : netDemerit < 20 ? 20 : null;
-  const remainToNext = nextThreshold !== null ? nextThreshold - netDemerit : 0;
-
-  const stats: Stat[] = [
-    {
-      title: "상점",
-      icon: "add_circle",
-      iconClass: "bg-primary-soft text-primary",
-      value: `+${totalMerit}`,
-      valueClass: "text-primary",
-    },
-    {
-      title: "벌점",
-      icon: "remove_circle",
-      iconClass: "bg-error-container text-error",
-      value: totalDemerit > 0 ? `−${totalDemerit}` : "0",
-      valueClass: "text-error",
-    },
-    {
-      title: "상벌점 합산",
-      icon: "balance",
-      iconClass: "bg-serenity-soft text-on-serenity-soft",
-      value: netScore > 0 ? `+${netScore}` : netScore < 0 ? `−${Math.abs(netScore)}` : "0",
-    },
-    {
-      title: "순벌점 누적",
-      icon: "warning",
-      iconClass: "bg-warning-container text-warning",
-      value: String(netDemerit),
-      unit: "점",
-    },
-  ];
+  const items = points.data?.items ?? [];
+  const emptyMessage = `${year}학년도에 받은 상벌점이 없습니다.`;
 
   return (
     <SplitPage>
       <PageMain>
-        <div className="flex flex-col gap-gutter-sm">
-          <Breadcrumb items={["학생", "상벌점"]} />
-          <PageTitle>내 상벌점 내역</PageTitle>
-        </div>
-        {error ? (
-          <div
-            role="alert"
-            className="rounded-md bg-error-container text-error px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm font-body text-body-sm"
-          >
-            <span>{error}</span>
-            <button
-              type="button"
-              onClick={() => void load()}
-              className="font-label text-label-md underline shrink-0"
-            >
-              다시 시도
-            </button>
-          </div>
+        <PageTitle>상벌점</PageTitle>
+        {points.error ? <ErrorNotice onRetry={points.reload}>{points.error}</ErrorNotice> : null}
+        {points.data?.truncated ? (
+          <p className="font-body text-body-sm text-on-surface-variant">
+            내역이 많아 {items.length}건만 보이며, 합계는 표시하지 않습니다.
+          </p>
+        ) : points.data ? (
+          <PointsSummary items={items} />
         ) : null}
-        <section
-          aria-label="상벌점 요약 지표"
-          className="grid grid-cols-4 gap-gutter-md items-stretch max-lg:hidden"
-        >
-          {stats.map((stat) => (
-            <StatCard key={stat.title} {...stat} />
-          ))}
-        </section>
-        <Card aria-label="벌점 알림 기준 안내" className="gap-gutter-sm lg:py-gutter-md!">
-          <div className="grid grid-cols-3 gap-gutter-sm lg:hidden">
-            {stats.slice(0, 3).map((stat, index) => (
-              <StatTile
-                key={stat.title}
-                label={stat.title}
-                value={stat.value}
-                valueClass={stat.valueClass}
-                size="lg"
-                className={tileClasses[index]}
-              />
-            ))}
-          </div>
-          <dl className="divide-y divide-outline-variant/40 max-lg:pt-gutter-xs">
-            <div className="py-gutter-xs lg:pt-0 lg:pb-gutter-sm flex items-center justify-between gap-gutter-sm">
-              <dt className="font-label text-label-md text-on-surface-variant">알림 기준</dt>
-              <dd className="font-body text-body-sm lg:text-body-md text-on-surface tabular-nums">
-                10점 · 20점 정담임·부담임
-              </dd>
+        {points.data || points.isLoading ? (
+          <section
+            aria-labelledby="points-history"
+            className="lg:bg-surface-container-lowest lg:rounded-lg overflow-hidden flex flex-col max-lg:gap-gutter-sm"
+          >
+            <div className="lg:px-gutter-lg lg:py-gutter-md lg:border-b border-outline-variant/40 flex items-center justify-between gap-gutter-sm">
+              <h2
+                id="points-history"
+                className="font-title text-title-md lg:text-title-lg text-on-surface"
+              >
+                {year}학년도 받은 내역
+              </h2>
+              {items.length > 0 ? (
+                <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+                  {items.length}건
+                </span>
+              ) : null}
             </div>
-            <div className="pt-gutter-xs lg:pt-gutter-sm flex items-center justify-between gap-gutter-sm">
-              <dt className="font-label text-label-md text-on-surface-variant">
-                다음 단계까지<span className="lg:hidden"> (순벌점 {netDemerit}점)</span>
-              </dt>
-              <dd className="font-label text-label-lg lg:font-title lg:text-title-md text-warning tabular-nums">
-                {nextThreshold !== null ? `${remainToNext}점 (${nextThreshold}점 도달)` : "최고 단계 도달"}
-              </dd>
-            </div>
-          </dl>
-        </Card>
-        <section
-          aria-label="부여 이력"
-          className="lg:bg-surface-container-lowest lg:rounded-lg overflow-hidden flex flex-col max-lg:gap-gutter-sm"
-        >
-          <div className="lg:px-gutter-lg lg:py-gutter-md lg:border-b border-outline-variant/40 flex items-center justify-between gap-gutter-sm">
-            <h2 className="font-title text-title-md lg:text-title-lg text-on-surface">부여 이력</h2>
-            <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-              {loading ? "불러오는 중..." : `${items.length}건`}
-            </span>
-          </div>
-          <div className="flex flex-col gap-gutter-sm lg:hidden">
-            {loading ? (
-              <EmptyCard>상벌점 내역을 불러오는 중입니다...</EmptyCard>
-            ) : items.length === 0 ? (
-              <EmptyCard>부여된 상벌점 내역이 없습니다.</EmptyCard>
-            ) : (
-              items.map((item) => {
-                const area = getReflectedArea(item, rulesByName);
-                const reflected = isPointReflected(item);
-                return (
+            <div className="flex flex-col gap-gutter-sm lg:hidden">
+              {points.isLoading ? (
+                <EmptyCard>상벌점 내역을 불러오는 중입니다...</EmptyCard>
+              ) : items.length === 0 ? (
+                <EmptyCard>{emptyMessage}</EmptyCard>
+              ) : (
+                items.map((item) => (
                   <ListCard
                     key={item.point_id}
                     title={item.rule_name ?? item.reason}
-                    caption={`${item.occurred_at} · ${item.assigned_by_name ?? "교사"} · ${area}`}
+                    caption={[
+                      formatKstDate(item.occurred_at),
+                      item.rule_name ? item.reason : null,
+                      item.assigned_by_name,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                     trailing={
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <Badge
-                          tone={item.type === "MERIT" ? "primary" : "error"}
-                          size="sm"
-                          className="text-label-md! tabular-nums"
-                        >
-                          {item.type === "MERIT" ? "상점" : "벌점"}{" "}
-                          {formatScore(item.type, item.points)}
-                        </Badge>
-                        <Badge tone={reflected ? "success" : "neutral"} size="sm">
-                          {reflected ? "인증 반영" : "미반영"}
-                        </Badge>
-                      </div>
+                      <Badge
+                        tone={item.type === "MERIT" ? "primary" : "error"}
+                        className="shrink-0 whitespace-nowrap tabular-nums"
+                      >
+                        {item.type === "MERIT" ? "상점" : "벌점"}{" "}
+                        {signedPoints(item.type, item.points)}
+                      </Badge>
                     }
                   />
-                );
-              })
-            )}
-          </div>
-          <div className="max-lg:hidden">
-            <table className="w-full border-collapse text-left">
-              <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
-                <tr>
-                  {columns.map((item) => (
-                    <th
-                      key={item.caption}
-                      scope="col"
-                      className={cn(
-                        "px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant",
-                        item.className,
-                      )}
-                    >
-                      {item.caption}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant/30">
-                {loading ? (
-                  <EmptyRow colSpan={columns.length}>상벌점 내역을 불러오는 중입니다...</EmptyRow>
-                ) : items.length === 0 ? (
-                  <EmptyRow colSpan={columns.length}>부여된 상벌점 내역이 없습니다.</EmptyRow>
-                ) : (
-                  items.map((item) => {
-                    const area = getReflectedArea(item, rulesByName);
-                    const reflected = isPointReflected(item);
-                    return (
-                      <tr
-                        key={item.point_id}
-                        className="hover:bg-surface-container-low/50 transition-colors duration-state-change"
+                ))
+              )}
+            </div>
+            <div className="overflow-x-auto max-lg:hidden">
+              <table className="w-full border-collapse text-left">
+                <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
+                  <tr>
+                    {columns.map((item) => (
+                      <th
+                        key={item.caption}
+                        scope="col"
+                        className={cn(
+                          "px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap",
+                          item.className,
+                        )}
                       >
-                        <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">
-                          {item.occurred_at}
+                        {item.caption}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-outline-variant/30">
+                  {points.isLoading ? (
+                    <EmptyRow colSpan={columns.length}>상벌점 내역을 불러오는 중입니다...</EmptyRow>
+                  ) : items.length === 0 ? (
+                    <EmptyRow colSpan={columns.length}>{emptyMessage}</EmptyRow>
+                  ) : (
+                    items.map((item) => (
+                      <tr key={item.point_id}>
+                        <td className="px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">
+                          {formatKstDate(item.occurred_at)}
                         </td>
-                        <td className="px-gutter-md py-gutter-md whitespace-nowrap">
-                          <Badge tone={item.type === "MERIT" ? "primary" : "error"}>
-                            {item.type === "MERIT" ? "상점" : "벌점"}
-                          </Badge>
+                        <td className="px-gutter-md py-gutter-sm whitespace-nowrap">
+                          <TypeBadge type={item.type} />
                         </td>
-                        <td className="px-gutter-md py-gutter-md font-title text-title-md text-on-surface">
-                          <div>{item.rule_name ?? item.reason}</div>
+                        <td className="px-gutter-md py-gutter-sm">
+                          <div className="font-title text-title-md text-on-surface">
+                            {item.rule_name ?? item.reason}
+                          </div>
                           {item.rule_name && item.reason ? (
-                            <div className="font-body text-body-sm text-on-surface-variant font-normal">
+                            <div className="font-body text-body-sm text-on-surface-variant">
                               {item.reason}
                             </div>
                           ) : null}
                         </td>
-                        <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant whitespace-nowrap">
-                          {area}
-                        </td>
-                        <td className="px-gutter-md py-gutter-md whitespace-nowrap">
-                          <Badge tone={reflected ? "success" : "neutral"}>
-                            {reflected ? "반영" : "미반영"}
-                          </Badge>
-                        </td>
                         <td
                           className={cn(
-                            "px-gutter-md py-gutter-md font-title text-title-md text-right tabular-nums whitespace-nowrap",
+                            "px-gutter-md py-gutter-sm font-title text-title-md text-right tabular-nums whitespace-nowrap",
                             item.type === "MERIT" ? "text-primary" : "text-error",
                           )}
                         >
-                          {formatScore(item.type, item.points)}
+                          {signedPoints(item.type, item.points)}
                         </td>
-                        <td className="px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant whitespace-nowrap">
+                        <td className="px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface-variant whitespace-nowrap">
                           {item.assigned_by_name ?? "—"}
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ) : null}
       </PageMain>
-      <SidePanel label="생활규정 주요 항목 패널" className="lg:w-[380px]">
+      <SidePanel label="상벌점 항목" className="lg:w-[380px]">
         <div className="flex flex-col gap-gutter-sm lg:gap-gutter-lg">
-          <div className="pb-gutter-xs lg:pb-gutter-md border-b border-outline-variant/40">
-            <span className="font-label text-label-sm lg:text-label-md text-on-surface-variant">
-              생활규정 기준
-            </span>
-            <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface lg:mt-0.5">
-              생활규정 주요 항목
-            </h2>
-          </div>
-          {rules.length === 0 ? (
-            <p className="font-body text-body-sm text-on-surface-variant">
-              {loading ? "불러오는 중..." : "등록된 생활규정 항목이 없습니다."}
+          <h2 className="pb-gutter-xs lg:pb-gutter-md border-b border-outline-variant/40 font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
+            상벌점 항목
+          </h2>
+          {rules.error ? <ErrorNotice onRetry={rules.reload}>{rules.error}</ErrorNotice> : null}
+          {rules.isLoading ? (
+            <p role="status" className="font-body text-body-sm text-on-surface-variant">
+              상벌점 항목을 불러오는 중입니다...
             </p>
-          ) : (
+          ) : null}
+          {rules.data?.length === 0 ? (
+            <p className="font-body text-body-sm text-on-surface-variant">
+              {year}학년도에 등록된 상벌점 항목이 없습니다.
+            </p>
+          ) : null}
+          {rules.data && rules.data.length > 0 ? (
             <ul className="divide-y divide-outline-variant/40">
-              {rules.map((rule) => (
+              {rules.data.map((rule) => (
                 <li
                   key={rule.id}
                   className="py-gutter-xs lg:py-gutter-sm first:pt-0 last:pb-0 flex items-center justify-between gap-gutter-sm"
@@ -342,25 +214,46 @@ export function StudentPointsView() {
                     tone={rule.type === "MERIT" ? "primary" : "error"}
                     className="tabular-nums shrink-0 max-lg:py-0.5"
                   >
-                    {rule.type === "MERIT"
-                      ? `+${Math.abs(rule.points)}`
-                      : `−${Math.abs(rule.points)}`}
+                    {signedPoints(rule.type, rule.points)}
                   </Badge>
                 </li>
               ))}
             </ul>
-          )}
-        </div>
-        <div
-          role="note"
-          className="rounded-lg bg-info-container/60 p-gutter-md flex items-start gap-gutter-sm max-lg:hidden"
-        >
-          <Icon name="info" className="text-[18px] text-info mt-0.5 shrink-0" />
-          <p className="font-body text-body-sm text-on-info-container text-pretty">
-            순벌점(벌점 − 상점) 기준 10점·20점 도달 시 정담임·부담임에게 알림이 전송됩니다.
-          </p>
+          ) : null}
         </div>
       </SidePanel>
     </SplitPage>
+  );
+}
+
+function PointsSummary({ items }: { items: PointView[] }) {
+  const merit = sumPoints(items, "MERIT");
+  const demerit = sumPoints(items, "DEMERIT");
+  const netDemerit = Math.max(0, demerit - merit);
+  const nextLevel = alertLevels.find((level) => netDemerit < level);
+
+  return (
+    <Card aria-label="상벌점 합계" className="gap-gutter-sm">
+      <div className="grid grid-cols-3 gap-gutter-sm">
+        <StatTile
+          label="상점"
+          value={signedPoints("MERIT", merit)}
+          valueClass="text-primary"
+          size="lg"
+        />
+        <StatTile
+          label="벌점"
+          value={signedPoints("DEMERIT", demerit)}
+          valueClass="text-error"
+          size="lg"
+        />
+        <StatTile label="순벌점" value={`${netDemerit}점`} size="lg" />
+      </div>
+      <p className="font-body text-body-sm lg:text-body-md text-on-surface-variant text-pretty tabular-nums">
+        순벌점은 벌점에서 상점을 뺀 점수이고, {alertLevels.join("점과 ")}점이 되면 담임·부담임
+        선생님께 알림이 갑니다.
+        {nextLevel !== undefined ? ` 다음 알림까지 ${nextLevel - netDemerit}점 남았습니다.` : ""}
+      </p>
+    </Card>
   );
 }
