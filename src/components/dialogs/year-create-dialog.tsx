@@ -19,9 +19,7 @@ export default function YearCreateDialog() {
   const defaultNewYear = years.length > 0 ? Math.max(...years) + 1 : currentYear;
   const [targetYear, setTargetYear] = useState(String(defaultNewYear));
   const [status, setStatus] = useState<YearStatus>(years.length > 0 ? "GRACE_PERIOD" : "ACTIVE");
-  const [sourceYear, setSourceYear] = useState(
-    years.length > 0 ? String(years[0]) : String(currentYear),
-  );
+  const [sourceYear, setSourceYear] = useState(years.length > 0 ? String(years[0]) : "");
   const [shouldCopy, setShouldCopy] = useState(years.length > 0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +39,7 @@ export default function YearCreateDialog() {
       if (!exists) {
         await criteriaApi.createYear({ year: parsedTarget, status });
       }
-      if (shouldCopy && sourceYear) {
+      if (years.length > 0 && shouldCopy && sourceYear) {
         const parsedSource = Number(sourceYear);
         if (parsedSource === parsedTarget) {
           setError("복제 원본 학년도와 대상 학년도가 같을 수 없습니다.");
@@ -118,46 +116,60 @@ export default function YearCreateDialog() {
             </div>
           </div>
 
-          <label className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={shouldCopy}
-              onChange={(event) => setShouldCopy(event.target.checked)}
-              className="rounded border-outline-variant text-primary focus:ring-primary"
-            />
-            <span className="font-body text-body-md text-on-surface">
-              이전 학년도의 전체 기준표를 함께 복제합니다
-            </span>
-          </label>
-
-          {shouldCopy ? (
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="copy-source-year" className="font-label text-label-md text-on-surface">
-                복제 원본 학년도
+          {years.length > 0 ? (
+            <>
+              <label className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={shouldCopy}
+                  onChange={(event) => setShouldCopy(event.target.checked)}
+                  className="rounded border-outline-variant text-primary focus:ring-primary"
+                />
+                <span className="font-body text-body-md text-on-surface">
+                  이전 학년도의 전체 기준표를 함께 복제합니다
+                </span>
               </label>
-              <select
-                id="copy-source-year"
-                name="source_year"
-                value={sourceYear}
-                onChange={(event) => setSourceYear(event.target.value)}
-                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-              >
-                {(years.length > 0 ? years : [currentYear]).map((item) => (
-                  <option key={item} value={item}>
-                    {item}학년도
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
 
-          <div className="rounded-md bg-tertiary-container/60 text-on-tertiary-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
-            <Icon name="info" className="text-[18px] shrink-0 mt-0.5" />
-            <p className="font-body text-body-sm text-pretty">
-              백엔드 정책상 선택 복제 없이 전체 항목(인증 영역·평가 항목·담당 교사 매핑·등급
-              급간)이 일괄 복제되며, 일회용 임시 항목은 제외됩니다.
-            </p>
-          </div>
+              {shouldCopy ? (
+                <div className="flex flex-col gap-gutter-xs">
+                  <label
+                    htmlFor="copy-source-year"
+                    className="font-label text-label-md text-on-surface"
+                  >
+                    복제 원본 학년도
+                  </label>
+                  <select
+                    id="copy-source-year"
+                    name="source_year"
+                    value={sourceYear}
+                    onChange={(event) => setSourceYear(event.target.value)}
+                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  >
+                    {years.map((item) => (
+                      <option key={item} value={item}>
+                        {item}학년도
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+
+              <div className="rounded-md bg-tertiary-container/60 text-on-tertiary-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
+                <Icon name="info" className="text-[18px] shrink-0 mt-0.5" />
+                <p className="font-body text-body-sm text-pretty">
+                  백엔드 정책상 선택 복제 없이 전체 항목(인증 영역·평가 항목·담당 교사 매핑·등급
+                  급간)이 일괄 복제되며, 일회용 임시 항목은 제외됩니다.
+                </p>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-md bg-tertiary-container/60 text-on-tertiary-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
+              <Icon name="info" className="text-[18px] shrink-0 mt-0.5" />
+              <p className="font-body text-body-sm text-pretty">
+                등록된 기존 학년도가 없어 복제 없이 최초 학년도로 생성됩니다.
+              </p>
+            </div>
+          )}
           <DialogFooter>
             <Button variant="text" size="compact" pill closesDialog>
               취소
