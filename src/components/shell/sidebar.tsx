@@ -92,7 +92,7 @@ export function SidebarView({
   badges?: Record<string, number>;
   onLogout?: () => void;
 }) {
-  const { nav, cta, home, primaryCtaPaths } = roles[role];
+  const { nav, cta, home } = roles[role];
 
   return (
     <aside className="sticky top-0 h-screen w-[248px] shrink-0 overflow-y-auto bg-surface-container-lowest border-r border-outline-variant/40 flex flex-col justify-between gap-gutter-lg p-gutter-md max-lg:hidden">
@@ -109,7 +109,7 @@ export function SidebarView({
           </span>
         </Link>
         <Button
-          variant={primaryCtaPaths.includes(pathname) ? "primary" : "neutral"}
+          variant="primary"
           size="cta"
           dialog={cta.dialog}
           className="w-full gap-gutter-sm"
