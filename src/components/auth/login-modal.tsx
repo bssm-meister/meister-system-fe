@@ -43,6 +43,7 @@ export function LoginModal({ next, notice, onClose }: LoginRequest & { onClose: 
   const router = useRouter();
   const { close } = useDialog();
   const { user, login } = useAuth();
+  const [username, setUsername] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -65,9 +66,9 @@ export function LoginModal({ next, notice, onClose }: LoginRequest & { onClose: 
     if (isSubmitting) return;
 
     const formData = new FormData(event.currentTarget);
-    const username = String(formData.get("username") ?? "").trim();
+    const trimmedUsername = username.trim();
     const password = String(formData.get("password") ?? "");
-    if (!username || !password) {
+    if (!trimmedUsername || !password) {
       setErrorMessage("이메일(또는 아이디)과 비밀번호를 모두 입력해 주세요.");
       return;
     }
@@ -75,7 +76,7 @@ export function LoginModal({ next, notice, onClose }: LoginRequest & { onClose: 
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
-      await login(username, password);
+      await login(trimmedUsername, password);
     } catch (err: unknown) {
       setErrorMessage(toLoginError(err));
     } finally {
@@ -115,8 +116,13 @@ export function LoginModal({ next, notice, onClose }: LoginRequest & { onClose: 
           label="이메일 (또는 아이디)"
           autoComplete="username"
           placeholder="example@bssm.hs.kr"
+          value={username}
+          inlineSuffix={username && !username.includes("@") ? "@bssm.hs.kr" : undefined}
           required
-          onChange={clearError}
+          onChange={(e) => {
+            setUsername(e.target.value);
+            clearError();
+          }}
         />
         <TextField
           id={`${id}-password`}
