@@ -1,191 +1,168 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { formatScore } from "@/lib/certification";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
+import { checkScore, SCORE_LIMIT, useMaxScores } from "@/app/teacher/evidence/scores";
+import {
+  isPending,
+  loadSubmissions,
+  submissionTitle,
+  type SubmissionItem,
+} from "@/app/teacher/evidence/submissions";
+import { Field, fieldClass, FormError } from "@/app/teacher/form-parts";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { RadioCard } from "@/components/ui/radio-card";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
-  apiPost,
+  ApiError,
   isOptimisticLockConflict,
+  parseNormalizedNumber,
   submissionsApi,
   useAcademicYear,
 } from "@/lib/api";
-import type { SubmissionListRow } from "@/lib/api/endpoints/submissions";
+import { notifyDataChanged } from "@/lib/data-events";
 
 export type CommitteeConfirmData = {
-  initialStage?: 2 | 3;
-  preselected?: Array<{
-    submission_id: number;
-    score: number;
-    version: number;
-    student_name?: string;
-    detail?: string | null;
-  }>;
-  onSaved?: () => void | Promise<void>;
+  /** 심사 화면에서 고른 증빙. 비어 있으면 대상 전체를 보이고 아무것도 고르지 않은 채로 연다. */
+  submissionIds: number[];
+  /** 처리를 마쳤을 때 연 화면에 알릴 말을 넘긴다. */
+  onDone: (message: string) => void;
 };
 
-type BatchRow = {
-  submission_id: number;
-  student_name: string;
-  title: string;
-  score: string;
-  version: number;
-  selected: boolean;
-};
+type Stage = "confirm" | "committee";
+
+/** 확정 대상은 제출된 뒤 아직 심사하지 않은 증빙, 심의 대상은 교사 확인까지 끝난 증빙이다. */
+async function loadTargets(year: number, stage: Stage) {
+  const { items, truncated } = await loadSubmissions({
+    year,
+    approval_stage: stage === "confirm" ? "SUBMITTED" : "TEACHER_CONFIRMED",
+  });
+  return {
+    items: items.filter((row) =>
+      stage === "confirm" ? isPending(row.status_code) : row.status_code === 3,
+    ),
+    truncated,
+  };
+}
 
 export default function CommitteeConfirmDialog() {
-  const data = useDialogData<CommitteeConfirmData>({});
+  const data = useDialogData<CommitteeConfirmData | null>(null);
+  return data ? <ConfirmDialog {...data} /> : null;
+}
+
+function ConfirmDialog({ submissionIds, onDone }: CommitteeConfirmData) {
   const { close } = useDialog();
   const { year } = useAcademicYear();
+  const maxScores = useMaxScores();
 
-  const [stage, setStage] = useState<2 | 3>(data.initialStage ?? 2);
-  const [rows, setRows] = useState<BatchRow[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [resolution, setResolution] = useState<"PASSED" | "REJECTED">("PASSED");
+  const [stage, setStage] = useState<Stage>("confirm");
+  const [selectedIds, setSelectedIds] = useState<number[]>(submissionIds);
+  /** 입력한 점수. 없으면 이미 매겨진 점수를 쓰고, 그것도 없으면 비워 둔다. */
+  const [scores, setScores] = useState<Record<number, string>>({});
+  const [passed, setPassed] = useState(true);
   const [comment, setComment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resultMessage, setResultMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError(null);
-      setResultMessage(null);
-      try {
-        if (stage === 2) {
-          // 2단계 일괄 확정 대상: status_code 1(제출완료), 2(검토중) / approval_stage=SUBMITTED
-          const res = await submissionsApi.list({
-            year,
-            approval_stage: "SUBMITTED",
-            page: 1,
-            size: 100,
-          });
-          const list = Array.isArray(res.data) ? res.data : [];
-          const filtered = list.filter((row: SubmissionListRow) => row.status_code === 1 || row.status_code === 2);
-          if (!active) return;
-          setRows(
-            filtered.map((row) => ({
-              submission_id: row.submission_id,
-              student_name: row.student_name,
-              title: row.detail ?? row.item_name ?? `#${row.submission_id}`,
-              score: String(row.granted_score ?? 0),
-              version: row.version,
-              selected:
-                data.preselected && data.preselected.length > 0
-                  ? data.preselected.some((p) => p.submission_id === row.submission_id)
-                  : true,
-            })),
-          );
-        } else {
-          // 3단계 인증위 심의 대상: status_code 3 / approval_stage=TEACHER_CONFIRMED
-          const res = await submissionsApi.list({
-            year,
-            approval_stage: "TEACHER_CONFIRMED",
-            page: 1,
-            size: 100,
-          });
-          const list = Array.isArray(res.data) ? res.data : [];
-          const filtered = list.filter((row: SubmissionListRow) => row.status_code === 3);
-          if (!active) return;
-          setRows(
-            filtered.map((row) => ({
-              submission_id: row.submission_id,
-              student_name: row.student_name,
-              title: row.detail ?? row.item_name ?? `#${row.submission_id}`,
-              score: String(row.granted_score ?? 0),
-              version: row.version,
-              selected: true,
-            })),
-          );
-        }
-      } catch (err) {
-        if (active) {
-          setError(err instanceof Error ? err.message : "대상 목록을 불러오지 못했습니다.");
-        }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [stage, year, data.preselected]);
+  const targets = useKeyedLoad(`committee:${year}:${stage}`, () => loadTargets(year, stage));
+  const allRows = targets.data?.items ?? [];
+  const rows =
+    stage === "confirm" && submissionIds.length > 0
+      ? allRows.filter((row) => submissionIds.includes(row.submission_id))
+      : allRows;
+  const selectedRows = rows.filter((row) => selectedIds.includes(row.submission_id));
+  const allSelected = rows.length > 0 && selectedRows.length === rows.length;
 
-  const selectedRows = rows.filter((row) => row.selected);
+  const scoreOf = (row: SubmissionItem) =>
+    scores[row.submission_id] ?? (row.granted_score === null ? "" : String(row.granted_score));
 
-  function toggleRow(submissionId: number) {
-    setRows((prev) =>
-      prev.map((row) =>
-        row.submission_id === submissionId ? { ...row, selected: !row.selected } : row,
-      ),
-    );
+  function toggle(id: number) {
+    setSelectedIds((ids) => (ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id]));
   }
 
-  function updateScore(submissionId: number, value: string) {
-    setRows((prev) =>
-      prev.map((row) => (row.submission_id === submissionId ? { ...row, score: value } : row)),
-    );
+  function toggleAll() {
+    const rowIds = rows.map((row) => row.submission_id);
+    setSelectedIds((ids) => [
+      ...ids.filter((id) => !rowIds.includes(id)),
+      ...(allSelected ? [] : rowIds),
+    ]);
+  }
+
+  /** 처리된 건수를 돌려준다. 서버가 알려 주지 않으면 보낸 건수로 본다. */
+  async function save(): Promise<number> {
+    if (stage === "confirm") {
+      const res = await submissionsApi.batchConfirm({
+        entries: selectedRows.map((row) => ({
+          submission_id: row.submission_id,
+          score: parseNormalizedNumber(scoreOf(row)),
+          version: row.version,
+        })),
+        comment: comment.trim() || null,
+      });
+      return res.confirmed_count ?? selectedRows.length;
+    }
+    const res = await submissionsApi.committeeDeliberate({
+      submission_ids: selectedRows.map((row) => row.submission_id),
+      resolution: passed ? "PASSED" : "REJECTED",
+      meeting_minutes: comment.trim() || null,
+    });
+    return res.deliberated_count ?? selectedRows.length;
   }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (selectedRows.length === 0) {
-      setError("처리할 실적을 1건 이상 선택하세요.");
-      return;
+    if (isSubmitting || selectedRows.length === 0) return;
+    if (stage === "confirm") {
+      for (const row of selectedRows) {
+        const problem = checkScore(scoreOf(row), maxScores.ofName(row.area_name, row.item_name));
+        if (problem) {
+          setError(`${row.student_name} · ${submissionTitle(row)}: ${problem}`);
+          return;
+        }
+      }
+    } else {
+      const names = [...new Set(selectedRows.map((row) => row.student_name))];
+      const target = `${names.slice(0, 3).join(", ")}${names.length > 3 ? ` 외 ${names.length - 3}명` : ""}의 실적 ${selectedRows.length}건`;
+      if (
+        !window.confirm(
+          passed
+            ? `${target}을 가결로 확정할까요?`
+            : `${target}을 부결할까요? 반려로 바뀌고 점수가 0점이 됩니다.`,
+        )
+      ) {
+        return;
+      }
     }
 
     setIsSubmitting(true);
     setError(null);
-    setResultMessage(null);
     try {
-      if (stage === 2) {
-        // BE SUB-14 BatchConfirm: { entries: [{ submission_id, score, version }], comment? }
-        const entries = selectedRows.map((row) => ({
-          submission_id: row.submission_id,
-          score: Number(row.score),
-          version: row.version,
-        }));
-        if (entries.some((entry) => !Number.isFinite(entry.score) || entry.score < 0 || entry.score > 999.99)) {
-          setError("모든 선택 항목의 점수는 0 ~ 999.99 범위여야 합니다.");
-          setIsSubmitting(false);
-          return;
-        }
-        const res = await apiPost<{ confirmed_count: number; stage: string }>(
-          "/submissions/batch-confirm",
-          {
-            entries,
-            comment: comment.trim() || null,
-          },
+      const saved = await save();
+      notifyDataChanged("submissions");
+      if (saved < selectedRows.length) {
+        setError(
+          `${selectedRows.length}건 중 ${saved}건만 처리되었습니다. 아래에 남은 증빙을 확인해 주세요.`,
         );
-        setResultMessage(`2단계 일괄 확정 완료 (${res.confirmed_count}건)`);
-      } else {
-        // BE SUB-15 CommitteeRequest: { submission_ids, resolution: "PASSED"|"REJECTED", meeting_minutes? }
-        const res = await apiPost<{ deliberated_count: number; stage: string }>(
-          "/submissions/committee-deliberate",
-          {
-            submission_ids: selectedRows.map((row) => row.submission_id),
-            resolution,
-            meeting_minutes: comment.trim() || null,
-          },
-        );
-        setResultMessage(
-          `인증위원회 심의 확정 완료 (${res.deliberated_count}건 · ${resolution === "PASSED" ? "가결" : "부결"})`,
-        );
+        targets.reload();
+        return;
       }
-      await data.onSaved?.();
+      onDone(
+        stage === "confirm"
+          ? `증빙 ${saved}건의 점수를 확정했습니다.`
+          : `실적 ${saved}건을 ${passed ? "가결" : "부결"}로 확정했습니다.`,
+      );
       close();
     } catch (err) {
       if (isOptimisticLockConflict(err)) {
-        setError("일부 실적의 상태 또는 버전이 변경되었습니다. 다시 불러온 뒤 시도해 주세요.");
+        setError("그사이 다른 사람이 바꾼 증빙이 있습니다. 목록을 다시 불러왔으니 확인해 주세요.");
+        targets.reload();
       } else {
-        setError(err instanceof Error ? err.message : "일괄 처리 중 오류가 발생했습니다.");
+        setError(err instanceof ApiError ? err.message : "처리하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       }
     } finally {
       setIsSubmitting(false);
@@ -196,221 +173,191 @@ export default function CommitteeConfirmDialog() {
     <DialogFrame
       labelledBy="committee-dialog-title"
       describedBy="committee-dialog-desc"
+      busy={isSubmitting}
       className="max-w-[680px]"
     >
       <DialogHeader
         titleId="committee-dialog-title"
-        title={stage === 2 ? "2단계 확인평가 일괄 확정" : "3단계 인증위원회 심의 확정"}
+        title={stage === "confirm" ? "증빙 일괄 확정" : "인증위원회 심의"}
         descriptionId="committee-dialog-desc"
         description={
-          stage === 2
-            ? "BATCH_CONFIRM 위임 권한자가 제출 실적을 일괄 확정합니다 (SUB-14)"
-            : "COMMITTEE_DELIBERATE 위임 권한자가 확인평가 완료 실적을 심의합니다 (SUB-15)"
+          stage === "confirm"
+            ? `${year}학년도에 제출된 증빙 여러 건의 점수를 한 번에 확정합니다. 권한을 받은 교사만 할 수 있습니다.`
+            : `${year}학년도에 교사 확인까지 끝난 실적에 심의 결과를 남깁니다. 권한을 받은 교사만 할 수 있습니다.`
         }
       />
-      <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
-        {error ? (
-          <div
-            role="alert"
-            className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
-          >
-            <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">{error}</span>
-          </div>
-        ) : null}
-        {resultMessage ? (
-          <div
-            role="status"
-            className="px-gutter-md py-gutter-sm rounded-md bg-success-container text-on-success-container font-body text-body-sm"
-          >
-            {resultMessage}
-          </div>
-        ) : null}
+      <form
+        aria-busy={isSubmitting}
+        onSubmit={(event) => void handleSubmit(event)}
+        className="flex flex-col gap-gutter-md"
+      >
+        {error ? <FormError message={error} /> : null}
+        {targets.error ? <ErrorNotice onRetry={targets.reload}>{targets.error}</ErrorNotice> : null}
         <fieldset disabled={isSubmitting} className="contents">
           <SegmentedControl
-            label="심의 단계 선택"
-            defaultIndex={stage === 2 ? 0 : 1}
+            label="할 일"
             size="lg"
-            items={[{ label: "2단계 일괄 확정" }, { label: "3단계 인증위 심의" }]}
-            onChange={(index) => setStage(index === 0 ? 2 : 3)}
+            items={[{ label: "일괄 확정" }, { label: "위원회 심의" }]}
+            onChange={(index) => {
+              setStage(index === 0 ? "confirm" : "committee");
+              setError(null);
+            }}
           />
 
-          <section
-            aria-label="대상 실적 요약"
-            className="rounded-md bg-surface-container-lowest border border-outline-variant/40 p-gutter-md grid grid-cols-3 gap-gutter-md"
-          >
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-on-surface-variant">선택한 실적</span>
-              <span className="font-title text-title-md text-on-surface tabular-nums">
-                {selectedRows.length} / {rows.length}건
-              </span>
-            </div>
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-on-surface-variant">대상 학년도</span>
-              <span className="font-title text-title-md text-on-surface tabular-nums">
-                {year}학년도
-              </span>
-            </div>
-            <div className="flex flex-col gap-gutter-xs items-start">
-              <span className="font-label text-label-md text-on-surface-variant">대상 단계</span>
-              <Badge tone={stage === 2 ? "info" : "success"} className="whitespace-nowrap">
-                {stage === 2 ? "SUBMITTED → 3" : "TEACHER_CONFIRMED → 7"}
-              </Badge>
-            </div>
-          </section>
-
-          <div className="max-h-56 overflow-y-auto rounded-md border border-outline-variant/40 bg-surface-container-lowest">
-            {loading ? (
-              <p className="p-gutter-md text-center font-body text-body-sm text-on-surface-variant">
+          <div className="rounded-md border border-outline-variant/40 bg-surface-container-lowest">
+            {targets.isLoading ? (
+              <p role="status" className="p-gutter-md text-center font-body text-body-sm text-on-surface-variant">
                 대상 목록을 불러오는 중...
               </p>
             ) : rows.length === 0 ? (
               <p className="p-gutter-md text-center font-body text-body-sm text-on-surface-variant">
-                {stage === 2
-                  ? "일괄 확정할 제출완료/검토중 실적이 없습니다."
-                  : "심의할 확인평가 완료 실적이 없습니다."}
+                {targets.error
+                  ? "목록을 불러오면 여기에 나타납니다."
+                  : stage === "confirm"
+                    ? "확정할 증빙이 없습니다."
+                    : "심의할 실적이 없습니다. 교사 확인이 끝난 실적이 생기면 나타납니다."}
               </p>
             ) : (
-              <table className="w-full border-collapse text-left">
-                <thead className="sticky top-0 bg-surface-container-low border-b border-outline-variant/40">
-                  <tr>
-                    <th scope="col" className="px-gutter-sm py-gutter-xs w-10">
-                      <span className="sr-only">선택</span>
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-gutter-sm py-gutter-xs font-label text-label-md text-on-surface-variant"
-                    >
-                      학생 / 실적
-                    </th>
-                    <th
-                      scope="col"
-                      className="px-gutter-sm py-gutter-xs font-label text-label-md text-on-surface-variant text-right"
-                    >
-                      {stage === 2 ? "확정 점수" : "부여 점수"}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-variant/30">
-                  {rows.map((row) => (
-                    <tr key={row.submission_id}>
-                      <td className="px-gutter-sm py-gutter-xs">
-                        <input
-                          type="checkbox"
-                          checked={row.selected}
-                          onChange={() => toggleRow(row.submission_id)}
-                          aria-label={`${row.student_name} ${row.title} 선택`}
-                          className="rounded border-outline-variant text-primary focus:ring-primary"
-                        />
-                      </td>
-                      <td className="px-gutter-sm py-gutter-xs">
-                        <div className="font-title text-title-sm text-on-surface truncate">
-                          {row.student_name} · {row.title}
-                        </div>
-                        <div className="font-label text-label-sm text-on-surface-variant tabular-nums">
-                          #{row.submission_id} · v{row.version}
-                        </div>
-                      </td>
-                      <td className="px-gutter-sm py-gutter-xs text-right">
-                        {stage === 2 ? (
+              <>
+                <label className="flex items-center gap-gutter-sm px-gutter-md min-h-11 border-b border-outline-variant/40 font-label text-label-md text-on-surface tabular-nums cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                  />
+                  전체 선택 ({selectedRows.length} / {rows.length}건)
+                </label>
+                <ul className="max-h-64 overflow-y-auto divide-y divide-outline-variant/30">
+                  {rows.map((row) => {
+                    const max = maxScores.ofName(row.area_name, row.item_name);
+                    const label = `${row.student_name} ${submissionTitle(row)}`;
+                    const checked = selectedIds.includes(row.submission_id);
+                    return (
+                      <li
+                        key={row.submission_id}
+                        className="flex items-center gap-gutter-sm px-gutter-md py-gutter-xs"
+                      >
+                        <label className="flex-1 min-w-0 flex items-center gap-gutter-sm min-h-10 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggle(row.submission_id)}
+                            className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                          />
+                          <span className="min-w-0 flex flex-col">
+                            <span className="font-body text-body-md text-on-surface truncate">
+                              {row.student_name} · {submissionTitle(row)}
+                            </span>
+                            <span className="font-body text-body-sm text-on-surface-variant truncate tabular-nums">
+                              {row.area_name} · {row.item_name ?? "항목 미지정"}
+                              {stage === "confirm" && max !== null ? ` · 최대 ${max}점` : ""}
+                            </span>
+                          </span>
+                        </label>
+                        {stage === "confirm" ? (
                           <input
                             type="number"
+                            inputMode="decimal"
                             min={0}
-                            max={999.99}
+                            max={max ?? SCORE_LIMIT}
                             step="0.01"
-                            value={row.score}
-                            onChange={(event) => updateScore(row.submission_id, event.target.value)}
-                            aria-label={`${row.student_name} 확정 점수`}
-                            className="w-20 px-gutter-xs py-1 rounded-sm border border-outline-variant/50 bg-surface-container-low font-body text-body-sm text-right tabular-nums"
+                            required={checked}
+                            placeholder="점수"
+                            value={scoreOf(row)}
+                            onChange={(event) => {
+                              const { value } = event.target;
+                              setScores((prev) => ({ ...prev, [row.submission_id]: value }));
+                              if (value && !checked) toggle(row.submission_id);
+                            }}
+                            aria-label={`${label} 확정 점수`}
+                            className="w-20 min-h-10 shrink-0 px-gutter-sm rounded-sm border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-right tabular-nums"
                           />
                         ) : (
-                          <span className="font-title text-title-sm text-on-surface tabular-nums">
-                            {row.score}점
+                          <span className="font-title text-title-md text-on-surface tabular-nums shrink-0">
+                            {formatScore(row.granted_score)}
                           </span>
                         )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
           </div>
+          {stage === "confirm" && targets.data && !error && rows.length < submissionIds.length ? (
+            <p role="note" className="font-body text-body-sm text-on-surface-variant tabular-nums">
+              고른 {submissionIds.length}건 가운데 지금 확정할 수 있는 {rows.length}건만 보입니다.
+            </p>
+          ) : null}
+          {targets.data?.truncated ? (
+            <p role="note" className="font-body text-body-sm text-on-surface-variant">
+              대상이 너무 많아 일부만 불러왔습니다. 처리한 뒤 다시 열면 남은 대상이 나타납니다.
+            </p>
+          ) : null}
 
-          {stage === 3 ? (
+          {stage === "committee" ? (
             <fieldset className="flex flex-col gap-gutter-xs">
-              <legend className="font-label text-label-md text-on-surface mb-1">심의 의결</legend>
+              <legend className="font-label text-label-md text-on-surface mb-1">심의 결과</legend>
               <div className="grid grid-cols-2 gap-gutter-sm">
                 <RadioCard
                   name="resolution"
                   value="PASSED"
-                  label="가결 (PASSED)"
-                  checked={resolution === "PASSED"}
-                  onChange={() => setResolution("PASSED")}
+                  label="가결"
+                  checked={passed}
+                  onChange={() => setPassed(true)}
                 />
                 <RadioCard
                   name="resolution"
                   value="REJECTED"
-                  label="부결 (REJECTED)"
-                  checked={resolution === "REJECTED"}
-                  onChange={() => setResolution("REJECTED")}
+                  label="부결"
+                  checked={!passed}
+                  onChange={() => setPassed(false)}
                 />
               </div>
+              {passed ? null : (
+                <p className="font-body text-body-sm text-error">
+                  부결하면 반려로 바뀌고 점수가 0점이 됩니다.
+                </p>
+              )}
             </fieldset>
           ) : null}
 
-          <div className="flex flex-col gap-gutter-xs">
-            <label htmlFor="committee-comment" className="font-label text-label-md text-on-surface">
-              {stage === 2 ? "일괄 확정 의견 (선택)" : "회의록 요약 (meeting_minutes, 선택)"}
-            </label>
+          <Field
+            label={stage === "confirm" ? "확정 의견 (선택)" : "회의록 요약 (선택)"}
+            htmlFor="committee-comment"
+          >
             <input
               id="committee-comment"
-              name="comment"
               type="text"
-              maxLength={stage === 2 ? 2000 : 10000}
+              maxLength={stage === "confirm" ? 2000 : 10000}
               value={comment}
               onChange={(event) => setComment(event.target.value)}
-              placeholder={
-                stage === 2
-                  ? "예: 2학년 1학기 확인평가 일괄 확정"
-                  : "예: 제1회 마이스터인증위원회 정기심의 원안 가결"
-              }
-              className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 transition-colors duration-state-change"
+              className={fieldClass}
             />
-          </div>
-
-          {stage === 3 ? (
-            <div
-              role="note"
-              className="rounded-md bg-error-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm"
-            >
-              <p className="font-body text-body-sm text-on-error-container text-pretty tabular-nums">
-                가결하면 실적이 7 · 심의 완료로 바뀌며, 부결 시 4 · 반려(0점)로 전환됩니다. 다음
-                단계는 학교장 수여(8)입니다.
-              </p>
-            </div>
-          ) : null}
-
-          <DialogFooter>
-            <Button variant="text" size="compact" pill closesDialog>
-              취소
-            </Button>
-            <Button
-              variant="primary"
-              size="md"
-              pill
-              type="submit"
-              disabled={selectedRows.length === 0 || isSubmitting}
-              className="gap-gutter-sm"
-            >
-              <Icon name="gavel" className="text-[18px]" />
-              {isSubmitting
-                ? "처리 중..."
-                : stage === 2
-                  ? `${selectedRows.length}건 일괄 확정`
-                  : `${selectedRows.length}건 심의 확정`}
-            </Button>
-          </DialogFooter>
+          </Field>
         </fieldset>
+        <DialogFooter>
+          <Button variant="text" size="compact" pill closesDialog>
+            취소
+          </Button>
+          <Button
+            size="md"
+            pill
+            type="submit"
+            disabled={selectedRows.length === 0 || isSubmitting}
+            className="gap-gutter-sm"
+          >
+            <Icon name="gavel" className="text-[18px]" />
+            {isSubmitting
+              ? "저장 중..."
+              : selectedRows.length === 0
+                ? "대상을 골라 주세요"
+                : stage === "confirm"
+                  ? `${selectedRows.length}건 점수 확정`
+                  : `${selectedRows.length}건 ${passed ? "가결" : "부결"} 확정`}
+          </Button>
+        </DialogFooter>
       </form>
     </DialogFrame>
   );
