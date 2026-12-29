@@ -85,7 +85,7 @@ export function StudentDashboard() {
 function RevisionNotice({ count }: { count: number }) {
   return (
     <Link
-      href="/student/evidence"
+      href="/student/evidence?tab=revision"
       className="rounded-lg bg-warning-container/70 text-on-warning-container p-gutter-md flex items-center gap-gutter-sm focus-visible:outline-2 outline-primary"
     >
       <Icon name="error" className="text-[20px] shrink-0" />

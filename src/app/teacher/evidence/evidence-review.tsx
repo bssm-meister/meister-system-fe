@@ -23,6 +23,7 @@ import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
 import { useAcademicYear } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useDataChanged } from "@/lib/data-events";
+import { useUrlTab } from "@/lib/hooks/use-url-tab";
 import { useUnloadWarning } from "@/lib/hooks/use-unload-warning";
 import { DoneNotice } from "../form-parts";
 import { useMaxScores } from "./scores";
@@ -39,6 +40,8 @@ import {
   type SubmissionItem,
 } from "./submissions";
 
+/** 주소에 쓰는 탭 이름. 아래 번호와 순서가 같다. */
+const tabParams = ["pending", "appeal", "reviewed"];
 const PENDING = 0;
 const APPEAL = 1;
 const REVIEWED = 2;
@@ -59,7 +62,7 @@ export function EvidenceReview() {
   const { open } = useDialog();
   const maxScores = useMaxScores();
 
-  const [tab, setTab] = useState(PENDING);
+  const [tab, setTab] = useUrlTab(tabParams);
   const [area, setArea] = useState("");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -163,6 +166,7 @@ export function EvidenceReview() {
           label="심사 상태"
           className="self-start"
           mobile="fill"
+          selectedIndex={tab}
           items={[
             { label: "심사 대기", count: queue.data?.pending.length.toString() },
             { label: "이의신청", count: queue.data?.appeals.length.toString() },

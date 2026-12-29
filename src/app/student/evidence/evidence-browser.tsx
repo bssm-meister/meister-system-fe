@@ -12,6 +12,7 @@ import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
 import { useAcademicYear, useAuth } from "@/lib/api";
 import type { StudentSubmissionRow } from "@/lib/api/endpoints/student";
 import { cn } from "@/lib/cn";
+import { useUrlTab } from "@/lib/hooks/use-url-tab";
 import { formatKstDate, formatScore, submissionStatusText, submissionStatusTone } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { EvidenceDetailPanel } from "./evidence-detail";
@@ -33,6 +34,9 @@ const statusTabs: Array<{ label: string; codes?: number[] }> = [
   { label: "이의신청", codes: [6] },
 ];
 
+/** 다른 화면에서 이 탭으로 바로 연결할 때 주소에 쓰는 이름. statusTabs와 순서가 같다. */
+const tabParams = ["all", "waiting", "approved", "revision", "appeal"];
+
 const columns: Array<{ caption: string; className?: string }> = [
   { caption: "제출일" },
   { caption: "제출 내용", className: "w-full" },
@@ -46,7 +50,7 @@ export function EvidenceBrowser() {
   const { showDetail } = useEvidenceActions();
   const list = useSubmissions(user?.student_id ?? null, year);
 
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useUrlTab(tabParams);
   const [area, setArea] = useState("");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -82,6 +86,7 @@ export function EvidenceBrowser() {
             label="증빙 상태"
             className="self-start"
             items={statusTabs}
+            selectedIndex={tab}
             onChange={setTab}
           />
         </div>

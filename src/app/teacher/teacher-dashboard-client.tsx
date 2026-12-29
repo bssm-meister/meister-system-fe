@@ -60,7 +60,7 @@ export function TeacherDashboardClient() {
       iconClass: "bg-appeal-container text-appeal",
       value: count(queue.data?.appeals.length),
       unit: "건",
-      href: "/teacher/evidence",
+      href: "/teacher/evidence?tab=appeal",
     },
     {
       title: "봉사 신청",
@@ -118,6 +118,7 @@ export function TeacherDashboardClient() {
       <div className="grid lg:grid-cols-2 gap-gutter-md items-start">
         <QueueCard
           title="심사 대기"
+          href="/teacher/evidence"
           emptyText="심사를 기다리는 증빙이 없습니다."
           items={queue.data?.pending ?? null}
           isLoading={queue.isLoading}
@@ -125,6 +126,7 @@ export function TeacherDashboardClient() {
         />
         <QueueCard
           title="이의신청"
+          href="/teacher/evidence?tab=appeal"
           emptyText="심사할 이의신청이 없습니다."
           items={queue.data?.appeals ?? null}
           isLoading={queue.isLoading}
@@ -155,6 +157,8 @@ export function TeacherDashboardClient() {
 
 type QueueCardProps = {
   title: string;
+  /** 이 목록이 있는 증빙 심사 탭 */
+  href: string;
   emptyText: string;
   /** 아직 받지 못했으면 null */
   items: SubmissionItem[] | null;
@@ -163,12 +167,12 @@ type QueueCardProps = {
 };
 
 /** 오래 기다린 것부터 몇 건만 보인다. 누르면 바로 심사한다. */
-function QueueCard({ title, emptyText, items, isLoading, onSelect }: QueueCardProps) {
+function QueueCard({ title, href, emptyText, items, isLoading, onSelect }: QueueCardProps) {
   return (
     <Card aria-label={title} className="gap-gutter-sm">
       <CardHeader title={title}>
         <Link
-          href="/teacher/evidence"
+          href={href}
           className="min-h-10 inline-flex items-center font-label text-label-md text-primary hover:underline tabular-nums"
         >
           {items && items.length > LIST_LIMIT ? `${items.length}건 모두 보기` : "증빙 심사로"}

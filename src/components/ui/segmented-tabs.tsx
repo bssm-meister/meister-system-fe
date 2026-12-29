@@ -15,6 +15,8 @@ type SegmentedTabsProps = {
   label: string;
   items: TabItem[];
   defaultIndex?: number;
+  /** 고른 탭을 바깥에서 정할 때 넘긴다. 넘기지 않으면 스스로 기억한다. */
+  selectedIndex?: number;
   /** sm은 탭이 많은 관리자 화면용으로 좌우 여백이 좁다 */
   size?: "sm" | "md" | "lg";
   /**
@@ -46,16 +48,18 @@ export function SegmentedTabs({
   label,
   items,
   defaultIndex = 0,
+  selectedIndex,
   size = "md",
   mobile = "scroll",
   className,
   onChange,
 }: SegmentedTabsProps) {
-  const [selected, setSelected] = useState(defaultIndex);
+  const [ownIndex, setOwnIndex] = useState(defaultIndex);
+  const selected = selectedIndex ?? ownIndex;
   const listRef = useRef<HTMLDivElement>(null);
 
   function select(index: number) {
-    setSelected(index);
+    setOwnIndex(index);
     onChange?.(index);
   }
 
