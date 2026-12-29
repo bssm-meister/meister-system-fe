@@ -35,13 +35,15 @@ test("R7: resolveAuthenticatedDestination은 역할 홈·비밀번호 변경·ne
 
 test("R7: 랜딩, 로그인, 회원가입, 비밀번호 찾기, 공개 네비게이션이 로그인 사용자의 홈 이동을 보장한다", () => {
   const landing = readSource("src/app/(home)/landing.tsx");
-  assert.match(landing, /resolveAuthenticatedDestination/);
+  // 이동은 next를 아는 HomeLogin만 한다. 여기서도 이동시키면 보려던 화면 대신 역할 홈으로 간다.
+  assert.match(landing, /<HomeLogin \/>/);
+  assert.doesNotMatch(landing, /router\.replace/);
   assert.match(landing, /connectionFailed/);
   assert.match(landing, /retryConnection/);
   assert.match(landing, /const ready = !isLoading && !user && !connectionFailed;/);
 
   const homeLogin = readSource("src/app/(home)/home-login.tsx");
-  assert.match(homeLogin, /signedInPath/);
+  assert.match(homeLogin, /router\.replace\(signedInPath\(user, next\)\)/);
   assert.match(homeLogin, /if \(isLoading \|\| !user\) return;/);
 
   const signupForm = readSource("src/app/(auth)/signup/signup-form.tsx");

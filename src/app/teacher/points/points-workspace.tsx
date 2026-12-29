@@ -54,7 +54,10 @@ export function PointsWorkspace() {
   const { open } = useDialog();
   const directory = useStudentDirectory();
   const records = useKeyedLoad(`points:${year}`, () => loadPoints(year));
-  useDataChanged("points", records.reload);
+  useDataChanged("points", () => {
+    records.reload();
+    directory.reload();
+  });
 
   const [mineOnly, setMineOnly] = useState(false);
   const [kindFilter, setKindFilter] = useState<"" | PointType>("");
@@ -119,191 +122,192 @@ export function PointsWorkspace() {
       {directory.error ? (
         <ErrorNotice onRetry={directory.reload}>{`학생 이름을 불러오지 못했습니다. ${directory.error}`}</ErrorNotice>
       ) : null}
-      <div className="flex max-lg:flex-col lg:items-start gap-gutter-md">
-        <div className="flex-1 min-w-0 flex flex-col gap-gutter-sm max-lg:order-last">
-          <div className="flex flex-wrap items-center gap-gutter-sm">
-            <select
-              aria-label="상벌점 구분"
-              className="min-h-10 pl-gutter-md pr-gutter-xl rounded-md border border-outline-variant/60 bg-surface-container-lowest font-label text-label-lg text-on-surface"
-              value={kindFilter}
-              onChange={(event) => setKindFilter(event.target.value as "" | PointType)}
+      <GrantForm directory={directory} />
+      <section aria-labelledby="points-list-title" className="flex flex-col gap-gutter-sm">
+        <h2 id="points-list-title" className="font-headline text-headline-md text-on-surface">
+          상벌점 내역
+        </h2>
+        <div className="flex flex-wrap items-center gap-gutter-sm">
+          <select
+            aria-label="상벌점 구분"
+            className="min-h-10 pl-gutter-md pr-gutter-xl rounded-md border border-outline-variant/60 bg-surface-container-lowest font-label text-label-lg text-on-surface"
+            value={kindFilter}
+            onChange={(event) => setKindFilter(event.target.value as "" | PointType)}
+          >
+            <option value="">상점과 벌점</option>
+            <option value="MERIT">상점만</option>
+            <option value="DEMERIT">벌점만</option>
+          </select>
+          {!isHomeroom ? null : (
+            <Button
+              variant="secondary"
+              size="compact"
+              aria-pressed={mineOnly}
+              onClick={() => setMineOnly((value) => !value)}
+              className="gap-gutter-xs aria-pressed:border-primary/40 aria-pressed:bg-primary-soft aria-pressed:text-primary"
             >
-              <option value="">상점과 벌점</option>
-              <option value="MERIT">상점만</option>
-              <option value="DEMERIT">벌점만</option>
-            </select>
-            {!isHomeroom ? null : (
-              <Button
-                variant="secondary"
-                size="compact"
-                aria-pressed={mineOnly}
-                onClick={() => setMineOnly((value) => !value)}
-                className="gap-gutter-xs aria-pressed:border-primary/40 aria-pressed:bg-primary-soft aria-pressed:text-primary"
-              >
-                <Icon name={mineOnly ? "check" : "person"} className="text-[18px] text-primary" />
-                내가 부여한 내역만
-              </Button>
-            )}
-            <div className="relative flex-1 min-w-[180px]">
-              <Icon
-                name="search"
-                className="text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2"
-              />
-              <input
-                type="search"
-                placeholder="학생·규정 항목·사유 검색"
-                aria-label="학생·규정 항목·사유 검색"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                className="w-full min-h-10 pl-9 pr-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:ring-2 focus:ring-primary/40"
-              />
-            </div>
+              <Icon name={mineOnly ? "check" : "person"} className="text-[18px] text-primary" />
+              내가 부여한 내역만
+            </Button>
+          )}
+          <div className="relative flex-1 min-w-[180px]">
+            <Icon
+              name="search"
+              className="text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2"
+            />
+            <input
+              type="search"
+              placeholder="학생·규정 항목·사유 검색"
+              aria-label="학생·규정 항목·사유 검색"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="w-full min-h-10 pl-9 pr-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:ring-2 focus:ring-primary/40"
+            />
           </div>
-          {records.data?.truncated ? (
-            <p role="note" className="font-body text-body-sm text-on-surface-variant">
-              내역이 너무 많아 일부만 불러왔습니다. 보이지 않는 내역이 있을 수 있습니다.
-            </p>
-          ) : null}
-          {records.data ? (
-            <p role="status" className="font-body text-body-sm text-on-surface-variant tabular-nums">
-              {visible.length}건{range ? ` 중 ${range}` : ""}
-            </p>
-          ) : null}
-          <section aria-label="상벌점 내역">
-            <ul className="flex flex-col gap-gutter-sm lg:hidden">
-              {visible.length === 0 ? (
-                <li>
-                  <EmptyCard>{emptyText}</EmptyCard>
+        </div>
+        {records.data?.truncated ? (
+          <p role="note" className="font-body text-body-sm text-on-surface-variant">
+            내역이 너무 많아 일부만 불러왔습니다. 보이지 않는 내역이 있을 수 있습니다.
+          </p>
+        ) : null}
+        {records.data ? (
+          <p role="status" className="font-body text-body-sm text-on-surface-variant tabular-nums">
+            {visible.length}건{range ? ` 중 ${range}` : ""}
+          </p>
+        ) : null}
+        <div>
+          <ul className="flex flex-col gap-gutter-sm lg:hidden">
+            {visible.length === 0 ? (
+              <li>
+                <EmptyCard>{emptyText}</EmptyCard>
+              </li>
+            ) : null}
+            {rows.map((record) => {
+              const student = directory.labelOf(record.student_id);
+              return (
+                <li
+                  key={record.point_id}
+                  className="rounded-md bg-surface-container-lowest border border-outline-variant/60 p-gutter-md flex flex-col gap-gutter-xs"
+                >
+                  <div className="flex items-start justify-between gap-gutter-sm">
+                    <div className="flex flex-col min-w-0">
+                      <span className="font-title text-title-md text-on-surface tabular-nums">
+                        {student}
+                      </span>
+                      <span className="font-body text-body-md text-on-surface">
+                        {record.rule_name ?? record.reason}
+                      </span>
+                    </div>
+                    <span
+                      className={cn(
+                        "font-title text-title-md tabular-nums shrink-0",
+                        pointTextClass[record.type],
+                      )}
+                    >
+                      {pointLabel[record.type]} {formatPoints(record.type, record.points)}
+                    </span>
+                  </div>
+                  {record.rule_name && record.reason ? (
+                    <p className="font-body text-body-sm text-on-surface-variant">
+                      {record.reason}
+                    </p>
+                  ) : null}
+                  <div className="flex items-center justify-between gap-gutter-sm">
+                    <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                      {formatKstDate(record.occurred_at)} · {record.assigned_by_name ?? "부여 교사 정보 없음"}
+                    </span>
+                    {canEdit(record) ? (
+                      <RecordActions
+                        label={`${student} ${record.rule_name ?? ""}`}
+                        onEdit={() => edit(record)}
+                        onRemove={() => remove(record)}
+                      />
+                    ) : null}
+                  </div>
                 </li>
-              ) : null}
-              {rows.map((record) => {
-                const student = directory.labelOf(record.student_id);
-                return (
-                  <li
-                    key={record.point_id}
-                    className="rounded-md bg-surface-container-lowest border border-outline-variant/60 p-gutter-md flex flex-col gap-gutter-xs"
-                  >
-                    <div className="flex items-start justify-between gap-gutter-sm">
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-title text-title-md text-on-surface tabular-nums">
-                          {student}
-                        </span>
-                        <span className="font-body text-body-md text-on-surface">
-                          {record.rule_name ?? record.reason}
-                        </span>
-                      </div>
-                      <span
+              );
+            })}
+          </ul>
+          <div className="bg-surface-container-lowest rounded-lg overflow-x-auto max-lg:hidden">
+            <table className="w-full border-collapse text-left">
+              <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
+                <tr>
+                  <th scope="col" className={headClass}>
+                    발생일
+                  </th>
+                  <th scope="col" className={headClass}>
+                    학생
+                  </th>
+                  <th scope="col" className={cn(headClass, "w-full")}>
+                    생활규정 항목
+                  </th>
+                  <th scope="col" className={cn(headClass, "text-right")}>
+                    점수
+                  </th>
+                  <th scope="col" className={headClass}>
+                    부여 교사
+                  </th>
+                  <th scope="col" className={headClass}>
+                    <span className="sr-only">작업</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant">
+                {visible.length === 0 ? <EmptyRow colSpan={6}>{emptyText}</EmptyRow> : null}
+                {rows.map((record) => {
+                  const student = directory.labelOf(record.student_id);
+                  return (
+                    <tr key={record.point_id}>
+                      <td className={cn(cellClass, "tabular-nums whitespace-nowrap")}>
+                        {formatKstDate(record.occurred_at)}
+                      </td>
+                      <td
                         className={cn(
-                          "font-title text-title-md tabular-nums shrink-0",
-                          pointTextClass[record.type],
+                          cellClass,
+                          "font-title text-title-md text-on-surface tabular-nums whitespace-nowrap",
                         )}
                       >
-                        {pointLabel[record.type]} {formatPoints(record.type, record.points)}
-                      </span>
-                    </div>
-                    {record.rule_name && record.reason ? (
-                      <p className="font-body text-body-sm text-on-surface-variant">
-                        {record.reason}
-                      </p>
-                    ) : null}
-                    <div className="flex items-center justify-between gap-gutter-sm">
-                      <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                        {formatKstDate(record.occurred_at)} · {record.assigned_by_name ?? "부여 교사 정보 없음"}
-                      </span>
-                      {canEdit(record) ? (
-                        <RecordActions
-                          label={`${student} ${record.rule_name ?? ""}`}
-                          onEdit={() => edit(record)}
-                          onRemove={() => remove(record)}
-                        />
-                      ) : null}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="bg-surface-container-lowest rounded-lg overflow-x-auto max-lg:hidden">
-              <table className="w-full border-collapse text-left">
-                <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
-                  <tr>
-                    <th scope="col" className={headClass}>
-                      발생일
-                    </th>
-                    <th scope="col" className={headClass}>
-                      학생
-                    </th>
-                    <th scope="col" className={cn(headClass, "w-full")}>
-                      생활규정 항목
-                    </th>
-                    <th scope="col" className={cn(headClass, "text-right")}>
-                      점수
-                    </th>
-                    <th scope="col" className={headClass}>
-                      부여 교사
-                    </th>
-                    <th scope="col" className={headClass}>
-                      <span className="sr-only">작업</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant">
-                  {visible.length === 0 ? <EmptyRow colSpan={6}>{emptyText}</EmptyRow> : null}
-                  {rows.map((record) => {
-                    const student = directory.labelOf(record.student_id);
-                    return (
-                      <tr key={record.point_id}>
-                        <td className={cn(cellClass, "tabular-nums whitespace-nowrap")}>
-                          {formatKstDate(record.occurred_at)}
-                        </td>
-                        <td
-                          className={cn(
-                            cellClass,
-                            "font-title text-title-md text-on-surface tabular-nums whitespace-nowrap",
-                          )}
-                        >
-                          {student}
-                        </td>
-                        <td className={cn(cellClass, "text-on-surface")}>
-                          <div>{record.rule_name ?? record.reason}</div>
-                          {record.rule_name && record.reason ? (
-                            <div className="font-body text-body-sm text-on-surface-variant">
-                              {record.reason}
-                            </div>
-                          ) : null}
-                        </td>
-                        <td className={cn(cellClass, "text-right whitespace-nowrap")}>
-                          <Badge tone={pointTone[record.type]} className="tabular-nums">
-                            {pointLabel[record.type]} {formatPoints(record.type, record.points)}
-                          </Badge>
-                        </td>
-                        <td className={cn(cellClass, "whitespace-nowrap")}>
-                          {record.assigned_by_name ?? "—"}
-                        </td>
-                        <td className={cn(cellClass, "text-right whitespace-nowrap")}>
-                          {canEdit(record) ? (
-                            <RecordActions
-                              label={`${student} ${record.rule_name ?? ""}`}
-                              onEdit={() => edit(record)}
-                              onRemove={() => remove(record)}
-                            />
-                          ) : null}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-          <Pagination page={page} totalPages={totalPages} onChange={setPage} />
-          {isAdmin ? null : (
-            <p className="font-body text-body-sm text-on-surface-variant text-pretty">
-              내가 부여한 내역만 수정하거나 삭제할 수 있습니다.
-            </p>
-          )}
+                        {student}
+                      </td>
+                      <td className={cn(cellClass, "text-on-surface")}>
+                        <div>{record.rule_name ?? record.reason}</div>
+                        {record.rule_name && record.reason ? (
+                          <div className="font-body text-body-sm text-on-surface-variant">
+                            {record.reason}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className={cn(cellClass, "text-right whitespace-nowrap")}>
+                        <Badge tone={pointTone[record.type]} className="tabular-nums">
+                          {pointLabel[record.type]} {formatPoints(record.type, record.points)}
+                        </Badge>
+                      </td>
+                      <td className={cn(cellClass, "whitespace-nowrap")}>
+                        {record.assigned_by_name ?? "—"}
+                      </td>
+                      <td className={cn(cellClass, "text-right whitespace-nowrap")}>
+                        {canEdit(record) ? (
+                          <RecordActions
+                            label={`${student} ${record.rule_name ?? ""}`}
+                            onEdit={() => edit(record)}
+                            onRemove={() => remove(record)}
+                          />
+                        ) : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
-        <GrantForm directory={directory} />
-      </div>
+        <Pagination page={page} totalPages={totalPages} onChange={setPage} />
+        {isAdmin ? null : (
+          <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+            내가 부여한 내역만 수정하거나 삭제할 수 있습니다.
+          </p>
+        )}
+      </section>
     </PageMain>
   );
 }

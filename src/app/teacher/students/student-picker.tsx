@@ -1,409 +1,294 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { Icon } from "@/components/ui/icon";
-import { ApiError, useAcademicYear } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import { useLatestRequest } from "@/lib/hooks/use-latest-request";
-import { filterSelectClass } from "./class-filter";
-import {
-  STUDENT_PICKER_PAGE_SIZE,
-  filterStudentOptions,
-  getClassOptionsForGrade,
-  loadStudentPickerServerPage,
-  mergeUniqueStudents,
-  sliceStudentPage,
-  type PickerStudentOption,
-  type StudentOption,
-} from "./students";
+import { filterSelectClass, GradeClassFilter, useGradeClassFilter } from "./class-filter";
+import { filterStudentOptions, groupByClass, type StudentOption } from "./students";
 import type { StudentDirectory } from "./use-student-directory";
 
-export type StudentPickerProps = {
+const checkboxClass = "rounded-xs border-outline-variant text-primary focus:ring-primary";
+
+type StudentPickerProps = {
   directory: StudentDirectory;
   selected: StudentOption[];
   onChange: (students: StudentOption[]) => void;
-  year?: number;
+  /** 순벌점으로도 목록을 좁힐 수 있게 한다. */
+  withDemeritFilter?: boolean;
 };
 
-type ServerPagedState = {
-  items: PickerStudentOption[];
-  page: number;
-  total: number | null;
-  hasMore: boolean;
-  isLoading: boolean;
-  isLoadingMore: boolean;
-  error: string | null;
-};
-
-const INITIAL_SERVER_STATE: ServerPagedState = {
-  items: [],
-  page: 1,
-  total: null,
-  hasMore: false,
-  isLoading: false,
-  isLoadingMore: false,
-  error: null,
-};
-
-/** 전교생 가운데 학년·반 필터와 검색으로 찾아 여러 명을 고르는 입력 */
+/** 전교생 목록을 학년과 반 등으로 좁혀 가며 체크해서 고르는 입력. 고른 학생은 위에 모두 보인다. */
 export function StudentPicker({
   directory,
   selected,
   onChange,
-  year: yearProp,
+  withDemeritFilter = false,
 }: StudentPickerProps) {
   const id = useId();
-  const { year: contextYear, isReady: yearReady } = useAcademicYear();
-  const begin = useLatestRequest();
-  const listRef = useRef<HTMLDivElement>(null);
-
-  const resolvedYear =
-    yearProp ??
-    (directory as StudentDirectory & { year?: number }).year ??
-    (yearReady ? contextYear : 0);
-
-  const [grade, setGrade] = useState<number | null>(null);
-  const [classNo, setClassNo] = useState<number | null>(null);
+  const titleRef = useRef<HTMLSpanElement>(null);
+  const allRef = useRef<HTMLInputElement>(null);
+  const listEndRef = useRef<HTMLSpanElement>(null);
+  const { listRef, holdPosition } = useSteadyList(selected);
+  const classFilter = useGradeClassFilter(directory.students);
+  const [minDemerit, setMinDemerit] = useState(0);
   const [query, setQuery] = useState("");
-  const [debouncedQuery, setDebouncedQuery] = useState("");
-  const [fallbackPageState, setFallbackPageState] = useState<{ key: string; page: number }>({
-    key: "",
-    page: 1,
-  });
-  const [serverState, setServerState] = useState<ServerPagedState>(INITIAL_SERVER_STATE);
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedQuery(query), 150);
-    return () => window.clearTimeout(timer);
-  }, [query]);
-
-  const filterKey = `${resolvedYear}|${grade ?? ""}|${classNo ?? ""}|${debouncedQuery.trim()}`;
-  const fallbackFilterKey = `${resolvedYear}|${grade ?? ""}|${classNo ?? ""}|${query.trim()}`;
-  const fallbackPage = fallbackPageState.key === fallbackFilterKey ? fallbackPageState.page : 1;
-
-  const loadFirstPage = useCallback(async () => {
-    if (resolvedYear <= 0) return;
-    const isCurrent = begin();
-    setServerState((prev) => ({
-      ...prev,
-      items: [],
-      page: 1,
-      total: null,
-      hasMore: false,
-      isLoading: true,
-      isLoadingMore: false,
-      error: null,
-    }));
-    try {
-      const res = await loadStudentPickerServerPage({
-        year: resolvedYear,
-        grade,
-        classNo,
-        query: debouncedQuery,
-        page: 1,
-        size: STUDENT_PICKER_PAGE_SIZE,
-      });
-      if (!isCurrent()) return;
-      setServerState({
-        items: mergeUniqueStudents([], res.items),
-        page: 1,
-        total: res.total,
-        hasMore: res.hasMore,
-        isLoading: false,
-        isLoadingMore: false,
-        error: null,
-      });
-    } catch (err) {
-      if (!isCurrent()) return;
-      setServerState({
-        items: [],
-        page: 1,
-        total: null,
-        hasMore: false,
-        isLoading: false,
-        isLoadingMore: false,
-        error: err instanceof ApiError ? err.message : "학생 목록을 불러오지 못했습니다.",
-      });
-    }
-  }, [begin, classNo, debouncedQuery, grade, resolvedYear]);
-
-  useEffect(() => {
-    if (listRef.current) {
-      listRef.current.scrollTop = 0;
-    }
-    if (resolvedYear > 0) {
-      void Promise.resolve().then(loadFirstPage);
-    }
-  }, [filterKey, loadFirstPage, resolvedYear]);
-
-  const useDirectoryFallback =
-    resolvedYear <= 0 || (serverState.error !== null && directory.students.length > 0);
-
-  const fallbackMatches = filterStudentOptions(directory.students, {
-    grade,
-    classNo,
+  const shown = filterStudentOptions(directory.students, {
+    grade: classFilter.grade,
+    classNo: classFilter.classNo,
+    minDemerit,
     query,
   });
-  const fallbackSlice = sliceStudentPage(fallbackMatches, fallbackPage, STUDENT_PICKER_PAGE_SIZE);
+  const selectedIds = new Set(selected.map((student) => student.student_id));
+  const shownSelected = shown.filter((student) => selectedIds.has(student.student_id)).length;
+  const allShownSelected = shown.length > 0 && shownSelected === shown.length;
 
-  const shown: StudentOption[] = useDirectoryFallback ? fallbackSlice.items : serverState.items;
-  const totalCount = useDirectoryFallback ? fallbackSlice.total : serverState.total;
-  const hasMore = useDirectoryFallback ? fallbackSlice.hasMore : serverState.hasMore;
-  const isInitialLoading = useDirectoryFallback ? directory.isLoading : serverState.isLoading;
-  const isLoadingMore = useDirectoryFallback ? false : serverState.isLoadingMore;
-  const visibleError = useDirectoryFallback
-    ? directory.error
-    : serverState.error ?? (directory.students.length === 0 ? directory.error : null);
+  useLayoutEffect(() => {
+    if (allRef.current) allRef.current.indeterminate = shownSelected > 0 && !allShownSelected;
+  });
 
-  const classOptions = getClassOptionsForGrade(
-    [...directory.students, ...serverState.items],
-    grade,
-  );
-
-  const loadMore = useCallback(async () => {
-    if (useDirectoryFallback) {
-      if (!fallbackSlice.hasMore) return;
-      setFallbackPageState({ key: fallbackFilterKey, page: fallbackPage + 1 });
-      return;
-    }
-    if (
-      resolvedYear <= 0 ||
-      serverState.isLoading ||
-      serverState.isLoadingMore ||
-      !serverState.hasMore
-    ) {
-      return;
-    }
-
-    const isCurrent = begin();
-    const nextPage = serverState.page + 1;
-    setServerState((prev) => ({ ...prev, isLoadingMore: true, error: null }));
-    try {
-      const res = await loadStudentPickerServerPage({
-        year: resolvedYear,
-        grade,
-        classNo,
-        query: debouncedQuery,
-        page: nextPage,
-        size: STUDENT_PICKER_PAGE_SIZE,
-      });
-      if (!isCurrent()) return;
-      setServerState((prev) => {
-        const merged = mergeUniqueStudents(prev.items, res.items);
-        const addedNew = merged.length > prev.items.length;
-        return {
-          items: merged,
-          page: nextPage,
-          total: res.total ?? prev.total,
-          hasMore: addedNew && res.hasMore,
-          isLoading: false,
-          isLoadingMore: false,
-          error: null,
-        };
-      });
-    } catch (err) {
-      if (!isCurrent()) return;
-      setServerState((prev) => ({
-        ...prev,
-        isLoadingMore: false,
-        error: err instanceof ApiError ? err.message : "추가 학생을 불러오지 못했습니다.",
-      }));
-    }
-  }, [
-    begin,
-    classNo,
-    debouncedQuery,
-    fallbackFilterKey,
-    fallbackPage,
-    fallbackSlice.hasMore,
-    grade,
-    resolvedYear,
-    serverState.hasMore,
-    serverState.isLoading,
-    serverState.isLoadingMore,
-    serverState.page,
-    useDirectoryFallback,
-  ]);
-
-  const isSelected = (student: StudentOption) =>
-    selected.some((item) => item.student_id === student.student_id);
-
-  function toggle({ student_id, name, code }: StudentOption) {
+  function setChecked(students: StudentOption[], checked: boolean) {
+    const ids = new Set(students.map((student) => student.student_id));
+    const others = selected.filter((student) => !ids.has(student.student_id));
     onChange(
-      isSelected({ student_id, name, code })
-        ? selected.filter((item) => item.student_id !== student_id)
-        : [...selected, { student_id, name, code }],
+      checked
+        ? [...others, ...students.map(({ student_id, name, code }) => ({ student_id, name, code }))]
+        : others,
     );
   }
 
-  function handleGradeChange(nextGrade: number | null) {
-    setGrade(nextGrade);
-    setClassNo((prevClassNo) => {
-      if (prevClassNo === null || nextGrade === null) return null;
-      const nextClasses = getClassOptionsForGrade(
-        [...directory.students, ...serverState.items],
-        nextGrade,
-      );
-      return nextClasses.includes(prevClassNo) ? prevClassNo : null;
-    });
+  /** 누른 단추가 사라지므로 초점을 제목으로 옮긴다. */
+  function removeSelected(students: StudentOption[]) {
+    setChecked(students, false);
+    titleRef.current?.focus({ preventScroll: true });
   }
 
-  function handleScroll(event: React.UIEvent<HTMLDivElement>) {
-    const el = event.currentTarget;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight <= 24) {
-      void loadMore();
-    }
+  function clearFilters() {
+    classFilter.setGrade(null);
+    setMinDemerit(0);
+    setQuery("");
+  }
+
+  /** Enter가 바깥 폼을 제출하지 않게 한다. 이름으로 한 명만 남았으면 그 학생을 고른다. */
+  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    if (!(event.target instanceof HTMLInputElement)) return;
+    event.preventDefault();
+    if (event.target.type === "search" && shown.length === 1) setChecked(shown, true);
   }
 
   return (
-    <div role="group" aria-labelledby={`${id}-label`} className="flex flex-col gap-gutter-xs">
-      <span
-        id={`${id}-label`}
-        aria-live="polite"
-        className="font-label text-label-md text-on-surface tabular-nums"
-      >
-        대상 학생 {selected.length > 0 ? `${selected.length}명` : "(필수)"}
-      </span>
-      {selected.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-gutter-xs max-h-32 overflow-y-auto">
-          {selected.map((student) => (
-            <button
-              key={student.student_id}
-              type="button"
-              aria-label={`${student.name} ${student.code} 선택 해제`}
-              onClick={() => toggle(student)}
-              className="inline-flex items-center gap-gutter-xs px-gutter-sm min-h-9 rounded-full bg-primary-soft text-primary font-label text-label-md tabular-nums whitespace-nowrap hover:bg-primary/15 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              {student.name} {student.code}
-              <Icon name="close" className="text-[14px]" />
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {visibleError ? (
-        <ErrorNotice onRetry={useDirectoryFallback ? directory.reload : () => void loadFirstPage()}>
-          {visibleError}
-        </ErrorNotice>
-      ) : null}
-      <div className="grid grid-cols-2 gap-gutter-xs">
-        <select
-          aria-label="학년 필터"
-          value={grade ?? ""}
-          onChange={(event) =>
-            handleGradeChange(event.target.value ? Number(event.target.value) : null)
-          }
-          className={cn(filterSelectClass, "w-full min-w-0")}
+    <div
+      role="group"
+      aria-labelledby={`${id}-title`}
+      onKeyDown={handleKeyDown}
+      className="relative min-w-0 flex flex-col gap-gutter-sm"
+    >
+      <div className="flex items-center justify-between gap-gutter-sm min-h-10">
+        <span
+          ref={titleRef}
+          id={`${id}-title`}
+          tabIndex={-1}
+          aria-live="polite"
+          className="font-label text-label-lg text-on-surface tabular-nums focus:outline-hidden"
         >
-          <option value="">전체 학년</option>
-          <option value={1}>1학년</option>
-          <option value={2}>2학년</option>
-          <option value={3}>3학년</option>
-        </select>
-        <select
-          aria-label="반 필터"
-          value={classNo ?? ""}
-          onChange={(event) =>
-            setClassNo(event.target.value ? Number(event.target.value) : null)
-          }
-          className={cn(filterSelectClass, "w-full min-w-0")}
-        >
-          <option value="">전체 반</option>
-          {classOptions.map((c) => (
-            <option key={c} value={c}>
-              {c}반
-            </option>
-          ))}
-        </select>
+          대상 학생 {selected.length > 0 ? `${selected.length}명` : "(필수)"}
+        </span>
+        {selected.length > 0 ? (
+          <Button
+            variant="text"
+            size="compact"
+            label="md"
+            onClick={() => removeSelected(selected)}
+          >
+            모두 해제
+          </Button>
+        ) : null}
       </div>
-      <div className="relative">
-        <Icon
-          name="search"
-          className="text-[18px] text-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-        />
+
+      {selected.length > 0 ? (
+        <ul aria-label="선택한 학생" className="flex flex-wrap gap-x-gutter-md gap-y-gutter-xs">
+          {groupByClass(selected).map(({ label, students }) => (
+            <li key={label} className="flex flex-wrap items-center gap-gutter-xs">
+              <span className="font-label text-label-md text-on-surface-variant whitespace-nowrap">
+                {label}
+              </span>
+              {students.map((student) => (
+                <button
+                  key={student.student_id}
+                  type="button"
+                  aria-label={`${student.name} ${student.code} 선택 해제`}
+                  onClick={() => removeSelected([student])}
+                  className="inline-flex items-center gap-0.5 min-h-8 pl-gutter-sm pr-1.5 rounded-full bg-primary-soft text-primary font-label text-label-md tabular-nums hover:bg-primary/15 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {student.name}
+                  {students.some((other) => other !== student && other.name === student.name)
+                    ? ` ${student.code}`
+                    : null}
+                  <Icon name="close" className="text-[14px]" />
+                </button>
+              ))}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="min-h-8 flex items-center font-body text-body-sm text-on-surface-variant">
+          아래 목록에서 학생을 체크하세요.
+        </p>
+      )}
+
+      {directory.error ? (
+        <ErrorNotice onRetry={directory.reload}>{directory.error}</ErrorNotice>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-gutter-sm">
+        <GradeClassFilter filter={classFilter} className="max-lg:w-full" />
+        {withDemeritFilter ? (
+          <select
+            aria-label="순벌점"
+            value={minDemerit}
+            onChange={(event) => setMinDemerit(Number(event.target.value))}
+            className={cn(filterSelectClass, "max-lg:flex-1")}
+          >
+            <option value={0}>순벌점 전체</option>
+            <option value={10}>순벌점 10점 이상</option>
+            <option value={20}>순벌점 20점 이상</option>
+          </select>
+        ) : null}
         <input
           type="search"
-          aria-label="대상 학생 검색"
-          placeholder="이름 또는 학번 검색"
+          aria-label="이름 또는 학번"
+          placeholder="이름 또는 학번"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            // Enter가 바깥 폼을 제출하지 않게 한다. 한 명만 남았으면 그 학생을 고른다.
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            if (shown.length === 1 && !isSelected(shown[0])) toggle(shown[0]);
-          }}
-          className="w-full min-h-10 pl-10 pr-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+          className="flex-1 min-w-32 min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
       </div>
+
       <div
         ref={listRef}
-        onScroll={handleScroll}
-        className="max-h-52 overflow-y-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest divide-y divide-outline-variant/30"
+        className="rounded-md border border-outline-variant/60 overflow-hidden bg-surface-container-lowest"
       >
-        {isInitialLoading ? (
-          <p className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant">
-            학생 명단을 불러오는 중...
-          </p>
-        ) : shown.length === 0 ? (
-          <p className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant">
-            {visibleError
-              ? "명단을 다시 불러오면 학생을 고를 수 있습니다."
-              : query.trim() || grade !== null || classNo !== null
-                ? "조건에 맞는 학생이 없습니다."
-                : "이 학년도에 등록된 학생이 없습니다."}
-          </p>
+        {shown.length > 0 ? (
+          <>
+            <label className="flex items-center gap-gutter-sm min-h-11 px-gutter-sm border-b border-outline-variant/60 bg-surface-container-low font-label text-label-lg text-on-surface tabular-nums cursor-pointer">
+              <input
+                ref={allRef}
+                type="checkbox"
+                checked={allShownSelected}
+                onChange={() => setChecked(shown, !allShownSelected)}
+                className={checkboxClass}
+              />
+              아래 {shown.length}명 모두 선택
+            </label>
+            <button
+              type="button"
+              onClick={() => listEndRef.current?.focus()}
+              className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:right-2 focus:-mt-10 focus:px-gutter-md focus:py-gutter-xs focus:rounded-sm focus:bg-primary focus:text-on-primary font-label text-label-md"
+            >
+              학생 목록 건너뛰기
+            </button>
+            <div className="max-h-80 overflow-y-auto pb-gutter-xs">
+              {groupByClass(shown).map(({ label, students }) => (
+                <div key={label} role="group" aria-label={label}>
+                  <p
+                    aria-hidden
+                    className="px-gutter-sm pt-gutter-sm font-label text-label-md text-on-surface-variant"
+                  >
+                    {label}
+                  </p>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))]">
+                    {students.map((student) => {
+                      const checked = selectedIds.has(student.student_id);
+                      return (
+                        <label
+                          key={student.student_id}
+                          className={cn(
+                            "flex items-center gap-gutter-sm min-h-11 px-gutter-sm font-body text-body-md text-on-surface cursor-pointer",
+                            checked ? "bg-primary-soft/60" : "hover:bg-surface-container-low",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              holdPosition();
+                              setChecked([student], !checked);
+                            }}
+                            className={checkboxClass}
+                          />
+                          <span className="min-w-0 wrap-anywhere">
+                            {student.name}{" "}
+                            <span className="text-body-sm text-on-surface-variant tabular-nums">
+                              {student.code}
+                            </span>
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
         ) : (
-          shown.map((student) => {
-            const active = isSelected(student);
-            return (
-              <button
-                key={student.student_id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggle(student)}
-                className={cn(
-                  "w-full px-gutter-sm min-h-10 flex items-center justify-between gap-gutter-sm text-left font-body text-body-sm transition-colors duration-state-change",
-                  "focus-visible:outline-2 focus-visible:-outline-offset-2 outline-primary",
-                  active
-                    ? "bg-primary-soft/60 text-primary"
-                    : "text-on-surface hover:bg-surface-container-low",
-                )}
-              >
-                <span className="truncate tabular-nums">
-                  {student.name} {student.code}
-                </span>
-                <Icon name={active ? "check" : "add"} className="text-[16px] text-primary shrink-0" />
-              </button>
-            );
-          })
+          <div className="min-h-24 p-gutter-md flex flex-col items-center justify-center gap-gutter-xs font-body text-body-md text-on-surface-variant text-center">
+            {directory.isLoading ? (
+              <p>학생 명단을 불러오는 중...</p>
+            ) : directory.students.length > 0 ? (
+              <>
+                <p>조건에 맞는 학생이 없습니다.</p>
+                <Button variant="text" size="compact" label="md" onClick={clearFilters}>
+                  조건 지우기
+                </Button>
+              </>
+            ) : (
+              <p>
+                {directory.error
+                  ? "명단을 다시 불러오면 학생을 고를 수 있습니다."
+                  : "이 학년도에 등록된 학생이 없습니다."}
+              </p>
+            )}
+          </div>
         )}
       </div>
-      {!isInitialLoading && (shown.length > 0 || hasMore) ? (
-        <div className="flex items-center justify-between gap-gutter-sm">
-          <span
-            aria-live="polite"
-            className="font-body text-body-sm text-on-surface-variant tabular-nums"
-          >
-            {totalCount !== null
-              ? `총 ${totalCount}명 중 ${shown.length}명 표시`
-              : `${shown.length}명 표시`}
-          </span>
-          {hasMore ? (
-            <Button
-              type="button"
-              variant="text"
-              size="compact"
-              label="md"
-              disabled={isLoadingMore}
-              onClick={() => void loadMore()}
-            >
-              {isLoadingMore ? "불러오는 중..." : "더 불러오기"}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <span ref={listEndRef} tabIndex={-1} className="sr-only">
+        학생 목록 끝
+      </span>
     </div>
   );
+}
+
+/**
+ * 고른 학생이 위에 한 줄 늘 때마다 목록이 밀리면 다음 학생을 잘못 누르게 된다.
+ * 늘어난 만큼 화면을 내려, 누르던 목록이 제자리에 있게 한다.
+ */
+function useSteadyList(selected: StudentOption[]) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const topBefore = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const before = topBefore.current;
+    topBefore.current = null;
+    if (!list || before === null) return;
+    const moved = list.getBoundingClientRect().top - before;
+    if (moved !== 0) scrollAreaOf(list)?.scrollBy({ top: moved, behavior: "instant" });
+  }, [selected]);
+
+  function holdPosition() {
+    topBefore.current = listRef.current?.getBoundingClientRect().top ?? null;
+  }
+
+  return { listRef, holdPosition };
+}
+
+/** 이 요소를 담아 스크롤되는 곳. 다이얼로그 안이면 다이얼로그, 아니면 화면 전체 */
+function scrollAreaOf(element: Element): Element | null {
+  for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return document.scrollingElement;
 }
