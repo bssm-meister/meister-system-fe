@@ -34,6 +34,10 @@ export default function EmailChangeDialog() {
       setErrorMessage("새 이메일 주소를 입력해 주세요.");
       return;
     }
+    if (trimmedEmail.length < 5 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setErrorMessage("올바른 이메일 주소(5자 이상)를 입력해 주세요.");
+      return;
+    }
     if (user?.email && trimmedEmail === user.email.trim().toLowerCase()) {
       setErrorMessage("현재 사용 중인 이메일과 다른 주소를 입력해 주세요.");
       return;
@@ -107,7 +111,12 @@ export default function EmailChangeDialog() {
         descriptionId="email-change-desc"
         description="현재 비밀번호 확인 후 새 이메일로 6자리 인증번호를 받아 변경합니다."
       />
-      <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md" aria-busy={isSending}>
+      <form
+        noValidate
+        onSubmit={handleSubmit}
+        className="flex flex-col gap-gutter-md"
+        aria-busy={isSending}
+      >
         {errorMessage ? (
           <div
             role="alert"
