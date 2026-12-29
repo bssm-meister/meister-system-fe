@@ -170,17 +170,14 @@ function AdminDashboardContent() {
             <Icon name="error" className="text-[18px] shrink-0" />
             <span className="truncate">{error}</span>
           </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            label="md"
-            pill
+          <button
+            type="button"
             onClick={() => void loadData()}
-            className="shrink-0 gap-1.5 px-gutter-md border-error/25 text-error hover:bg-error/10"
+            className="inline-flex items-center justify-center gap-1.5 shrink-0 min-h-9 px-gutter-md rounded-full border border-error/25 bg-error/10 hover:bg-error/15 text-error font-label text-label-md whitespace-nowrap transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-error"
           >
             <Icon name="refresh" className="text-[16px]" />
             다시 시도
-          </Button>
+          </button>
         </div>
       ) : null}
 
