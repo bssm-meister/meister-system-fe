@@ -62,8 +62,8 @@ export type RejectSubmissionInput = {
 };
 
 export type UpdateScoreInput = {
-  granted_score: number;
-  reason?: string;
+  score: number;
+  reason: string;
   version: number;
 };
 
