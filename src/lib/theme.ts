@@ -1,19 +1,42 @@
-export type Theme = "light" | "dark";
+export type Theme = "system" | "light" | "dark";
 
 const STORAGE_KEY = "theme";
 const CHANGE_EVENT = "themechange";
 
-/** 첫 화면이 그려지기 전에 저장된 테마를 입히는 스크립트 */
-export const themeScript = `try{var t=localStorage.getItem("${STORAGE_KEY}");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}`;
+/** 첫 화면부터 모든 경로에 적용한다. 사용자 선택과 실제 표시 색상을 구분한다. */
+export const themeScript = `
+(() => {
+  const root = document.documentElement;
+  const dark = window.matchMedia("(prefers-color-scheme: dark)");
+  function apply() {
+    const choice = root.dataset.themePreference;
+    const system = dark.matches ? "dark" : "light";
+    root.dataset.theme = choice === "system" ? system : choice;
+  }
+  function restore() {
+    let saved;
+    try { saved = localStorage.getItem("${STORAGE_KEY}"); } catch {}
+    root.dataset.themePreference = saved === "light" || saved === "dark" ? saved : "system";
+    window.dispatchEvent(new Event("${CHANGE_EVENT}"));
+  }
+  window.addEventListener("${CHANGE_EVENT}", apply);
+  restore();
+  dark.addEventListener("change", apply);
+  window.addEventListener("storage", (event) => {
+    if (event.key === "${STORAGE_KEY}" || event.key === null) restore();
+  });
+})();`;
 
 export function getTheme(): Theme {
-  return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+  const choice = document.documentElement.dataset.themePreference;
+  return choice === "light" || choice === "dark" ? choice : "system";
 }
 
 export function setTheme(theme: Theme) {
-  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.themePreference = theme;
   try {
-    localStorage.setItem(STORAGE_KEY, theme);
+    if (theme === "system") localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, theme);
   } catch {
     // 저장소를 쓸 수 없으면 이번 화면에만 적용한다.
   }

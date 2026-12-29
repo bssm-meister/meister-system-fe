@@ -123,7 +123,7 @@ export function MyPage({ role }: { role: Role }) {
               action={{ label: "비밀번호 변경", dialog: "password-change" }}
             />
             {affiliation ? <Row {...affiliation} /> : null}
-            <Row label="다크 모드" value="어두운 화면으로 보기" control={<ThemeSwitch />} />
+            <Row label="화면 테마" value="시스템 설정은 기기의 화면 모드를 따릅니다" control={<ThemeSwitch />} />
           </div>
           {/* 데스크톱은 사이드바에 로그아웃이 있다 */}
           <div className="pt-gutter-sm border-t border-outline-variant/40 flex justify-end lg:hidden">
