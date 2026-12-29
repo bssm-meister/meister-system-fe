@@ -62,7 +62,7 @@ export function getSubmissionRound(logs: SubmissionLogView[]): number {
 
 const statusLogLabels: Record<number, string> = {
   1: "제출",
-  2: "검토 시작",
+  2: "심사 시작",
   3: "인정완료",
   4: "반려",
   5: "보완 요청",

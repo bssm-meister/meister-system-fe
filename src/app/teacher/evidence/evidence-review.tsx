@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { formatKstDate, formatScore, submissionStatusTone } from "@/lib/certification";
+import {
+  formatKstDate,
+  formatScore,
+  submissionStatusText,
+  submissionStatusTone,
+} from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import type { CommitteeConfirmData } from "@/components/dialogs/committee-confirm-dialog";
@@ -189,8 +194,11 @@ export function EvidenceReview() {
                   title={submissionTitle(submission)}
                   caption={`${submission.student_name} · ${submission.area_name} · ${formatKstDate(submission.created_at)}`}
                   trailing={
-                    <Badge tone={submissionStatusTone(submission.status_code, submission.status)} size="sm">
-                      {submission.status}
+                    <Badge
+                      tone={submissionStatusTone(submission.status_code, submission.status)}
+                      size="sm"
+                    >
+                      {submissionStatusText(submission.status_code, submission.status)}
                     </Badge>
                   }
                   onSelect={() => openReview(submission)}
@@ -287,7 +295,7 @@ export function EvidenceReview() {
                     )}
                     <td className={cn(cellClass, "whitespace-nowrap")}>
                       <Badge tone={submissionStatusTone(submission.status_code, submission.status)}>
-                        {submission.status}
+                        {submissionStatusText(submission.status_code, submission.status)}
                       </Badge>
                     </td>
                   </SelectableRow>

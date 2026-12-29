@@ -41,25 +41,26 @@ export function toScoringTypeCode(value: number | string | undefined | null): Sc
 }
 
 export const SCORING_TYPE_LABELS: Record<ScoringTypeCode, string> = {
-  1: "고정 배점",
-  2: "단계적 감쇠 배점",
-  3: "구간·등급표 환산",
-  4: "시간 비례 누적",
-  5: "건수·횟수 기준",
-  6: "가중 합산",
-  7: "백분위 상대평가",
-  8: "교사 정성 루브릭",
+  1: "정해진 점수",
+  2: "여러 건 내면 갈수록 적게",
+  3: "구간표로 환산",
+  4: "시간만큼 더하기",
+  5: "건수만큼 더하기·빼기",
+  6: "비중을 곱해 합산",
+  7: "석차 백분위로 환산",
+  8: "교사가 등급으로 평가",
 };
 
+/** 고른 유형이 점수를 어떻게 매기는지 예를 들어 적는다. */
 export const SCORING_TYPE_DESCRIPTIONS: Record<ScoringTypeCode, string> = {
-  1: "제출 항목에 사전에 정해진 고정 점수를 부여합니다.",
-  2: "다건 제출 시 상위 점수부터 회차별 감쇠 비율을 곱해 합산합니다.",
-  3: "입력 수치(점수·실적)가 속한 구간에 따라 점수를 환산합니다.",
-  4: "누적 활동 시간에 시간당 배점을 곱해 상한 점수까지 계산합니다.",
-  5: "제출 건수에 따라 가산하거나 기준 점수에서 감점합니다.",
-  6: "항목별 또는 제출 순서별 가중치를 곱해 합산합니다.",
-  7: "학생의 백분위 순위에 따라 상대평가 점수를 부여합니다.",
-  8: "교사가 정성 등급(예: 상/중/하)을 선택해 점수를 부여합니다.",
+  1: "인정되면 언제나 같은 점수를 줍니다. 예: 자격증을 따면 10점",
+  2: "점수가 높은 것부터 차례로 비율을 줄여 더합니다. 예: 10점짜리 3건을 100%·50%·25%로 반영하면 10 + 5 + 2.5 = 17.5점",
+  3: "성적이나 실적이 들어가는 구간의 점수를 줍니다. 예: 80~89점이면 은상 28점",
+  4: "활동 시간에 시간당 점수를 곱합니다. 예: 시간당 2점이면 5시간에 10점",
+  5: "한 건마다 점수를 더하거나, 기준 점수에서 한 건마다 뺍니다. 예: 기준 20점에서 지각 1회마다 2점씩 빼기",
+  6: "점수마다 비중을 곱해 더합니다. 예: 필기 80점 × 0.4 + 실기 90점 × 0.6 = 86점",
+  7: "학생들 사이의 순위로 점수를 줍니다. 예: 상위 10% 안이면 100점, 30% 안이면 80점",
+  8: "교사가 상·중·하 같은 등급을 고르면 등급에 정해 둔 점수를 줍니다. 예: 상 20점, 중 12점, 하 6점",
 };
 
 export function toScoringTypeLabel(value: number | string | undefined | null): string {
@@ -389,7 +390,7 @@ export function validateRuleConfigDraft(
   if (scoringType === 8) {
     const active = draft.rubricRows.filter((r) => r.level.trim() || r.score.trim());
     if (active.length === 0) {
-      return "루브릭 등급을 1개 이상 추가하세요.";
+      return "등급을 1개 이상 추가하세요.";
     }
     for (let i = 0; i < active.length; i += 1) {
       if (!active[i].level.trim()) return `등급 ${i + 1}의 등급명을 입력하세요.`;
@@ -523,7 +524,7 @@ export function summarizeRuleConfig(
   }
   if (scoringType === 2) {
     const rates = formatRates(cfg);
-    return rates ? `회차 ${rates}%` : "";
+    return rates ? `높은 점수부터 ${rates}% 반영` : "";
   }
   if (scoringType === 3) {
     return summarizeRows(
@@ -553,7 +554,7 @@ export function summarizeRuleConfig(
     if (w && typeof w === "object" && !Array.isArray(w)) {
       const entries = Object.entries(w as Record<string, unknown>);
       if (entries.length > 0) {
-        return entries.map(([k, v]) => `${k} ${Number(v)}`).join(" · ");
+        return `비중 ${entries.map(([k, v]) => `${k} ${Number(v)}`).join(" · ")}`;
       }
     }
     if (Array.isArray(w) && w.length > 0) {

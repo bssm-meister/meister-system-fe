@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { formatKstDate, submissionStatusTone } from "@/lib/certification";
+import { formatKstDate, submissionStatusText, submissionStatusTone } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { useDialog } from "@/components/dialogs/dialog-provider";
@@ -199,7 +199,7 @@ function QueueCard({ title, emptyText, items, isLoading, onSelect }: QueueCardPr
                   </span>
                 </span>
                 <Badge tone={submissionStatusTone(item.status_code, item.status)} size="sm">
-                  {item.status}
+                  {submissionStatusText(item.status_code, item.status)}
                 </Badge>
               </button>
             </li>

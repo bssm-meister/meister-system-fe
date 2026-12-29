@@ -9,7 +9,7 @@ import { ApiError, downloadWithTicket, submissionsApi } from "@/lib/api";
 import type { StudentSubmissionRow } from "@/lib/api/endpoints/student";
 import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { cn } from "@/lib/cn";
-import { formatKstDate, formatKstDateTime, submissionStatusTone } from "@/lib/certification";
+import { formatKstDate, formatKstDateTime, submissionStatusText, submissionStatusTone } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import type { KeyedLoad } from "@/lib/hooks/use-keyed-load";
 import {
@@ -47,7 +47,7 @@ export function EvidenceDetailPanel({ evidence }: { evidence: StudentSubmissionR
             tone={submissionStatusTone(statusCode, status)}
             className="shrink-0 whitespace-nowrap mt-1"
           >
-            {status}
+            {submissionStatusText(statusCode, status)}
           </Badge>
         </div>
         <EvidenceDetailBody evidence={evidence} load={load} />

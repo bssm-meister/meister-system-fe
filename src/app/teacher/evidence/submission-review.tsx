@@ -1,7 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
-import { formatKstDate, formatScore, submissionStatusTone } from "@/lib/certification";
+import {
+  formatKstDate,
+  formatScore,
+  submissionStatusText,
+  submissionStatusTone,
+} from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import type { AppealReviewData } from "@/components/dialogs/appeal-review-dialog";
@@ -79,7 +84,9 @@ export function SubmissionReview({
   return (
     <div className="flex flex-col gap-gutter-md">
       <div className="flex flex-wrap items-center gap-gutter-xs">
-        <Badge tone={submissionStatusTone(statusCode, status)}>{status}</Badge>
+        <Badge tone={submissionStatusTone(statusCode, status)}>
+          {submissionStatusText(statusCode, status)}
+        </Badge>
         <span className="font-label text-label-md text-on-surface-variant">
           {submission.area_name} · {submission.item_name ?? "항목 미지정"}
         </span>

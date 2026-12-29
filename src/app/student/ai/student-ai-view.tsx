@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { aiApi, ApiError, studentApi, useAcademicYear, useAuth, volunteerApi } from "@/lib/api";
 import type { StudentRecommendationsResult } from "@/lib/api/endpoints/ai";
-import { certStatusTone, formatHours, formatScore } from "@/lib/certification";
+import { certStatusText, certStatusTone, formatHours, formatScore } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 
@@ -94,7 +94,7 @@ function StatusSummary({ studentId, year }: { studentId: number; year: number })
               </SummaryRow>
               <SummaryRow label="인증 상태">
                 <Badge tone={certStatusTone(status.data.cert_status)} size="sm">
-                  {status.data.cert_status}
+                  {certStatusText(status.data.cert_status)}
                 </Badge>
               </SummaryRow>
               <SummaryRow label="미달 영역">

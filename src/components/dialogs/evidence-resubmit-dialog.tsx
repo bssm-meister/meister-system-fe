@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { canResubmitEvidence } from "@/app/student/evidence/evidences";
 import { useSubmissionDetail } from "@/app/student/evidence/use-submissions";
+import { submissionStatusText } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { SubmittedDialog } from "@/components/dialogs/submitted-dialog";
 import { uploadHint, uploadSizeError } from "@/lib/upload-limit";
@@ -174,7 +175,7 @@ function ResubmitForm({
         ) : null}
         {!canResubmit ? (
           <p className="font-body text-body-md text-on-surface">
-            지금은 ‘{detail.status}’ 상태라 다시 제출할 수 없습니다.
+            지금은 ‘{submissionStatusText(detail.status_code, detail.status)}’ 상태라 다시 제출할 수 없습니다.
           </p>
         ) : null}
         <div className="grid md:grid-cols-3 gap-gutter-md">

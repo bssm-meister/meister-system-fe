@@ -3,10 +3,12 @@
 import { useId, useState } from "react";
 import Link from "next/link";
 import {
+  certStatusText,
   certStatusTone,
   formatHours,
   formatKstDate,
   formatScore,
+  submissionStatusText,
   submissionStatusTone,
 } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
@@ -434,7 +436,7 @@ function StudentDetail({ studentId }: { studentId: number }) {
                   </span>
                 ) : null}
                 <Badge tone={submissionStatusTone(row.status_code, row.status)} size="sm">
-                  {row.status}
+                  {submissionStatusText(row.status_code, row.status)}
                 </Badge>
                 {row.status_code === 3 ? (
                   <>
@@ -514,7 +516,7 @@ function CumulativeCard({ studentId, goal }: { studentId: number; goal?: number 
   return (
     <Card aria-label="3년 누적" className="gap-gutter-sm">
       <CardHeader title="3년 누적">
-        {status ? <Badge tone={certStatusTone(status)}>{status}</Badge> : null}
+        {status ? <Badge tone={certStatusTone(status)}>{certStatusText(status)}</Badge> : null}
       </CardHeader>
       {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
       {isLoading ? (

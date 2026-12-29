@@ -12,7 +12,7 @@ import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
 import { useAcademicYear, useAuth } from "@/lib/api";
 import type { StudentSubmissionRow } from "@/lib/api/endpoints/student";
 import { cn } from "@/lib/cn";
-import { formatKstDate, formatScore, submissionStatusTone } from "@/lib/certification";
+import { formatKstDate, formatScore, submissionStatusText, submissionStatusTone } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { EvidenceDetailPanel } from "./evidence-detail";
 import {
@@ -27,7 +27,7 @@ import { useSubmissions } from "./use-submissions";
 
 const statusTabs: Array<{ label: string; codes?: number[] }> = [
   { label: "전체" },
-  { label: "제출완료·검토중", codes: [1, 2] },
+  { label: "심사 대기·심사 중", codes: [1, 2] },
   { label: "인정완료", codes: [3, 7, 8] },
   { label: "반려·보완요청", codes: [4, 5] },
   { label: "이의신청", codes: [6] },
@@ -171,7 +171,7 @@ export function EvidenceBrowser() {
                         </td>
                         <td className="px-gutter-md py-gutter-sm whitespace-nowrap">
                           <Badge tone={submissionStatusTone(evidence.status_code, evidence.status)}>
-                            {evidence.status}
+                            {submissionStatusText(evidence.status_code, evidence.status)}
                           </Badge>
                         </td>
                         <td className="pr-gutter-sm py-gutter-sm text-right whitespace-nowrap">
@@ -205,7 +205,7 @@ export function EvidenceBrowser() {
                         tone={submissionStatusTone(evidence.status_code, evidence.status)}
                         size="sm"
                       >
-                        {evidence.status}
+                        {submissionStatusText(evidence.status_code, evidence.status)}
                       </Badge>
                     }
                     onSelect={() => showDetail(evidence)}

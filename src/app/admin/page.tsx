@@ -191,7 +191,7 @@ export default function AdminDashboardPage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm">
               <KpiCard label="재적 학생" value={totalStudents} />
               <KpiCard label="인증 가능" value={certifiable} valueClass="text-primary" />
-              <KpiCard label="검토중" value={overview.data.reviewing_count} />
+              <KpiCard label="판정 전" value={overview.data.reviewing_count} />
               <KpiCard
                 label="보완 필요"
                 value={overview.data.unmet_count}
