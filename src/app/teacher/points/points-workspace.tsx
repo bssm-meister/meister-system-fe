@@ -54,7 +54,10 @@ export function PointsWorkspace() {
   const { open } = useDialog();
   const directory = useStudentDirectory();
   const records = useKeyedLoad(`points:${year}`, () => loadPoints(year));
-  useDataChanged("points", records.reload);
+  useDataChanged("points", () => {
+    records.reload();
+    directory.reload();
+  });
 
   const [mineOnly, setMineOnly] = useState(false);
   const [kindFilter, setKindFilter] = useState<"" | PointType>("");

@@ -112,7 +112,6 @@ export function usePointsGrant(
   }
 
   return {
-    year,
     rules,
     rule,
     students,
@@ -158,7 +157,7 @@ export function PointsGrantFields({
           directory={directory}
           selected={grant.students}
           onChange={grant.setStudents}
-          year={grant.year}
+          withDemeritFilter
         />
         {rules.error ? <ErrorNotice onRetry={rules.reload}>{rules.error}</ErrorNotice> : null}
         <Field label="생활규정 항목 (필수)" htmlFor={`${id}-rule`}>
