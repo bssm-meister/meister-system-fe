@@ -157,22 +157,6 @@ export function Landing() {
               <p className="mt-3 font-body text-[1.0625rem] leading-relaxed text-on-surface-variant text-balance break-keep">
                 자격증, 대회, 프로젝트 같은 활동의 증빙을 내면 심사를 거쳐 영역별 점수로 인정받습니다.
               </p>
-              <div className="mt-7 flex items-center gap-gutter-sm">
-                <Link
-                  href={loginPath()}
-                  onNavigate={openLogin}
-                  aria-haspopup="dialog"
-                  className={buttonClass({ size: "lg" })}
-                >
-                  로그인
-                </Link>
-                <Link
-                  href="/signup"
-                  className={buttonClass({ variant: "secondary", size: "lg" })}
-                >
-                  회원가입
-                </Link>
-              </div>
             </div>
           </section>
 
