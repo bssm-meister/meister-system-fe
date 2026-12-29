@@ -9,16 +9,11 @@ function readFe(relPath: string): string {
   return fs.readFileSync(path.join(feRoot, relPath), "utf8");
 }
 
-test("알림 버튼은 마이페이지 이동 대신 notifications 팝업을 연다", () => {
+test("알림 버튼은 마이페이지 이동 대신 종 아이콘 아래 비차단 팝오버를 연다", () => {
   const linkSource = readFe("src/components/shell/notification-link.tsx");
   assert.doesNotMatch(linkSource, /mypage#notifications/);
-  assert.match(linkSource, /open\("notifications",\s*\{\s*data:\s*\{\s*role\s*\}\s*\}\)/);
-
-  const registrySource = readFe("src/components/dialogs/registry.ts");
-  assert.match(registrySource, /notifications:\s*dynamic\(\(\)\s*=>\s*import\("\.\/notifications-dialog"\)\)/);
-
-  const dialogSource = readFe("src/components/dialogs/notifications-dialog.tsx");
-  assert.match(dialogSource, /<NotificationList\s+role=\{data\.role\}\s+showHeader=\{false\}\s+onNavigate=\{close\}/);
+  assert.doesNotMatch(linkSource, /open\("notifications"/);
+  assert.match(linkSource, /<NotificationList\s+role=\{role\}\s+showHeader=\{false\}\s+onNavigate=\{/);
 });
 
 test("학생 학반번호 수정 다이얼로그와 사용자 상세 버튼이 연결되어 있다", () => {
