@@ -38,7 +38,6 @@ export const dialogRegistry = {
   "roles-edit": dynamic(() => import("./roles-edit-dialog")),
   "rule-edit": dynamic(() => import("./rule-edit-dialog")),
   "score-recalculate": dynamic(() => import("./score-recalculate-dialog")),
-  "session-expired": dynamic(() => import("./session-expired-dialog")),
   "stats-export": dynamic(() => import("./stats-export-dialog")),
   "student-create": dynamic(() => import("./student-create-dialog")),
   "submission-excel-import": dynamic(() => import("./submission-excel-import-dialog")),

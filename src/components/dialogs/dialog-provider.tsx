@@ -4,12 +4,10 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
-import { useAuth } from "@/lib/api/auth-store";
 import { ApiError } from "@/lib/api/client";
 import { dialogRegistry, type DialogId } from "./registry";
 
@@ -76,22 +74,6 @@ function toErrorMessage(err: unknown): string {
   if (err instanceof ApiError) return err.message;
   if (err instanceof Error && err.message.trim()) return err.message;
   return "요청 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.";
-}
-
-function SessionExpiredWatcher({
-  currentId,
-  open,
-}: {
-  currentId: DialogId | null;
-  open: (id: DialogId, options?: OpenOptions) => void;
-}) {
-  const { sessionExpired } = useAuth();
-  useEffect(() => {
-    if (sessionExpired && currentId !== "session-expired") {
-      open("session-expired");
-    }
-  }, [sessionExpired, currentId, open]);
-  return null;
 }
 
 export function DialogProvider({ children }: { children: React.ReactNode }) {
@@ -171,7 +153,6 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <DialogContext value={value}>
-      <SessionExpiredWatcher currentId={current?.id ?? null} open={open} />
       {children}
       {Current ? <Current key={current?.id} /> : null}
     </DialogContext>
