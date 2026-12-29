@@ -45,7 +45,7 @@ export type TempItemInput = {
   target_grade?: number | null;
 };
 
-/** BE-2: PERCENT 레거시 + RAW_SCORE 확장 급간 입력 */
+/** 급간은 백분율(PERCENT)이나 원점수(RAW_SCORE)로 보낸다 */
 export type ThresholdInput = {
   area_id: number;
   grade: number;
@@ -208,9 +208,6 @@ export const criteriaApi = {
 
   updateItem: (itemId: number, body: Partial<AreaItemInput>) =>
     apiPatch<CriteriaItem>(`/criteria/items/${itemId}`, body),
-
-  deactivateItem: (itemId: number) =>
-    apiDelete<unknown>(`/criteria/items/${itemId}`),
 
   createTemporaryItem: (body: TempItemInput) =>
     apiPost<CriteriaItem>("/criteria/items/temporary", body),

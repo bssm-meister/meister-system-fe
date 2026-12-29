@@ -34,7 +34,7 @@ export default function AreaEditDialog() {
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
     if (!data.areaId) {
-      setError("수정할 영역 ID가 없습니다. 영역 목록에서 영역을 선택해 열어 주세요.");
+      setError("수정할 영역을 찾지 못했습니다. 목록에서 영역을 다시 골라 주세요.");
       return;
     }
     const trimmedName = name.trim();
@@ -55,7 +55,7 @@ export default function AreaEditDialog() {
 
     if (maxScore.trim() !== "") {
       const parsedMax = parseNormalizedNumber(maxScore);
-      if (parsedMax === null || parsedMax < 0 || parsedMax > 9999.99) {
+      if (!Number.isFinite(parsedMax) || parsedMax < 0 || parsedMax > 9999.99) {
         setError("만점은 0 ~ 9999.99 범위여야 합니다.");
         return;
       }
@@ -64,7 +64,7 @@ export default function AreaEditDialog() {
 
     if (ratioPct.trim() !== "") {
       const parsedRatio = parseNormalizedNumber(ratioPct);
-      if (parsedRatio === null || parsedRatio < 0 || parsedRatio > 100) {
+      if (!Number.isFinite(parsedRatio) || parsedRatio < 0 || parsedRatio > 100) {
         setError("비율(%)은 0 ~ 100 범위여야 합니다.");
         return;
       }
@@ -83,9 +83,7 @@ export default function AreaEditDialog() {
       close();
     } catch (err) {
       setError(
-        err instanceof ApiError || err instanceof Error
-          ? err.message
-          : "영역 정보 저장 중 오류가 발생했습니다.",
+        err instanceof ApiError ? err.message : "영역 정보 저장 중 오류가 발생했습니다.",
       );
     } finally {
       setIsSubmitting(false);
@@ -96,13 +94,14 @@ export default function AreaEditDialog() {
     <DialogFrame
       labelledBy="area-edit-title"
       describedBy="area-edit-desc"
+      busy={isSubmitting}
       className="max-w-[560px]"
     >
       <DialogHeader
         titleId="area-edit-title"
         title="영역 정보 수정"
         descriptionId="area-edit-desc"
-        description="인증 영역의 명칭과 만점·비율(%)을 수정합니다"
+        description="인증 영역의 이름과 만점·비율을 수정합니다"
       />
       <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
         {error ? (
@@ -151,11 +150,11 @@ export default function AreaEditDialog() {
             </div>
             <div className="flex flex-col gap-gutter-xs">
               <label htmlFor="area-ratio" className="font-label text-label-md text-on-surface">
-                비율 (ratio_pct, %)
+                비율 (%)
               </label>
               <input
                 id="area-ratio"
-                name="ratio_pct"
+                name="ratio"
                 type="number"
                 min={0}
                 max={100}

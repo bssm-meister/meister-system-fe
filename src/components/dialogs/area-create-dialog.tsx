@@ -37,13 +37,13 @@ export default function AreaCreateDialog() {
     }
 
     const parsedMax = parseNormalizedNumber(maxScore);
-    if (parsedMax === null || parsedMax <= 0 || parsedMax > 999.99) {
+    if (!Number.isFinite(parsedMax) || parsedMax <= 0 || parsedMax > 999.99) {
       setError("만점은 0 초과 ~ 999.99 이하 숫자여야 합니다.");
       return;
     }
 
     const parsedRatio = ratioPct.trim() === "" ? 0 : parseNormalizedNumber(ratioPct);
-    if (parsedRatio === null || parsedRatio < 0 || parsedRatio > 100) {
+    if (!Number.isFinite(parsedRatio) || parsedRatio < 0 || parsedRatio > 100) {
       setError("비율(%)은 0 ~ 100 범위여야 합니다.");
       return;
     }
@@ -74,9 +74,7 @@ export default function AreaCreateDialog() {
       close();
     } catch (err) {
       setError(
-        err instanceof ApiError || err instanceof Error
-          ? err.message
-          : "인증 영역 추가 중 오류가 발생했습니다.",
+        err instanceof ApiError ? err.message : "인증 영역 추가 중 오류가 발생했습니다.",
       );
     } finally {
       setIsSubmitting(false);
@@ -87,13 +85,14 @@ export default function AreaCreateDialog() {
     <DialogFrame
       labelledBy="area-create-title"
       describedBy="area-create-desc"
+      busy={isSubmitting}
       className="max-w-[560px]"
     >
       <DialogHeader
         titleId="area-create-title"
         title="인증 영역 추가"
         descriptionId="area-create-desc"
-        description={`${activeYear}학년도 인증 영역을 새로 생성합니다`}
+        description={`${activeYear}학년도 인증 영역을 새로 만듭니다`}
       />
       <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
         {error ? (
@@ -134,7 +133,7 @@ export default function AreaCreateDialog() {
                 onChange={(event) => setGrade(Number(event.target.value))}
                 className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
               >
-                <option value={0}>전체 학년 (0)</option>
+                <option value={0}>전체 학년</option>
                 <option value={1}>1학년</option>
                 <option value={2}>2학년</option>
                 <option value={3}>3학년</option>
@@ -213,8 +212,8 @@ export default function AreaCreateDialog() {
           <div className="rounded-md bg-surface-container-low/80 px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
             <Icon name="info" className="text-[18px] text-on-surface-variant mt-0.5 shrink-0" />
             <p className="font-body text-body-sm text-on-surface-variant text-pretty">
-              영역을 만든 뒤 세부 평가 항목을 추가할 수 있습니다. 영역 비율(%) 합계는 필요 시
-              추후 일괄 조정하세요.
+              영역을 만든 뒤 세부 평가 항목을 추가합니다. 비율의 합이 100%가 되도록 &lsquo;영역 비율
+              일괄 수정&rsquo;에서 맞추세요.
             </p>
           </div>
           <DialogFooter>

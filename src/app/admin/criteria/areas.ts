@@ -12,9 +12,7 @@ export const SCORING_TYPE_BY_CODE = {
 export type ScoringTypeCode = keyof typeof SCORING_TYPE_BY_CODE;
 export type ScoringType = (typeof SCORING_TYPE_BY_CODE)[ScoringTypeCode];
 
-export const scoringTypes = Object.values(SCORING_TYPE_BY_CODE) as ScoringType[];
-
-export const SCORING_CODE_BY_NAME: Record<ScoringType, ScoringTypeCode> = {
+const SCORING_CODE_BY_NAME: Record<ScoringType, ScoringTypeCode> = {
   FIXED: 1,
   TIERED_DECAY: 2,
   LOOKUP_TABLE: 3,
@@ -64,10 +62,6 @@ export const SCORING_TYPE_DESCRIPTIONS: Record<ScoringTypeCode, string> = {
   8: "교사가 정성 등급(예: 상/중/하)을 선택해 점수를 부여합니다.",
 };
 
-export function toScoringTypeName(value: number | string | undefined | null): ScoringType {
-  return SCORING_TYPE_BY_CODE[toScoringTypeCode(value)];
-}
-
 export function toScoringTypeLabel(value: number | string | undefined | null): string {
   return SCORING_TYPE_LABELS[toScoringTypeCode(value)];
 }
@@ -83,7 +77,7 @@ export type RuleTableRow = {
  * rule_config.table은 BE 스키마(validate_rule_config)상 반드시 list[dict]여야 한다.
  * 레거시 object map({ "대상": 40 })이 내려와도 list[dict]로 정규화한다.
  */
-export function normalizeRuleTable(raw: unknown): RuleTableRow[] {
+function normalizeRuleTable(raw: unknown): RuleTableRow[] {
   if (Array.isArray(raw)) {
     return raw
       .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
@@ -103,27 +97,18 @@ export function normalizeRuleTable(raw: unknown): RuleTableRow[] {
   return [];
 }
 
-/** 회차별 반영 비율 문자열("100 · 50 · 25" 또는 "100, 50")을 rates 숫자 배열로 변환한다. */
-export function parseRatesInput(input: string): number[] {
-  return input
-    .split(/[·,\s/]+/)
-    .map((token) => Number(token.trim()))
-    .filter((value) => Number.isFinite(value) && value >= 0);
-}
-
-export function formatRates(config: Record<string, unknown> | null | undefined): string {
-  const rates = config?.rates ?? config?.decay_rates;
-  if (Array.isArray(rates) && rates.length > 0) {
-    return rates
-      .map((value) => {
-        const n = Number(value);
-        if (!Number.isFinite(n)) return "";
-        return String(n <= 1 ? Number((n * 100).toFixed(2)) : n);
-      })
-      .filter(Boolean)
-      .join(" · ");
-  }
-  return "100 · 50 · 25";
+/** 저장된 회차별 반영 비율을 "100 · 50 · 25"로 적는다. 정한 비율이 없으면 빈 문자열이다. */
+function formatRates(config: Record<string, unknown>): string {
+  const rates = config.rates ?? config.decay_rates;
+  if (!Array.isArray(rates)) return "";
+  return rates
+    .map((value) => {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return "";
+      return String(n <= 1 ? Number((n * 100).toFixed(2)) : n);
+    })
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export type LookupRowDraft = {
@@ -225,8 +210,8 @@ export function createRuleConfigDraft(
       return w.map((val) => ({ key: "", weight: toNumStr(val, "0") }));
     }
     return [
-      { key: "exam", weight: "0.4" },
-      { key: "practice", weight: "0.6" },
+      { key: "필기", weight: "0.4" },
+      { key: "실기", weight: "0.6" },
     ];
   })();
 
@@ -298,8 +283,9 @@ export function validateRuleConfigDraft(
   }
   if (scoringType === 2) {
     const rates = draft.decayRatesPct.map(parseFinite);
-    if (rates.length === 0 || rates.some((v) => v === null || v < 0)) {
-      return "회차별 반영 비율(%)을 0 이상의 숫자로 1개 이상 입력하세요.";
+    // 1을 넘는 비율은 다시 읽을 때 퍼센트 값으로 해석되므로 100%까지만 받는다.
+    if (rates.length === 0 || rates.some((v) => v === null || v < 0 || v > 100)) {
+      return "회차별 반영 비율(%)을 0 ~ 100 사이의 숫자로 1개 이상 입력하세요.";
     }
     if (draft.decayBaseScore.trim() && (parseFinite(draft.decayBaseScore) ?? -1) < 0) {
       return "기본 점수는 0 이상의 숫자여야 합니다.";
@@ -516,6 +502,7 @@ export function buildRuleConfigFromDraft(
   return base;
 }
 
+/** 저장된 배점 규칙을 한 줄로 적는다. 정한 규칙이 없으면 빈 문자열이다. */
 export function summarizeRuleConfig(
   scoringType: ScoringTypeCode,
   rawConfig: Record<string, unknown> | null | undefined,
@@ -523,32 +510,27 @@ export function summarizeRuleConfig(
 ): string {
   const cfg = rawConfig ?? {};
   if (scoringType === 1) {
-    const fixed = cfg.score ?? cfg.fixed_score ?? maxScore;
-    return fixed !== undefined && fixed !== null ? `고정 ${Number(fixed)}점` : "고정 배점";
+    const fixed = cfg.score ?? cfg.fixed_score;
+    return fixed !== undefined && fixed !== null ? `고정 ${Number(fixed)}점` : "";
   }
   if (scoringType === 2) {
-    return `회차 ${formatRates(cfg)}%`;
+    const rates = formatRates(cfg);
+    return rates ? `회차 ${rates}%` : "";
   }
   if (scoringType === 3) {
-    const rows = normalizeRuleTable(cfg.table ?? cfg.brackets);
-    if (rows.length > 0) {
-      const preview = rows
-        .slice(0, 3)
-        .map((row) => {
-          const range =
-            row.min !== undefined || row.max !== undefined
-              ? `${row.min ?? ""}~${row.max ?? ""}`
-              : row.label;
-          return `${range} ${row.score}점`;
-        })
-        .join(" / ");
-      return rows.length > 3 ? `${preview} 외 ${rows.length - 3}` : preview;
-    }
-    return "구간 미설정";
+    return summarizeRows(
+      normalizeRuleTable(cfg.table ?? cfg.brackets).map((row) => {
+        const range =
+          row.min !== undefined || row.max !== undefined
+            ? `${row.min ?? ""}~${row.max ?? ""}`
+            : row.label;
+        return `${range} ${row.score}점`;
+      }),
+    );
   }
   if (scoringType === 4) {
     const unit = cfg.unit_score ?? cfg.unit_rate;
-    return unit !== undefined && unit !== null ? `시간당 ${Number(unit)}점` : "시간 비례";
+    return unit !== undefined && unit !== null ? `시간당 ${Number(unit)}점` : "";
   }
   if (scoringType === 5) {
     if (cfg.penalty_per_unit !== undefined && cfg.penalty_per_unit !== null) {
@@ -556,7 +538,7 @@ export function summarizeRuleConfig(
       return `기준 ${Number(base)}점 · 건당 -${Number(cfg.penalty_per_unit)}점`;
     }
     const unit = cfg.unit_score ?? cfg.score_per_count;
-    return unit !== undefined && unit !== null ? `건당 +${Number(unit)}점` : "건수 기준";
+    return unit !== undefined && unit !== null ? `건당 +${Number(unit)}점` : "";
   }
   if (scoringType === 6) {
     const w = cfg.weights;
@@ -570,33 +552,26 @@ export function summarizeRuleConfig(
       return `가중치 ${w.map((v) => Number(v)).join(" · ")}`;
     }
     const bonus = cfg.bonus;
-    if (bonus !== undefined && bonus !== null) return `가산 +${Number(bonus)}점`;
-    return "가중 합산";
+    return bonus !== undefined && bonus !== null ? `가산 +${Number(bonus)}점` : "";
   }
   if (scoringType === 7) {
     const cutoffs = Array.isArray(cfg.cutoffs) ? cfg.cutoffs : [];
     const scores = Array.isArray(cfg.scores) ? cfg.scores : [];
-    if (cutoffs.length > 0) {
-      const preview = cutoffs
-        .slice(0, 3)
-        .map((c, idx) => `≤${Number(c)}% ${scores[idx] !== undefined ? Number(scores[idx]) : "?"}점`)
-        .join(" / ");
-      return cutoffs.length > 3 ? `${preview} 외 ${cutoffs.length - 3}` : preview;
-    }
-    return "백분위 미설정";
+    return summarizeRows(
+      cutoffs.map(
+        (c, idx) =>
+          `상위 ${Number(c)}% ${scores[idx] !== undefined ? Number(scores[idx]) : "?"}점`,
+      ),
+    );
   }
-  if (scoringType === 8) {
-    const rows = normalizeRuleTable(cfg.rubric ?? cfg.table);
-    if (rows.length > 0) {
-      const preview = rows
-        .slice(0, 3)
-        .map((row) => `${row.label} ${row.score}점`)
-        .join(" / ");
-      return rows.length > 3 ? `${preview} 외 ${rows.length - 3}` : preview;
-    }
-    return "루브릭 미설정";
-  }
-  return "";
+  return summarizeRows(
+    normalizeRuleTable(cfg.rubric ?? cfg.table).map((row) => `${row.label} ${row.score}점`),
+  );
+}
+
+function summarizeRows(rows: string[]): string {
+  const preview = rows.slice(0, 3).join(" / ");
+  return rows.length > 3 ? `${preview} 외 ${rows.length - 3}` : preview;
 }
 
 export type CriteriaItemModel = {
@@ -620,40 +595,24 @@ export type CriteriaAreaModel = {
   items: CriteriaItemModel[];
 };
 
-/** 영역 만점에 대한 기본 등급별 최저 비율 (API 급간 미설정 시 폴백 미리보기용) */
-const defaultGradeCutoffs = [
-  { grade: "S", ratio: 0.9 },
-  { grade: "A", ratio: 0.8 },
-  { grade: "B", ratio: 0.7 },
-];
-
 export function describeGradeBands(
   max: number,
-  threshold?: {
+  threshold: {
     s_threshold_pct: number;
     a_threshold_pct: number;
     b_threshold_pct: number;
     s_min_score?: number | null;
     a_min_score?: number | null;
     b_min_score?: number | null;
-  } | null,
+  },
 ) {
-  if (threshold) {
-    const hasRaw =
-      threshold.s_min_score != null &&
-      threshold.a_min_score != null &&
-      threshold.b_min_score != null;
-    const s = hasRaw ? threshold.s_min_score! : Math.round((max * threshold.s_threshold_pct) / 100);
-    const a = hasRaw ? threshold.a_min_score! : Math.round((max * threshold.a_threshold_pct) / 100);
-    const b = hasRaw ? threshold.b_min_score! : Math.round((max * threshold.b_threshold_pct) / 100);
-    const suffix = hasRaw ? "원점수" : `백분율 ${threshold.s_threshold_pct}/${threshold.a_threshold_pct}/${threshold.b_threshold_pct}%`;
-    return `S ${s}점 이상 · A ${a}점 이상 · B ${b}점 이상 · 미달성 ${b}점 미만 (${suffix})`;
-  }
-  const bands = defaultGradeCutoffs.map(
-    ({ grade, ratio }) => `${grade} ${Math.round(max * ratio)}점 이상`,
-  );
-  const lowest = Math.round(max * defaultGradeCutoffs[defaultGradeCutoffs.length - 1].ratio);
-  return [...bands, `미달성 ${lowest}점 미만`].join(" · ");
+  const { s_min_score, a_min_score, b_min_score } = threshold;
+  const hasRaw = s_min_score != null && a_min_score != null && b_min_score != null;
+  const toScore = (pct: number) => Number(((max * pct) / 100).toFixed(2));
+  const s = hasRaw ? s_min_score : toScore(threshold.s_threshold_pct);
+  const a = hasRaw ? a_min_score : toScore(threshold.a_threshold_pct);
+  const b = hasRaw ? b_min_score : toScore(threshold.b_threshold_pct);
+  return `S ${s}점 이상 · A ${a}점 이상 · B ${b}점 이상 · 미달성 ${b}점 미만`;
 }
 
 /** BE 응답의 area_name / name 호환 파싱 */
