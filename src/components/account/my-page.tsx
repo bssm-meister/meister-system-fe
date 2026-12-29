@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { ThemeSwitch } from "@/components/account/theme-switch";
 import type { DialogId } from "@/components/dialogs/registry";
@@ -95,7 +94,6 @@ function buildAffiliation(role: Role, user: UserProfile): { label: string; value
 }
 
 export function MyPage({ role }: { role: Role }) {
-  const router = useRouter();
   const { user, logout } = useAuth();
   const unreadCount = useUnreadCount();
 
@@ -182,7 +180,6 @@ export function MyPage({ role }: { role: Role }) {
     setLoggingOut(true);
     try {
       await logout();
-      router.replace("/login");
     } finally {
       setLoggingOut(false);
     }

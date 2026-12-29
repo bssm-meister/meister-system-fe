@@ -43,7 +43,7 @@ docker build --build-arg BE_API_ORIGIN=https://api.example.com -t aram-frontend 
 | 구분   | 주소                                                                                                                                                    |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 소개   | `/`                                                                                                                                                     |
-| 인증   | `/login`, `/signup`, `/signup/account`, `/forgot-password`, `/forgot-password/reset`, `/change-password`                                                |
+| 인증   | `/?login=1`(처음 화면에 뜨는 로그인 창), `/signup`, `/signup/account`, `/forgot-password`, `/forgot-password/reset`, `/change-password`                                                |
 | 공개   | `/terms`, `/privacy`                                                                                                                                    |
 | 학생   | `/student`와 그 아래 `evidence`, `volunteer`, `points`, `ai`, `mypage`                                                                                  |
 | 교사   | `/teacher`와 그 아래 `evidence`, `volunteer`, `students`, `students/[학생 번호]`, `points`, `ai`, `mypage`                                              |

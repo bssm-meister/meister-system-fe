@@ -2,13 +2,40 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { buttonClass } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
+import { roleHomePath, useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
 
 const documents = [
   { href: "/terms", label: "이용약관" },
   { href: "/privacy", label: "개인정보처리방침" },
 ];
+
+const accountButton = { variant: "neutral", size: "compact" } as const;
+
+/** 로그인했으면 대시보드로 돌아가는 링크, 아니면 로그인 창을 여는 버튼 */
+function AccountButton() {
+  const { user, isLoading } = useAuth();
+  if (user) {
+    return (
+      <Link
+        href={roleHomePath(user.role)}
+        className={buttonClass({ ...accountButton, className: "rounded-sm!" })}
+      >
+        대시보드로
+      </Link>
+    );
+  }
+  return (
+    <Button
+      {...accountButton}
+      dialog="login"
+      className={cn("rounded-sm!", isLoading && "invisible")}
+    >
+      로그인
+    </Button>
+  );
+}
 
 export function PublicNav() {
   const pathname = usePathname();
@@ -30,12 +57,7 @@ export function PublicNav() {
           {label}
         </Link>
       ))}
-      <Link
-        href="/login"
-        className={buttonClass({ variant: "neutral", size: "compact", className: "rounded-sm!" })}
-      >
-        로그인
-      </Link>
+      <AccountButton />
     </nav>
   );
 }
@@ -45,7 +67,7 @@ export function PublicFooterNav() {
 
   return (
     <nav aria-label="하단 메뉴" className="flex items-center gap-gutter-md">
-      {[...documents, { href: "/login", label: "로그인" }].map(({ href, label }) => (
+      {[...documents, { href: "/", label: "처음 화면" }].map(({ href, label }) => (
         <Link
           key={href}
           href={href}

@@ -51,6 +51,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // 로그인은 화면이 아니라 처음 화면에 뜨는 창이다. 예전 주소로 와도 창을 띄운다.
+  async redirects() {
+    return [{ source: "/login", destination: "/?login=1", permanent: false }];
+  },
   async rewrites() {
     return [
       {

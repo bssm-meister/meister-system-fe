@@ -8,6 +8,7 @@ import { TextField } from "@/components/auth/text-field";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, authApi } from "@/lib/api";
+import { loginPath } from "@/lib/login-redirect";
 import { readResetFlow, writeResetFlow, type ResetFlowState } from "../../auth-flow-storage";
 
 let cachedRaw: string | null | undefined;
@@ -99,7 +100,7 @@ export function ResetPasswordForm() {
         new_password: newPassword,
       });
       isSaved.current = true;
-      router.replace("/login?passwordReset=1");
+      router.replace(loginPath({ notice: "passwordReset" }));
     } catch (err: unknown) {
       setIsSubmitting(false);
       if (err instanceof ApiError) {
@@ -166,14 +167,14 @@ export function ResetPasswordForm() {
           {isSubmitting ? "저장 중..." : "새 비밀번호 저장"}
         </Button>
         <Link
-          href="/login"
+          href="/"
           className={buttonClass({
             variant: "text",
             size: "sm",
             className: "px-gutter-md max-md:w-full max-md:min-h-10 max-md:rounded-full",
           })}
         >
-          로그인으로
+          처음 화면으로
         </Link>
       </div>
     </form>

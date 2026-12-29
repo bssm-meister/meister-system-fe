@@ -1,25 +1,27 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AuthPage } from "@/components/auth/auth-page";
 import { Note } from "@/components/auth/note";
 import { TextField } from "@/components/auth/text-field";
 import { userInitials } from "@/components/shell/shell-user";
 import { Button } from "@/components/ui/button";
 import { ApiError, authApi, roleHomePath, useAuth } from "@/lib/api";
+import { loginPath } from "@/lib/login-redirect";
 
 export function ChangePasswordClient() {
   const router = useRouter();
-  const { user, isLoading, isAuthenticated, adoptTokens, refreshUser, logout } = useAuth();
+  const { user, isLoading, isAuthenticated, adoptTokens, refreshUser, logout, signedOutPath } =
+    useAuth();
+  const hadUserRef = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.replace("/login");
-    }
-  }, [isLoading, isAuthenticated, router]);
+    if (isAuthenticated) hadUserRef.current = true;
+    else if (!isLoading) router.replace(hadUserRef.current ? signedOutPath : loginPath());
+  }, [isLoading, isAuthenticated, signedOutPath, router]);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -60,8 +62,7 @@ export function ChangePasswordClient() {
           router.replace(roleHomePath(updated.role));
           return;
         }
-        await logout();
-        router.replace("/login?passwordReset=1");
+        await logout(loginPath({ notice: "passwordReset" }));
         return;
       }
 
@@ -69,8 +70,7 @@ export function ChangePasswordClient() {
         current_password: currentPassword,
         new_password: newPassword,
       });
-      await logout();
-      router.replace("/login?passwordReset=1");
+      await logout(loginPath({ notice: "passwordReset" }));
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         setErrorMessage(err.message);
@@ -82,11 +82,6 @@ export function ChangePasswordClient() {
     } finally {
       setIsSubmitting(false);
     }
-  }
-
-  async function handleLogout() {
-    await logout();
-    router.replace("/login");
   }
 
   const avatarUser = user ? { name: user.name, initials: userInitials(user) } : undefined;
@@ -163,7 +158,7 @@ export function ChangePasswordClient() {
               type="button"
               variant="text"
               size="sm"
-              onClick={handleLogout}
+              onClick={() => void logout()}
               className="px-gutter-md max-md:w-full max-md:min-h-10 max-md:rounded-full"
             >
               로그아웃

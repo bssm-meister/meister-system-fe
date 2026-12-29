@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { Suspense, useRef, useSyncExternalStore } from "react";
 import { LogoMark } from "@/components/shell/logo-mark";
 import { Wordmark } from "@/components/shell/wordmark";
 import { buttonClass } from "@/components/ui/button";
-import { roleHomePath, useAuth } from "@/lib/api/auth-store";
+import { useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
+import { loginPath } from "@/lib/login-redirect";
+import { HomeLogin } from "./home-login";
 import { LogoParticles } from "./logo-particles";
 
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
@@ -45,21 +46,27 @@ const sectionClass = cn(
 );
 const sectionTitleClass = "font-headline text-headline-lg text-on-surface";
 
-/** 로그인 전에 보이는 메인 화면. 이미 로그인한 사용자는 자기 대시보드로 보낸다. */
+/** 서버에 다녀오지 않고 주소만 바꿔 로그인 창을 연다. */
+function openLogin(event: { preventDefault: () => void }) {
+  event.preventDefault();
+  window.history.pushState({ loginOpenedHere: true }, "", loginPath());
+}
+
+/** 이 화면에서 연 창이면 뒤로 가서 닫고, 로그인 주소로 바로 들어왔으면 주소만 되돌린다. */
+function closeLogin() {
+  if (window.history.state?.loginOpenedHere) window.history.back();
+  else window.history.replaceState(null, "", "/");
+}
+
+/** 로그인 전에 보이는 메인 화면. 로그인 창도 이 위에 띄운다. */
 export function Landing() {
   const { user, isLoading } = useAuth();
-  const router = useRouter();
   const stageRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const slotRef = useRef<HTMLSpanElement>(null);
   const logoRef = useRef<SVGSVGElement>(null);
   const nameRef = useRef<HTMLSpanElement>(null);
   const reducedMotion = useReducedMotion();
-
-  useEffect(() => {
-    if (isLoading || !user) return;
-    router.replace(user.must_change_password ? "/change-password" : roleHomePath(user.role));
-  }, [isLoading, user, router]);
 
   // 로그인 여부를 알기 전에는 배경만 보여, 대시보드로 가는 사용자에게 메인 화면이 번쩍이지 않게 한다.
   const ready = !isLoading && !user;
@@ -71,6 +78,9 @@ export function Landing() {
           불러오는 중입니다…
         </p>
       )}
+      <Suspense fallback={null}>
+        <HomeLogin onClose={closeLogin} />
+      </Suspense>
       <div
         className={cn(
           "transition-opacity duration-700",
@@ -113,7 +123,9 @@ export function Landing() {
               인증제 소개
             </a>
             <Link
-              href="/login"
+              href={loginPath()}
+              onNavigate={openLogin}
+              aria-haspopup="dialog"
               className={buttonClass({ variant: "secondary", size: "cta" })}
             >
               로그인
@@ -146,7 +158,12 @@ export function Landing() {
                 자격증, 대회, 프로젝트 같은 활동의 증빙을 내면 심사를 거쳐 영역별 점수로 인정받습니다.
               </p>
               <div className="mt-7 flex items-center gap-gutter-sm">
-                <Link href="/login" className={buttonClass({ size: "lg" })}>
+                <Link
+                  href={loginPath()}
+                  onNavigate={openLogin}
+                  aria-haspopup="dialog"
+                  className={buttonClass({ size: "lg" })}
+                >
                   로그인
                 </Link>
                 <Link

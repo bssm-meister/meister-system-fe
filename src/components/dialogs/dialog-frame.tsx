@@ -12,13 +12,20 @@ type DismissOptions = {
   busy?: boolean;
   /** 바깥을 눌러도 닫히지 않게 한다 */
   requireAction?: boolean;
+  /** 입력한 뒤 Esc를 누르면 닫을지 묻는다 */
+  confirmDiscard?: boolean;
 };
 
 /**
  * `<dialog>`를 모달로 열고 Esc·바깥 클릭으로 닫는다.
  * 무언가 입력한 뒤에는 실수로 내용을 잃지 않도록 바깥 클릭을 무시하고 Esc는 한 번 확인한다.
  */
-function useModalDialog({ onClose, busy = false, requireAction = false }: DismissOptions) {
+function useModalDialog({
+  onClose,
+  busy = false,
+  requireAction = false,
+  confirmDiscard = true,
+}: DismissOptions) {
   const ref = useRef<HTMLDialogElement>(null);
   const dirtyRef = useRef(false);
   const pressedBackdropRef = useRef(false);
@@ -49,7 +56,13 @@ function useModalDialog({ onClose, busy = false, requireAction = false }: Dismis
       if (event.target !== event.currentTarget) return;
       event.preventDefault();
       if (busy) return;
-      if (dirtyRef.current && !window.confirm("입력한 내용을 저장하지 않고 닫을까요?")) return;
+      if (
+        confirmDiscard &&
+        dirtyRef.current &&
+        !window.confirm("입력한 내용을 저장하지 않고 닫을까요?")
+      ) {
+        return;
+      }
       onClose();
     },
     onChange: () => {
@@ -77,6 +90,8 @@ type DialogFrameProps = {
   busy?: boolean;
   /** `useDialog().open`이 아니라 화면의 상태로 여닫는 다이얼로그에서 닫는 방법 */
   onClose?: () => void;
+  /** 저장할 내용이 없는 창이면 꺼서, 입력한 뒤에도 Esc로 바로 닫히게 한다 */
+  confirmDiscard?: boolean;
   /** 머리글과 본문이 가장자리까지 닿아야 하면 끄고 안쪽에서 여백을 준다 */
   padded?: boolean;
   className?: string;
@@ -90,6 +105,7 @@ export function DialogFrame({
   role = "dialog",
   busy = false,
   onClose,
+  confirmDiscard,
   padded = true,
   className,
   children,
@@ -101,6 +117,7 @@ export function DialogFrame({
     onClose: handleClose,
     busy: isBusy,
     requireAction: role === "alertdialog",
+    confirmDiscard,
   });
   const frame = useMemo(() => ({ onClose: handleClose, busy: isBusy }), [handleClose, isBusy]);
 

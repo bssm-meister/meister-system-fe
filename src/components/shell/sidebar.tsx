@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { loadReviewQueue } from "@/app/teacher/evidence/submissions";
 import { Button } from "@/components/ui/button";
@@ -83,7 +83,6 @@ function useReviewCount(year: number, enabled: boolean): number {
 
 export function Sidebar({ role }: { role: Role }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { user, logout } = useAuth();
   const { year } = useAcademicYear();
   const reviewCount = useReviewCount(
@@ -91,17 +90,12 @@ export function Sidebar({ role }: { role: Role }) {
     role === "teacher" && Boolean(user) && !user?.must_change_password,
   );
 
-  const handleLogout = async () => {
-    await logout();
-    router.replace("/login");
-  };
-
   return (
     <SidebarView
       role={role}
       pathname={pathname}
       badges={{ "/teacher/evidence": reviewCount }}
-      onLogout={handleLogout}
+      onLogout={() => void logout()}
     />
   );
 }
