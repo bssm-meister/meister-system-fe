@@ -1,27 +1,20 @@
 import type { BadgeTone } from "@/components/ui/badge";
 
-export function promotionStatusLabel(status: string): string {
-  const upper = status.toUpperCase();
-  if (upper.includes("GRAD")) return "졸업";
-  if (upper.includes("OUT") || upper.includes("전출")) return "전출";
-  if (upper.includes("IN") || upper.includes("전입")) return "전입";
-  if (upper.includes("LEAVE") || upper.includes("휴학")) return "휴학";
-  if (upper.includes("DROP") || upper.includes("자퇴")) return "자퇴";
-  if (upper.includes("REPEAT") || upper.includes("유급")) return "유급";
-  if (upper.includes("UNMATCH") || upper.includes("누락")) return "매칭 누락";
-  if (upper.includes("PROMOT") || upper.includes("ENROLL") || upper.includes("진급")) return "정상 진급";
-  return status;
-}
+/** 새 반편성에서 학생의 학적이 어떻게 바뀌는지 */
+export function describePromotionStatus(status: string): { label: string; tone: BadgeTone } {
+  const code = status.toUpperCase();
+  const has = (...words: string[]) => words.some((word) => code.includes(word));
 
-export function promotionStatusTone(status: string): BadgeTone {
-  const upper = status.toUpperCase();
-  if (upper.includes("UNMATCH") || upper.includes("DROP") || upper.includes("REPEAT")) {
-    return "error";
-  }
-  if (upper.includes("OUT") || upper.includes("LEAVE")) return "warning";
-  if (upper.includes("GRAD")) return "serenity";
-  if (upper.includes("IN")) return "info";
-  return "success";
+  // DROPOUT에 OUT이, REPEATING에 IN이 들어 있어 전출·전입보다 먼저 가려낸다.
+  if (has("GRAD", "졸업")) return { label: "졸업", tone: "serenity" };
+  if (has("DROP", "자퇴")) return { label: "자퇴", tone: "error" };
+  if (has("LEAVE", "휴학")) return { label: "휴학", tone: "warning" };
+  if (has("REPEAT", "유급")) return { label: "유급", tone: "error" };
+  if (has("UNMATCH", "누락")) return { label: "명단 불일치", tone: "error" };
+  if (has("TRANSFERRED_OUT", "전출")) return { label: "전출", tone: "warning" };
+  if (has("TRANSFERRED_IN", "전입")) return { label: "전입", tone: "info" };
+  if (has("PROMOT", "ENROLL", "NORMAL", "진급")) return { label: "정상 진급", tone: "success" };
+  return { label: "확인 필요", tone: "warning" };
 }
 
 export function formatClassLabel(

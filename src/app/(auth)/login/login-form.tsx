@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Note } from "@/components/auth/note";
 import { TextField } from "@/components/auth/text-field";
 import { Button, buttonClass } from "@/components/ui/button";
-import { ApiError, roleHomePath, useAuth } from "@/lib/api";
+import { ApiError, useAuth } from "@/lib/api";
+import { resolveAfterLogin } from "@/lib/login-redirect";
 
 function extractRemainingAttempts(error: ApiError): number | null {
   const details = error.details;
@@ -21,11 +22,19 @@ function extractRemainingAttempts(error: ApiError): number | null {
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login } = useAuth();
+  const { user, login } = useAuth();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [locked, setLocked] = useState(false);
+
+  // 이미 로그인했거나 방금 로그인했다면 갈 곳으로 보낸다. 다른 탭에서 로그인한 경우도 여기서 처리한다.
+  const next = searchParams.get("next");
+  useEffect(() => {
+    if (!user) return;
+    router.replace(
+      user.must_change_password ? "/change-password" : resolveAfterLogin(user.role, next),
+    );
+  }, [user, next, router]);
 
   const registered = searchParams.get("registered") === "1";
   const passwordReset = searchParams.get("passwordReset") === "1";
@@ -52,22 +61,13 @@ export function LoginForm() {
 
     setIsSubmitting(true);
     setErrorMessage(null);
-    setLocked(false);
 
     try {
-      const user = await login(username, password);
-      if (user.must_change_password) {
-        router.replace("/change-password");
-      } else {
-        router.replace(roleHomePath(user.role));
-      }
+      await login(username, password);
     } catch (err: unknown) {
       if (err instanceof ApiError) {
         const remaining = extractRemainingAttempts(err);
-        if (err.status === 429) {
-          setLocked(true);
-          setErrorMessage(err.message);
-        } else if (remaining !== null) {
+        if (remaining !== null) {
           setErrorMessage(`${err.message} · 남은 시도 ${remaining}회`);
         } else {
           setErrorMessage(err.message);
@@ -94,7 +94,6 @@ export function LoginForm() {
         required
         onChange={() => {
           if (errorMessage) setErrorMessage(null);
-          if (locked) setLocked(false);
         }}
       />
       <TextField
@@ -109,7 +108,6 @@ export function LoginForm() {
         error={errorMessage ?? undefined}
         onChange={() => {
           if (errorMessage) setErrorMessage(null);
-          if (locked) setLocked(false);
         }}
       />
       <div className="flex justify-end">
@@ -128,7 +126,7 @@ export function LoginForm() {
         type="submit"
         variant="primary"
         size="lg"
-        disabled={isSubmitting || locked}
+        disabled={isSubmitting}
         className="w-full max-md:rounded-full"
       >
         {isSubmitting ? "로그인 중..." : "로그인"}

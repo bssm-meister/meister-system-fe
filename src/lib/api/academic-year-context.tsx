@@ -13,7 +13,6 @@ import { criteriaApi } from "./endpoints/criteria";
 import type { YearView } from "./types";
 
 const YEAR_STORAGE_KEY = "meister_selected_year";
-const DEFAULT_YEAR = 2026;
 
 function readStoredYear(): number | null {
   if (typeof window === "undefined") return null;
@@ -36,13 +35,17 @@ function writeStoredYear(year: number) {
   }
 }
 
-function fallbackCurrentYear(): number {
-  const kstYear = Number(
-    new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric" }).format(
-      new Date(),
-    ),
-  );
-  return Number.isInteger(kstYear) ? kstYear : new Date().getFullYear();
+/** 서버에서 학년도를 받지 못했을 때 쓴다. 학년도는 3월에 시작하므로 1~2월은 지난해로 본다. */
+function fallbackSchoolYear(): number {
+  const [year, month] = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+  })
+    .format(new Date())
+    .split("-")
+    .map(Number);
+  return month < 3 ? year - 1 : year;
 }
 
 export type AcademicYearContextValue = {
@@ -51,6 +54,8 @@ export type AcademicYearContextValue = {
   years: number[];
   yearItems: YearView[];
   isLoading: boolean;
+  /** 이 사용자의 학년도가 정해졌는지. 정해지기 전에는 year를 요청에 쓰면 안 된다. */
+  isReady: boolean;
   refreshYears: () => Promise<void>;
 };
 
@@ -63,10 +68,14 @@ export function useAcademicYear(): AcademicYearContextValue {
 }
 
 export function AcademicYearProvider({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, user } = useAuth();
-  const [year, setYearState] = useState<number>(DEFAULT_YEAR);
+  const { user } = useAuth();
+  const [year, setYearState] = useState<number>(0);
   const [yearItems, setYearItems] = useState<YearView[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [readyFor, setReadyFor] = useState<string | null>(null);
+
+  const userId = user && !user.must_change_password ? (user.uuid ?? user.id) : null;
+  const canFetch = userId !== null;
 
   const setYear = useCallback((nextYear: number) => {
     setYearState(nextYear);
@@ -74,59 +83,53 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const refreshYears = useCallback(async () => {
-    if (!isAuthenticated || user?.must_change_password) return;
+    if (userId === null) return;
     setIsLoading(true);
+    const stored = readStoredYear();
     try {
-      let items: YearView[] = [];
-      try {
-        items = await criteriaApi.listYears();
-      } catch {
+      const items = await criteriaApi.listYears().catch(async () => {
+        // 학년도 목록을 볼 수 없는 계정은 코드북의 연도만 쓴다. 어느 해가 운영 중인지는 알 수 없다.
         const codebook = await criteriaApi.codebook();
-        items = (codebook.years ?? []).map((y, idx) => ({
-          year: y,
-          status: idx === 0 ? "ACTIVE" : "CLOSED",
-          is_activated: idx === 0,
-          created_at: null,
-        }));
-      }
+        return (codebook.years ?? []).map(
+          (item): YearView => ({
+            year: item,
+            status: "CLOSED",
+            is_activated: false,
+            created_at: null,
+          }),
+        );
+      });
 
       const sorted = [...items].sort((a, b) => b.year - a.year);
       setYearItems(sorted);
 
       const available = sorted.map((item) => item.year);
-      if (available.length > 0) {
-        const stored = readStoredYear();
-        if (stored && available.includes(stored)) {
-          setYearState(stored);
-        } else {
-          const active = sorted.find((item) => item.status === "ACTIVE" || item.is_activated);
-          const next = active?.year ?? available[0];
-          setYearState(next);
-          writeStoredYear(next);
-        }
+      if (stored && available.includes(stored)) {
+        setYearState(stored);
       } else {
-        setYearState(fallbackCurrentYear());
+        const active =
+          sorted.find((item) => item.status === "ACTIVE") ??
+          sorted.find((item) => item.is_activated);
+        const schoolYear = fallbackSchoolYear();
+        setYearState(
+          active?.year ??
+            (available.length === 0 || available.includes(schoolYear) ? schoolYear : available[0]),
+        );
       }
     } catch {
-      // 기본 학년도 유지
+      setYearState((prev) => prev || stored || fallbackSchoolYear());
     } finally {
       setIsLoading(false);
+      setReadyFor(userId);
     }
-  }, [isAuthenticated, user?.must_change_password]);
-
-  const canFetch = isAuthenticated && !user?.must_change_password;
+  }, [userId]);
 
   useEffect(() => {
-    if (!canFetch) return;
-    let cancelled = false;
-    void (async () => {
-      if (cancelled) return;
-      await refreshYears();
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [canFetch, refreshYears]);
+    if (userId === null) return;
+    void Promise.resolve().then(refreshYears);
+  }, [userId, refreshYears]);
+
+  const isReady = canFetch && readyFor === userId;
 
   const effectiveYearItems = useMemo(
     () => (canFetch ? yearItems : []),
@@ -139,8 +142,8 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
   }, [effectiveYearItems, year]);
 
   const value = useMemo<AcademicYearContextValue>(
-    () => ({ year, setYear, years, yearItems: effectiveYearItems, isLoading, refreshYears }),
-    [year, setYear, years, effectiveYearItems, isLoading, refreshYears],
+    () => ({ year, setYear, years, yearItems: effectiveYearItems, isLoading, isReady, refreshYears }),
+    [year, setYear, years, effectiveYearItems, isLoading, isReady, refreshYears],
   );
 
   return <AcademicYearContext value={value}>{children}</AcademicYearContext>;

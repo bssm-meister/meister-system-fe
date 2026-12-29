@@ -11,7 +11,7 @@ import { adminApi, ApiError, downloadWithTicket, useAcademicYear } from "@/lib/a
 
 type ExportFormat = "xlsx" | "pdf" | "csv";
 const formats: Array<{ value: ExportFormat; label: string }> = [
-  { value: "xlsx", label: "XLSX" },
+  { value: "xlsx", label: "엑셀" },
   { value: "pdf", label: "PDF" },
   { value: "csv", label: "CSV" },
 ];
@@ -36,7 +36,7 @@ export default function StatsExportDialog() {
     setIsDownloading(true);
     try {
       const targetGrade = scope === "grade" ? grade : undefined;
-      const suffix = targetGrade ? `_grade${targetGrade}` : "";
+      const suffix = targetGrade ? `_${targetGrade}학년` : "";
       await downloadWithTicket(
         () =>
           adminApi.exportStats({
@@ -44,12 +44,12 @@ export default function StatsExportDialog() {
             grade: targetGrade,
             format,
           }),
-        `stats_${selectedYear}${suffix}.${format}`,
+        `인증통계_${selectedYear}학년도${suffix}.${format}`,
       );
       close();
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "통계 파일 내보내기 중 오류가 발생했습니다.",
+        err instanceof ApiError ? err.message : "통계 파일을 내려받지 못했습니다.",
       );
     } finally {
       setIsDownloading(false);
@@ -60,13 +60,14 @@ export default function StatsExportDialog() {
     <DialogFrame
       labelledBy="stats-export-title"
       describedBy="stats-export-desc"
+      busy={isDownloading}
       className="max-w-[520px]"
     >
       <DialogHeader
         titleId="stats-export-title"
         title="통계 내보내기"
         descriptionId="stats-export-desc"
-        description="학년도와 범위를 선택해 1회용 티켓으로 통계 파일을 내려받습니다"
+        description="학년도와 범위를 골라 통계 파일을 내려받습니다"
       />
       <form
         aria-busy={isDownloading}
@@ -152,7 +153,7 @@ export default function StatsExportDialog() {
             </Button>
             <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
               <Icon name="download" className="text-[18px]" />
-              {isDownloading ? "내보내는 중..." : "내보내기"}
+              {isDownloading ? "내려받는 중..." : "내려받기"}
             </Button>
           </DialogFooter>
         </fieldset>

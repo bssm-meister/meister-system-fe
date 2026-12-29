@@ -1,206 +1,194 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  certStatusTone,
+  formatHours,
+  formatKstDate,
+  formatScore,
+  submissionStatusTone,
+} from "@/lib/certification";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import { useKeyedLoad, type KeyedLoad } from "@/lib/hooks/use-keyed-load";
+import type { CertificateData } from "@/components/dialogs/certificate-print-dialog";
 import { useDialog } from "@/components/dialogs/dialog-provider";
+import type { PointsGrantData } from "@/components/dialogs/points-grant-dialog";
+import type { RecordRegisterData } from "@/components/dialogs/record-register-dialog";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
-import { Icon } from "@/components/ui/icon";
 import { StatCard, type Stat } from "@/components/ui/stat-card";
-import { pointsApi, studentApi, teacherApi, useAcademicYear } from "@/lib/api";
-import type { PointView } from "@/lib/api/endpoints/points";
-import type { StudentSubmissionRow } from "@/lib/api/endpoints/student";
-import { formatKstDate } from "@/app/student/certification";
+import {
+  fetchAllPages,
+  type PagedItems,
+  pointsApi,
+  studentApi,
+  teacherApi,
+  useAcademicYear,
+  volunteerApi,
+} from "@/lib/api";
+import { cn } from "@/lib/cn";
+import { useDataChanged } from "@/lib/data-events";
+import { formatPoints, pointLabel, pointTextClass } from "@/lib/points";
 import { formatStudentCode } from "../students";
-import { mapSubmissionActivities } from "./activities";
-
-type TeacherStudentDetailResponse = {
-  student_id: number;
-  name: string;
-  grade: number;
-  class_num: number;
-  number: number;
-  total_score: number;
-  target_score: number;
-  achievement_rate: number;
-  area_scores: Array<{
-    area_id: number;
-    area_name: string;
-    score: number;
-    max_score: number;
-  }>;
-  volunteer_hours: {
-    cumulative_hours: number;
-    is_85h_fulfilled: boolean;
-  };
-  net_demerit_points: number;
-};
 
 export function StudentDetailClient({ studentId }: { studentId: number }) {
-  const { year } = useAcademicYear();
-  const { open } = useDialog();
-  const [detail, setDetail] = useState<TeacherStudentDetailResponse | null>(null);
-  const [submissions, setSubmissions] = useState<StudentSubmissionRow[]>([]);
-  const [points, setPoints] = useState<PointView[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!Number.isInteger(studentId) || studentId < 1) {
-      setError("유효하지 않은 학생 ID입니다.");
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const [detailRes, subRes, pointsRes] = await Promise.all([
-        teacherApi.studentDetail(studentId) as unknown as Promise<TeacherStudentDetailResponse>,
-        studentApi.submissions(studentId, { year, page: 1, size: 50 }).catch(() => ({
-          data: { total: 0, items: [] as StudentSubmissionRow[] },
-        })),
-        pointsApi.list({ year, student_id: studentId, page: 1, size: 20 }).catch(() => ({
-          data: { total: 0, items: [] as PointView[] },
-        })),
-      ]);
-      setDetail(detailRes);
-      setSubmissions(subRes.data?.items ?? []);
-      setPoints(pointsRes.data?.items ?? []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "학생 상세 정보를 불러오지 못했습니다.");
-    } finally {
-      setLoading(false);
-    }
-  }, [studentId, year]);
-
-  useEffect(() => {
-    queueMicrotask(() => {
-      void load();
-    });
-  }, [load]);
-
-  if (loading && !detail) {
+  if (!Number.isInteger(studentId) || studentId < 1) {
     return (
-      <div role="status" className="p-gutter-lg text-on-surface-variant">
-        학생 정보를 불러오는 중...
+      <div role="alert" className="flex flex-col items-start gap-gutter-md">
+        <p className="font-body text-body-md text-on-surface">
+          주소가 잘못되어 학생을 찾을 수 없습니다.
+        </p>
+        <BackToRoster />
       </div>
     );
   }
+  return <StudentDetail studentId={studentId} />;
+}
 
-  if (error || !detail) {
-    return (
-      <div role="alert" className="rounded-md bg-error-container text-error p-gutter-md">
-        {error ?? "학생 정보를 찾을 수 없습니다."}
+function BackToRoster() {
+  return (
+    <Link href="/teacher/students" className={buttonClass({ variant: "secondary", size: "compact" })}>
+      담당 학생 목록으로
+    </Link>
+  );
+}
+
+function StudentDetail({ studentId }: { studentId: number }) {
+  const { year } = useAcademicYear();
+  const { open } = useDialog();
+  const key = `${studentId}:${year}`;
+  const { data: detail, error, isLoading, reload } = useKeyedLoad(key, () =>
+    teacherApi.studentDetail(studentId, { year }),
+  );
+  const submissions = useKeyedLoad(key, () =>
+    fetchAllPages(
+      async (page, size) =>
+        (await studentApi.submissions(studentId, { year, page, size })).data,
+      { key: (row) => row.submission_id },
+    ),
+  );
+  const points = useKeyedLoad(key, () =>
+    fetchAllPages(
+      async (page, size) =>
+        (await pointsApi.list({ year, student_id: studentId, page, size })).data,
+      { key: (record) => record.point_id },
+    ),
+  );
+  const criteria = useKeyedLoad(String(year), () => volunteerApi.getCriteria({ year }));
+
+  useDataChanged("submissions", () => {
+    reload();
+    submissions.reload();
+  });
+  useDataChanged("points", () => {
+    reload();
+    points.reload();
+  });
+  useDataChanged("volunteer", reload);
+
+  if (!detail) {
+    return isLoading || !error ? (
+      <p role="status" className="font-body text-body-md text-on-surface-variant">
+        학생 정보를 불러오는 중...
+      </p>
+    ) : (
+      <div className="flex flex-col items-start gap-gutter-md *:first:w-full">
+        <ErrorNotice onRetry={reload}>{error}</ErrorNotice>
+        <BackToRoster />
       </div>
     );
   }
 
   const code = formatStudentCode(detail.grade, detail.class_num, detail.number);
-  const activities = mapSubmissionActivities(submissions);
+  const students = [{ student_id: detail.student_id, name: detail.name, code }];
+  const hours = detail.volunteer_hours?.cumulative_hours;
+  const goal = criteria.data?.graduation_goal_hours;
+  const demerit = detail.net_demerit_points;
+  const areas = detail.area_scores ?? [];
 
   const stats: Stat[] = [
+    {
+      title: "총점",
+      icon: "analytics",
+      iconClass: "bg-primary-soft text-primary",
+      value: formatScore(detail.total_score),
+      unit: detail.target_score ? `/ ${formatScore(detail.target_score)}` : undefined,
+    },
     {
       title: "달성률",
       icon: "workspace_premium",
       iconClass: "bg-success-container text-success",
-      value: `${detail.achievement_rate.toFixed(1)}%`,
+      value:
+        typeof detail.achievement_rate === "number"
+          ? `${detail.achievement_rate.toFixed(1)}%`
+          : "—",
     },
     {
-      title: "총점 / 목표",
-      icon: "analytics",
-      iconClass: "bg-primary-soft text-primary",
-      value: `${detail.total_score}`,
-      unit: `/ ${detail.target_score}`,
-    },
-    {
-      title: "누적 봉사",
+      title: "봉사시간",
       icon: "volunteer_activism",
       iconClass: "bg-serenity-soft text-on-serenity-soft",
-      value: `${detail.volunteer_hours.cumulative_hours} / 85h`,
+      value: formatHours(hours),
+      unit: goal ? `/ ${goal}시간` : undefined,
     },
     {
-      title: "순수 벌점",
+      title: "순벌점",
       icon: "shield",
-      iconClass: detail.net_demerit_points >= 10 ? "bg-error-container text-error" : "bg-surface-container text-on-surface-variant",
-      value: `${detail.net_demerit_points} 점`,
-      valueClass: detail.net_demerit_points >= 10 ? "text-error" : undefined,
+      iconClass: "bg-surface-container text-on-surface-variant",
+      value: formatScore(demerit),
+      valueClass: typeof demerit === "number" && demerit >= 10 ? "text-error" : undefined,
     },
   ];
 
+  const certificate: CertificateData = { studentId: detail.student_id };
+  const pointsGrant: PointsGrantData = { students };
+  const recordRegister: RecordRegisterData = { students };
+
   return (
     <>
+      {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
       <div className="flex flex-col gap-gutter-sm">
-        <Breadcrumb items={["교사", "담당 학생", detail.name]} />
-        <div className="flex flex-wrap items-center justify-between gap-gutter-sm lg:gap-gutter-md">
-          <div className="flex items-center gap-gutter-sm lg:gap-gutter-md min-w-0">
-            <div className="w-12 h-12 rounded-full bg-serenity/40 text-on-serenity-soft flex items-center justify-center font-headline text-headline-md shrink-0">
-              {detail.name[0]}
-            </div>
-            <div className="flex items-center gap-gutter-sm min-w-0">
-              <div>
-                <h1 className="font-headline text-headline-lg text-on-surface tabular-nums">
-                  {detail.name} {code}
-                </h1>
-                <p className="font-body text-body-sm text-on-surface-variant">
-                  {detail.grade}학년 {detail.class_num}반 {detail.number}번
-                </p>
-              </div>
-              <Badge tone={detail.volunteer_hours.is_85h_fulfilled ? "success" : "info"}>
-                {detail.volunteer_hours.is_85h_fulfilled ? "봉사 충족" : "봉사 진행중"}
-              </Badge>
-            </div>
+        <Breadcrumb items={["담당 학생", detail.name]} />
+        <div className="flex flex-wrap items-center justify-between gap-gutter-md">
+          <div>
+            <h1 className="font-headline text-display-md-mobile lg:text-headline-lg text-on-surface tabular-nums">
+              {detail.name} {code}
+            </h1>
+            <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+              {year}학년도 {detail.grade}학년 {detail.class_num}반 {detail.number}번
+            </p>
           </div>
-          <div className="flex items-center gap-gutter-sm">
+          <div className="grid grid-cols-3 gap-gutter-sm max-lg:w-full max-lg:*:px-gutter-xs">
             <Button
               variant="secondary"
               size="compact"
-              onClick={() =>
-                open("certificate-print", {
-                  data: {
-                    studentId: detail.student_id,
-                    student: detail.name,
-                    score: `${detail.total_score} / ${detail.target_score}`,
-                    grade: `${detail.achievement_rate.toFixed(1)}%`,
-                  },
-                })
-              }
-              className="gap-gutter-xs"
+              label="md"
+              onClick={() => open("certificate-print", { data: certificate })}
             >
-              <Icon name="print" className="text-[18px] text-primary" />
               인증서 인쇄
             </Button>
             <Button
               variant="secondary"
               size="compact"
-              dialog="points-grant"
-              className="gap-gutter-xs"
+              label="md"
+              onClick={() => open("points-grant", { data: pointsGrant })}
             >
-              <Icon name="stars" className="text-[18px] text-primary" />
               상벌점 부여
             </Button>
             <Button
-              variant="primary"
-              size="md"
-              onClick={() =>
-                open("record-register", {
-                  data: {
-                    preselectedStudentId: detail.student_id,
-                    preselectedStudentName: `${detail.name} ${code}`,
-                    onSaved: load,
-                  },
-                })
-              }
-              className="gap-gutter-xs"
+              size="compact"
+              label="md"
+              onClick={() => open("record-register", { data: recordRegister })}
             >
-              <Icon name="add" className="text-[18px]" />
-              실적 직접 등록
+              실적 등록
             </Button>
           </div>
         </div>
       </div>
 
       <section
-        aria-label="핵심 요약 지표"
+        aria-label="요약"
         className="grid grid-cols-2 lg:grid-cols-4 gap-gutter-sm lg:gap-gutter-md items-stretch"
       >
         {stats.map((stat) => (
@@ -208,165 +196,192 @@ export function StudentDetailClient({ studentId }: { studentId: number }) {
         ))}
       </section>
 
-      <Card aria-label="영역별 점수 현황" className="gap-gutter-sm">
-        <CardHeader title="영역별 점수 현황">
-          <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-            {detail.total_score} / {detail.target_score}점
-          </span>
-        </CardHeader>
-        <table className="w-full border-collapse text-left">
-          <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
-            <tr>
-              <th scope="col" className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant">
-                영역
-              </th>
-              <th scope="col" className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant text-right">
-                획득 점수
-              </th>
-              <th scope="col" className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant text-right">
-                영역 만점
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-outline-variant/30 tabular-nums">
-            {detail.area_scores.map((area) => (
-              <tr key={area.area_id}>
-                <td className="px-gutter-md py-gutter-sm font-title text-title-md text-on-surface">
-                  {area.area_name}
-                </td>
-                <td className="px-gutter-md py-gutter-sm text-right font-title text-title-md text-primary">
-                  {area.score}
-                </td>
-                <td className="px-gutter-md py-gutter-sm text-right font-body text-body-md text-on-surface-variant">
-                  {area.max_score}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </Card>
+      <CumulativeCard studentId={studentId} goal={goal} />
 
-      <Card aria-label="증빙 제출 이력" className="gap-gutter-sm">
-        <CardHeader title="증빙 제출 이력">
-          <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-            {activities.length}건
-          </span>
-        </CardHeader>
-        {activities.length > 0 ? (
-          <ul className="divide-y divide-outline-variant/30">
-            {activities.map((activity) => (
-              <li
-                key={activity.id}
-                className="py-gutter-sm flex items-center justify-between gap-gutter-sm"
-              >
-                <div className="min-w-0 flex flex-col">
-                  <div className="flex items-center gap-gutter-xs font-title text-title-md">
-                    <span className="text-on-surface truncate">{activity.title}</span>
-                    {activity.amount ? (
-                      <span className="text-primary tabular-nums shrink-0">{activity.amount}</span>
-                    ) : null}
-                  </div>
-                  <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                    {activity.caption}
-                  </span>
-                </div>
-                <Badge tone={activity.tone} className="shrink-0">
-                  {activity.status}
-                </Badge>
-              </li>
-            ))}
-          </ul>
-        ) : (
+      <Card aria-label="영역별 점수" className="gap-gutter-sm">
+        <CardHeader title="영역별 점수" />
+        {areas.length === 0 ? (
           <p className="font-body text-body-md text-on-surface-variant">
-            등록된 증빙 내역이 없습니다.
+            이 학년도에 집계된 영역 점수가 없습니다.
           </p>
-        )}
-      </Card>
-
-      <Card aria-label="상벌점 내역" className="gap-gutter-sm overflow-x-auto">
-        <CardHeader title="상벌점 내역">
-          <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-            {points.length}건
-          </span>
-        </CardHeader>
-        {points.length > 0 ? (
-          <table className="w-full border-collapse text-left">
-            <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
+        ) : (
+          <table className="w-full border-collapse text-left tabular-nums">
+            <thead className="border-b border-outline-variant/40 font-label text-label-md text-on-surface-variant">
               <tr>
-                <th
-                  scope="col"
-                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap"
-                >
-                  발생일
+                <th scope="col" className="py-gutter-sm">
+                  영역
                 </th>
-                <th
-                  scope="col"
-                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap"
-                >
-                  구분
-                </th>
-                <th
-                  scope="col"
-                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant"
-                >
-                  항목 / 사유
-                </th>
-                <th
-                  scope="col"
-                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant text-right whitespace-nowrap"
-                >
-                  점수
-                </th>
-                <th
-                  scope="col"
-                  className="px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap"
-                >
-                  부여 교사
+                <th scope="col" className="py-gutter-sm text-right whitespace-nowrap">
+                  점수 / 만점
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-outline-variant/30 tabular-nums">
-              {points.map((pt) => {
-                const isMerit = pt.type === "MERIT";
-                return (
-                  <tr key={pt.point_id}>
-                    <td className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant whitespace-nowrap">
-                      {formatKstDate(pt.occurred_at)}
-                    </td>
-                    <td className="px-gutter-sm py-gutter-sm whitespace-nowrap">
-                      <Badge tone={isMerit ? "success" : "error"} size="sm">
-                        {isMerit ? "상점" : "벌점"}
-                      </Badge>
-                    </td>
-                    <td className="px-gutter-sm py-gutter-sm">
-                      <div className="font-title text-label-lg text-on-surface">
-                        {pt.rule_name ?? "상벌점"}
-                      </div>
-                      <div className="font-body text-body-sm text-on-surface-variant">
-                        {pt.reason}
-                      </div>
-                    </td>
-                    <td
-                      className={`px-gutter-sm py-gutter-sm text-right font-title text-title-md whitespace-nowrap ${
-                        isMerit ? "text-success" : "text-error"
-                      }`}
-                    >
-                      {pt.points > 0 ? `+${pt.points}` : pt.points}점
-                    </td>
-                    <td className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant whitespace-nowrap">
-                      {pt.assigned_by_name ?? "관리자"}
-                    </td>
-                  </tr>
-                );
-              })}
+            <tbody className="divide-y divide-outline-variant/30">
+              {areas.map((area) => (
+                <tr key={area.area_id}>
+                  <td className="py-gutter-sm font-title text-title-md text-on-surface">
+                    {area.area_name}
+                  </td>
+                  <td className="py-gutter-sm text-right whitespace-nowrap font-body text-body-md text-on-surface-variant">
+                    <span className="font-title text-title-md text-on-surface">
+                      {formatScore(area.score, "")}
+                    </span>{" "}
+                    / {formatScore(area.max_score)}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
-        ) : (
-          <p className="font-body text-body-md text-on-surface-variant">
-            등록된 상벌점 내역이 없습니다.
-          </p>
         )}
       </Card>
+
+      <HistoryCard
+        title="증빙"
+        list={submissions}
+        emptyText="이 학년도에 낸 증빙이 없습니다."
+        keyOf={(row) => row.submission_id}
+        render={(row) => (
+          <>
+            <div className="min-w-0 flex flex-col">
+              <span className="font-title text-title-md text-on-surface">
+                {row.detail || row.item_name || "제목 없는 증빙"}
+              </span>
+              <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                {row.area_name} · {formatKstDate(row.created_at)}
+              </span>
+            </div>
+            <div className="flex items-center gap-gutter-sm shrink-0">
+              {row.score !== null ? (
+                <span className="font-title text-title-md text-on-surface tabular-nums">
+                  {formatScore(row.score)}
+                </span>
+              ) : null}
+              <Badge tone={submissionStatusTone(row.status_code, row.status)} size="sm">
+                {row.status}
+              </Badge>
+            </div>
+          </>
+        )}
+      />
+
+      <HistoryCard
+        title="상벌점"
+        list={points}
+        emptyText="이 학년도에 받은 상벌점이 없습니다."
+        keyOf={(record) => record.point_id}
+        render={(record) => (
+          <>
+            <div className="min-w-0 flex flex-col">
+              <span className="font-title text-title-md text-on-surface">
+                {record.rule_name ?? record.reason}
+              </span>
+              {record.rule_name && record.reason ? (
+                <span className="font-body text-body-md text-on-surface-variant">
+                  {record.reason}
+                </span>
+              ) : null}
+              <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                {formatKstDate(record.occurred_at)}
+                {record.assigned_by_name ? ` · ${record.assigned_by_name}` : ""}
+              </span>
+            </div>
+            <span
+              className={cn(
+                "font-title text-title-md tabular-nums whitespace-nowrap shrink-0",
+                pointTextClass[record.type],
+              )}
+            >
+              {pointLabel[record.type]} {formatPoints(record.type, record.points)}
+            </span>
+          </>
+        )}
+      />
     </>
+  );
+}
+
+/** 학년도와 상관없이 입학 후 쌓인 값. 서버가 주지 않은 값을 당해 값으로 채우지 않는다. */
+function CumulativeCard({ studentId, goal }: { studentId: number; goal?: number }) {
+  const { data, error, isLoading, reload } = useKeyedLoad(`cumulative:${studentId}`, () =>
+    studentApi.cumulativeCertification(studentId),
+  );
+  useDataChanged("submissions", reload);
+  useDataChanged("points", reload);
+  useDataChanged("volunteer", reload);
+
+  const status = data?.cert_status ?? data?.status;
+  const hours = data?.volunteer_requirement?.completed_hours;
+  return (
+    <Card aria-label="3년 누적" className="gap-gutter-sm">
+      <CardHeader title="3년 누적">
+        {status ? <Badge tone={certStatusTone(status)}>{status}</Badge> : null}
+      </CardHeader>
+      {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
+      {isLoading ? (
+        <p role="status" className="font-body text-body-md text-on-surface-variant">
+          불러오는 중...
+        </p>
+      ) : data ? (
+        <dl className="grid grid-cols-2 gap-gutter-sm tabular-nums">
+          <div>
+            <dt className="font-label text-label-md text-on-surface-variant">누적 총점</dt>
+            <dd className="font-title text-title-lg text-on-surface">
+              {formatScore(data.cumulative_score ?? data.total_score)}
+            </dd>
+          </div>
+          <div>
+            <dt className="font-label text-label-md text-on-surface-variant">누적 봉사시간</dt>
+            <dd className="font-title text-title-lg text-on-surface">
+              {formatHours(hours)}
+              {goal ? (
+                <span className="font-body text-body-md text-on-surface-variant"> / {goal}시간</span>
+              ) : null}
+            </dd>
+          </div>
+        </dl>
+      ) : null}
+    </Card>
+  );
+}
+
+type HistoryCardProps<T> = {
+  title: string;
+  list: KeyedLoad<PagedItems<T>>;
+  emptyText: string;
+  keyOf: (row: T) => number;
+  render: (row: T) => React.ReactNode;
+};
+
+function HistoryCard<T>({ title, list, emptyText, keyOf, render }: HistoryCardProps<T>) {
+  const { data, error, isLoading, reload } = list;
+  return (
+    <Card aria-label={title} className="gap-gutter-sm">
+      <CardHeader title={title}>
+        {data ? (
+          <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+            {data.truncated ? `${data.total}건 중 ${data.items.length}건` : `${data.items.length}건`}
+          </span>
+        ) : null}
+      </CardHeader>
+      {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
+      {isLoading ? (
+        <p role="status" className="font-body text-body-md text-on-surface-variant">
+          불러오는 중...
+        </p>
+      ) : data?.items.length === 0 ? (
+        <p className="font-body text-body-md text-on-surface-variant">{emptyText}</p>
+      ) : (
+        <ul className="divide-y divide-outline-variant/30">
+          {data?.items.map((row) => (
+            <li
+              key={keyOf(row)}
+              className="py-gutter-sm flex items-center justify-between gap-gutter-md"
+            >
+              {render(row)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

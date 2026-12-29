@@ -152,7 +152,7 @@ export type BatchConfirmEntry = {
 
 export type BatchConfirmInput = {
   entries: BatchConfirmEntry[];
-  comment?: string;
+  comment?: string | null;
 };
 
 export type CommitteeDeliberateInput = {
@@ -219,10 +219,10 @@ export const submissionsApi = {
     apiPost<unknown>("/submissions/award", body),
 
   batchConfirm: (body: BatchConfirmInput) =>
-    apiPost<unknown>("/submissions/batch-confirm", body),
+    apiPost<{ confirmed_count?: number }>("/submissions/batch-confirm", body),
 
   committeeDeliberate: (body: CommitteeDeliberateInput) =>
-    apiPost<unknown>("/submissions/committee-deliberate", body),
+    apiPost<{ deliberated_count?: number }>("/submissions/committee-deliberate", body),
 
   importExcel: (file: File, extra: { item_id: number; year?: number }) => {
     const form = new FormData();

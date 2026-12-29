@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Note } from "@/components/auth/note";
 import { TextField } from "@/components/auth/text-field";
 import { Button, buttonClass } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 import { ApiError, authApi } from "@/lib/api";
 import { readResetFlow, writeResetFlow, type ResetFlowState } from "../../auth-flow-storage";
 
@@ -34,7 +35,26 @@ export function ResetPasswordForm() {
   const router = useRouter();
   const flow = useSyncExternalStore(subscribeNoop, getResetFlowSnapshot, () => null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mismatchMessage, setMismatchMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const isSaved = useRef(false);
+
+  // 인증 정보를 바로 지우면 로그인 화면으로 넘어가기 전에 "인증 정보가 없다"는 안내가 잠깐 보인다.
+  // 화면을 떠날 때 지운다.
+  useLayoutEffect(
+    () => () => {
+      if (!isSaved.current) return;
+      isSaved.current = false;
+      writeResetFlow(null);
+      setIsSubmitting(false);
+    },
+    [],
+  );
+
+  function clearMessages() {
+    if (mismatchMessage) setMismatchMessage(null);
+    if (errorMessage) setErrorMessage(null);
+  }
 
   if (!flow?.email || !flow.reset_token) {
     return (
@@ -65,7 +85,7 @@ export function ResetPasswordForm() {
     const confirmPassword = String(formData.get("confirmPassword") ?? "");
 
     if (newPassword !== confirmPassword) {
-      setErrorMessage("새 비밀번호와 다릅니다. 다시 입력하세요.");
+      setMismatchMessage("새 비밀번호와 다릅니다. 다시 입력하세요.");
       return;
     }
 
@@ -78,9 +98,10 @@ export function ResetPasswordForm() {
         reset_token: flow.reset_token,
         new_password: newPassword,
       });
-      writeResetFlow(null);
+      isSaved.current = true;
       router.replace("/login?passwordReset=1");
     } catch (err: unknown) {
+      setIsSubmitting(false);
       if (err instanceof ApiError) {
         setErrorMessage(err.message);
       } else if (err instanceof Error && err.message.trim()) {
@@ -88,8 +109,6 @@ export function ResetPasswordForm() {
       } else {
         setErrorMessage("비밀번호 재설정에 실패했습니다. 잠시 후 다시 시도해 주세요.");
       }
-    } finally {
-      setIsSubmitting(false);
     }
   }
 
@@ -106,9 +125,7 @@ export function ResetPasswordForm() {
         required
         revealable
         helper="영문 대소문자·숫자·특수문자를 섞어 8자 이상"
-        onChange={() => {
-          if (errorMessage) setErrorMessage(null);
-        }}
+        onChange={clearMessages}
       />
       <TextField
         id="confirm-password"
@@ -120,11 +137,24 @@ export function ResetPasswordForm() {
         maxLength={72}
         required
         revealable
-        error={errorMessage ?? undefined}
-        onChange={() => {
-          if (errorMessage) setErrorMessage(null);
-        }}
+        error={mismatchMessage ?? undefined}
+        onChange={clearMessages}
       />
+      {errorMessage ? (
+        <div
+          role="alert"
+          className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
+        >
+          <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
+          <span className="min-w-0 break-words">
+            {errorMessage} 인증한 지 오래되었다면{" "}
+            <Link href="/forgot-password" className="underline">
+              이메일 인증을 다시
+            </Link>{" "}
+            받아 주세요.
+          </span>
+        </div>
+      ) : null}
       <div className="flex flex-col items-center gap-gutter-sm pt-gutter-sm">
         <Button
           type="submit"

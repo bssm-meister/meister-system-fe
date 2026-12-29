@@ -1,12 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   SCORING_TYPE_LABELS,
   buildRuleConfigFromDraft,
   createRuleConfigDraft,
-  toScoringTypeCode,
+  findDuplicateWeightKey,
   validateRuleConfigDraft,
+  type CriteriaItemModel,
   type RuleConfigDraft,
   type ScoringTypeCode,
 } from "@/app/admin/criteria/areas";
@@ -15,83 +16,74 @@ import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/di
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ApiError, apiPatch, apiPost, parseNormalizedNumber } from "@/lib/api";
+import { ApiError, criteriaApi, parseNormalizedNumber } from "@/lib/api";
 
 export type ItemEditData = {
-  mode?: "create" | "edit";
-  areaId?: number;
-  areaName?: string;
-  item?: {
-    item_id: number;
-    name: string;
-    target_grade?: number;
-    scoring_type: number | string;
-    max_score: number;
-    requires_evidence?: boolean;
-    is_active?: boolean;
-    rule_config?: Record<string, unknown> | null;
-  };
+  areaId: number;
+  areaName: string;
+  /** 넘기면 이 항목을 고치고, 없으면 새로 만든다 */
+  item?: CriteriaItemModel;
   defaultTargetGrade?: number;
+  /** 마감된 학년도의 항목은 내용만 보인다 */
+  readOnly?: boolean;
   onSaved?: () => void | Promise<void>;
 };
 
 const SCORING_CODES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
 export default function ItemEditDialog() {
-  const data = useDialogData<ItemEditData>({});
+  const data = useDialogData<ItemEditData>({ areaId: 0, areaName: "" });
   const { close } = useDialog();
-  const isEdit = data.mode === "edit" || Boolean(data.item?.item_id);
+  const { item, readOnly = false } = data;
+  const hasSavedRule = Object.keys(item?.rule_config ?? {}).length > 0;
 
-  const [name, setName] = useState(data.item?.name ?? "");
-  const [scoringType, setScoringType] = useState<ScoringTypeCode>(
-    toScoringTypeCode(data.item?.scoring_type ?? 3),
-  );
+  const [name, setName] = useState(item?.name ?? "");
+  const [scoringType, setScoringType] = useState<ScoringTypeCode>(item?.scoring_type ?? 3);
   const [targetGrade, setTargetGrade] = useState<number>(
-    data.item?.target_grade ?? data.defaultTargetGrade ?? 0,
+    item?.target_grade ?? data.defaultTargetGrade ?? 0,
   );
-  const [maxScore, setMaxScore] = useState(
-    data.item?.max_score !== undefined ? String(data.item.max_score) : "40",
+  const [maxScore, setMaxScore] = useState(String(item?.max_score ?? 40));
+  const [requiresEvidence, setRequiresEvidence] = useState(true);
+  const [isActive, setIsActive] = useState(item?.is_active ?? true);
+  const [initialDraft] = useState<RuleConfigDraft>(() =>
+    createRuleConfigDraft(item?.rule_config, item?.max_score ?? 40),
   );
-  const [requiresEvidence, setRequiresEvidence] = useState(data.item?.requires_evidence ?? true);
-  const [isActive, setIsActive] = useState(data.item?.is_active ?? true);
-  const [draft, setDraft] = useState<RuleConfigDraft>(() =>
-    createRuleConfigDraft(data.item?.rule_config, data.item?.max_score ?? 40),
-  );
+  const [draft, setDraft] = useState(initialDraft);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const ruleConfig = useMemo<Record<string, unknown>>(
-    () => buildRuleConfigFromDraft(scoringType, draft, parseNormalizedNumber(maxScore) ?? 0),
-    [scoringType, draft, maxScore],
-  );
+  const duplicateKey = scoringType === 6 ? findDuplicateWeightKey(draft) : null;
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
+    if (isSubmitting || readOnly) return;
     const trimmedName = name.trim();
     if (!trimmedName) {
       setError("항목명을 입력하세요.");
       return;
     }
     const parsedMax = parseNormalizedNumber(maxScore);
-    if (parsedMax === null || parsedMax < 0 || parsedMax > 999.99) {
+    if (!Number.isFinite(parsedMax) || parsedMax < 0 || parsedMax > 999.99) {
       setError("상한 점수는 0 ~ 999.99 범위의 숫자여야 합니다.");
       return;
     }
-    if (!Number.isInteger(targetGrade) || targetGrade < 0 || targetGrade > 3) {
-      setError("대상 학년은 전체(0) 또는 1~3학년이어야 합니다.");
-      return;
-    }
-    const draftError = validateRuleConfigDraft(scoringType, draft);
+
+    // 배점 규칙을 건드리지 않았으면 저장된 규칙을 그대로 둔다. 화면이 모르는 값까지 지우지 않기 위해서다.
+    const keepsSavedRule =
+      hasSavedRule && draft === initialDraft && scoringType === item?.scoring_type;
+    const draftError = keepsSavedRule ? null : validateRuleConfigDraft(scoringType, draft);
     if (draftError) {
       setError(draftError);
       return;
     }
+    const ruleConfig = keepsSavedRule
+      ? { ...item?.rule_config, max_score: parsedMax }
+      : buildRuleConfigFromDraft(scoringType, draft, parsedMax);
 
     setIsSubmitting(true);
     setError(null);
     try {
-      if (isEdit && data.item?.item_id) {
-        await apiPatch(`/criteria/items/${data.item.item_id}`, {
+      if (item) {
+        await criteriaApi.updateItem(item.item_id, {
           name: trimmedName,
           max_score: parsedMax,
           scoring_type: scoringType,
@@ -99,14 +91,7 @@ export default function ItemEditDialog() {
           is_active: isActive,
         });
       } else {
-        if (!data.areaId) {
-          throw new ApiError({
-            status: 400,
-            errorCode: "MISSING_AREA_ID",
-            message: "항목을 추가할 인증 영역 정보가 없습니다.",
-          });
-        }
-        await apiPost(`/criteria/areas/${data.areaId}/items`, {
+        await criteriaApi.createItem(data.areaId, {
           name: trimmedName,
           target_grade: targetGrade,
           max_score: parsedMax,
@@ -119,7 +104,7 @@ export default function ItemEditDialog() {
       await data.onSaved?.();
       close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "항목 저장 중 오류가 발생했습니다.");
+      setError(err instanceof ApiError ? err.message : "항목 저장 중 오류가 발생했습니다.");
     } finally {
       setIsSubmitting(false);
     }
@@ -129,16 +114,17 @@ export default function ItemEditDialog() {
     <DialogFrame
       labelledBy="rule-config-title"
       describedBy="rule-config-desc"
+      busy={isSubmitting}
       className="max-w-[720px]"
     >
       <DialogHeader
         titleId="rule-config-title"
-        title={isEdit ? "세부 평가 항목 수정" : "세부 평가 항목 추가"}
+        title={readOnly ? "세부 평가 항목" : item ? "세부 평가 항목 수정" : "세부 평가 항목 추가"}
         descriptionId="rule-config-desc"
         description={
-          data.areaName
-            ? `${data.areaName} 영역의 배점 유형(1~8)과 세부 배점 규칙을 구성합니다`
-            : "항목별 배점 유형과 점수 환산 규칙을 구성합니다"
+          readOnly
+            ? "마감된 학년도의 항목이라 볼 수만 있습니다"
+            : `${data.areaName} 영역의 배점 유형과 배점 규칙을 정합니다`
         }
       />
       <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
@@ -151,7 +137,7 @@ export default function ItemEditDialog() {
             <span className="min-w-0 break-words">{error}</span>
           </div>
         ) : null}
-        <fieldset disabled={isSubmitting} className="contents">
+        <fieldset disabled={isSubmitting || readOnly} className="contents">
           <div className="grid grid-cols-12 gap-gutter-md">
             <div className="col-span-12 md:col-span-5 flex flex-col gap-gutter-xs">
               <label htmlFor="cfg-name" className="font-label text-label-md text-on-surface">
@@ -182,7 +168,7 @@ export default function ItemEditDialog() {
               >
                 {SCORING_CODES.map((code) => (
                   <option key={code} value={code}>
-                    {code} · {SCORING_TYPE_LABELS[code]}
+                    {SCORING_TYPE_LABELS[code]}
                   </option>
                 ))}
               </select>
@@ -214,24 +200,24 @@ export default function ItemEditDialog() {
               <select
                 id="cfg-grade"
                 name="target_grade"
-                disabled={isEdit}
+                disabled={Boolean(item)}
                 value={targetGrade}
                 onChange={(event) => setTargetGrade(Number(event.target.value))}
                 className="w-full min-h-10 px-gutter-md py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60"
               >
-                <option value={0}>0 · 전체 학년</option>
-                <option value={1}>1 · 1학년</option>
-                <option value={2}>2 · 2학년</option>
-                <option value={3}>3 · 3학년</option>
+                <option value={0}>전체 학년</option>
+                <option value={1}>1학년</option>
+                <option value={2}>2학년</option>
+                <option value={3}>3학년</option>
               </select>
             </div>
-            {!isEdit ? (
+            {!item ? (
               <label className="col-span-6 md:col-span-4 flex items-center gap-gutter-sm pt-5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={requiresEvidence}
                   onChange={(event) => setRequiresEvidence(event.target.checked)}
-                  className="rounded border-outline-variant text-primary focus:ring-primary"
+                  className="rounded-xs border-outline-variant text-primary focus:ring-primary"
                 />
                 <span className="font-body text-body-md text-on-surface">증빙 자료 필수</span>
               </label>
@@ -241,44 +227,49 @@ export default function ItemEditDialog() {
                 type="checkbox"
                 checked={isActive}
                 onChange={(event) => setIsActive(event.target.checked)}
-                className="rounded border-outline-variant text-primary focus:ring-primary"
+                className="rounded-xs border-outline-variant text-primary focus:ring-primary"
               />
-              <span className="font-body text-body-md text-on-surface">활성 상태</span>
+              <span className="font-body text-body-md text-on-surface">사용</span>
             </label>
           </div>
 
+          {item && !hasSavedRule ? (
+            <p
+              role="note"
+              className="rounded-md bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-sm"
+            >
+              이 항목에는 아직 저장된 배점 규칙이 없습니다. 아래 값은 예시입니다.
+              {readOnly ? "" : " 저장하면 이 값이 적용됩니다."}
+            </p>
+          ) : null}
           <RuleConfigEditor scoringType={scoringType} draft={draft} onChange={setDraft} />
-
-          <div className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-on-surface-variant">
-              배점 규칙 미리보기 (JSON · 읽기 전용)
-            </span>
-            {scoringType === 6 ? (() => {
-              const dupErr = validateRuleConfigDraft(6, draft);
-              return dupErr ? (
-                <div
-                  role="alert"
-                  className="flex items-center gap-1.5 rounded-sm bg-warning-container/70 px-gutter-sm py-1.5 font-body text-body-sm text-on-warning-container"
-                >
-                  <Icon name="warning" className="text-[16px] shrink-0" />
-                  <span>{dupErr}</span>
-                </div>
-              ) : null;
-            })() : null}
-            <pre className="rounded-md bg-surface-container-lowest border border-outline-variant/40 p-gutter-md font-mono text-mono-sm text-on-surface overflow-x-auto tabular-nums">
-              {JSON.stringify(ruleConfig)}
-            </pre>
-          </div>
-          <DialogFooter>
-            <Button variant="text" size="compact" pill closesDialog>
-              취소
-            </Button>
-            <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
+          {duplicateKey ? (
+            <p
+              role="alert"
+              className="rounded-md bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-sm"
+            >
+              가중치 항목명 ‘{duplicateKey}’이(가) 겹칩니다. 서로 다른 이름으로 바꿔야 저장됩니다.
+            </p>
+          ) : null}
+        </fieldset>
+        <DialogFooter>
+          <Button variant="text" size="compact" pill closesDialog>
+            {readOnly ? "닫기" : "취소"}
+          </Button>
+          {readOnly ? null : (
+            <Button
+              variant="primary"
+              size="md"
+              pill
+              type="submit"
+              disabled={isSubmitting}
+              className="gap-gutter-sm"
+            >
               <Icon name="save" className="text-[18px]" />
               {isSubmitting ? "저장 중..." : "저장"}
             </Button>
-          </DialogFooter>
-        </fieldset>
+          )}
+        </DialogFooter>
       </form>
     </DialogFrame>
   );

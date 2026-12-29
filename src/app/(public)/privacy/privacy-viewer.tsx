@@ -1,15 +1,14 @@
 "use client";
 
+import { LEGAL_DOCUMENTS, LEGAL_HISTORY_URL } from "@/components/legal/legal-documents";
 import { extractMarkdownToc, MarkdownDoc } from "@/components/legal/markdown-doc";
 import { TableOfContents } from "@/components/legal/table-of-contents";
 import { Icon } from "@/components/ui/icon";
 
-const HISTORY_REPO_URL = "https://github.com/bssm-meister/Privacy-ToS";
+const { title, effectiveDate } = LEGAL_DOCUMENTS.privacy;
 
 export function PrivacyViewer({ markdown }: { markdown: string }) {
   const toc = extractMarkdownToc(markdown);
-  const effectiveMatch = markdown.match(/시행일:\s*([^\n]+)/);
-  const effectiveDate = effectiveMatch?.[1]?.trim() ?? "2027년 1월 1일(예정)";
 
   return (
     <main className="flex-1 w-full max-w-[1040px] mx-auto px-mobile-margin py-gutter-lg lg:px-page-margin lg:py-gutter-xl">
@@ -25,9 +24,9 @@ export function PrivacyViewer({ markdown }: { markdown: string }) {
         <article className="w-[720px] max-w-full flex flex-col gap-gutter-lg max-lg:mx-auto">
           <header className="pb-gutter-md lg:pb-gutter-lg border-b border-outline-variant/50 flex flex-col gap-gutter-sm">
             <div className="flex flex-col gap-gutter-sm lg:flex-row lg:items-center lg:justify-between">
-              <h1 className="font-headline text-headline-lg text-on-surface">개인정보처리방침</h1>
+              <h1 className="font-headline text-headline-lg text-on-surface">{title}</h1>
               <a
-                href={HISTORY_REPO_URL}
+                href={LEGAL_HISTORY_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-gutter-xs self-start lg:self-auto px-gutter-sm py-1.5 rounded-sm border border-outline-variant/60 bg-surface-container-lowest font-label text-label-md text-primary hover:bg-primary-soft transition-colors"

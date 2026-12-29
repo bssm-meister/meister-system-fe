@@ -1,19 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { DialogButton } from "@/components/dialogs/dialog-button";
 import { useDialog } from "@/components/dialogs/dialog-provider";
-import { usePanelScroll } from "@/components/shell/use-panel-scroll";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ListCard } from "@/components/ui/list-card";
+import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { Switch } from "@/components/ui/switch";
-import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
-import { apiPatch, criteriaApi, useAcademicYear } from "@/lib/api";
+import { EmptyRow } from "@/components/ui/table-rows";
+import { ApiError, criteriaApi, useAcademicYear } from "@/lib/api";
 import type { ThresholdView } from "@/lib/api/endpoints/criteria";
 import type { YearStatus } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
+import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 import {
   describeGradeBands,
   mapCriteriaAreas,
@@ -22,253 +21,251 @@ import {
   type CriteriaAreaModel,
   type CriteriaItemModel,
 } from "./areas";
-import { ItemForm } from "./item-form";
+
+type LoadedCriteria = {
+  /** 어떤 학년도·학년·조건으로 불러왔는지 */
+  key: string;
+  areas: CriteriaAreaModel[];
+  /** 급간만 불러오지 못했으면 null */
+  thresholds: ThresholdView[] | null;
+  error: string | null;
+};
+
+const yearStatusLabels: Record<YearStatus, string> = {
+  ACTIVE: "운영 중",
+  GRACE_PERIOD: "준비·유예",
+  CLOSED: "마감",
+};
 
 function summarizeItemScoring(item: CriteriaItemModel): string {
   return (
-    summarizeRuleConfig(item.scoring_type, item.rule_config, item.max_score) ||
-    (item.requires_evidence ? "증빙 필수" : "증빙 선택")
+    summarizeRuleConfig(item.scoring_type, item.rule_config, item.max_score) || "배점 규칙 미설정"
   );
 }
 
 const headClass =
   "px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap";
-const cellClass = "px-gutter-sm py-gutter-sm whitespace-nowrap";
+const cellClass = "px-gutter-sm py-gutter-sm";
 
 export function CriteriaWorkspace() {
-  const { year, setYear, years, yearItems, refreshYears } = useAcademicYear();
+  const { year, yearItems, isLoading: loadingYears, refreshYears } = useAcademicYear();
   const { open } = useDialog();
-  const { panelRef, scrollToPanel } = usePanelScroll();
+  const begin = useLatestRequest();
 
   const [grade, setGrade] = useState<number>(2);
-  const [areas, setAreas] = useState<CriteriaAreaModel[]>([]);
-  const [thresholds, setThresholds] = useState<ThresholdView[]>([]);
-  const [selectedAreaId, setSelectedAreaId] = useState<number | null>(null);
-  const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [includeInactive, setIncludeInactive] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<LoadedCriteria | null>(null);
+  const [selectedAreaId, setSelectedAreaId] = useState<number | null>(null);
+  const [togglingItemId, setTogglingItemId] = useState<number | null>(null);
+  const [changingStatus, setChangingStatus] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
+  const key = `${year}-${grade}-${includeInactive}`;
   const loadTree = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    const isCurrent = begin();
     try {
-      const [tree, thresholdRows] = await Promise.all([
+      const [tree, thresholds] = await Promise.all([
         criteriaApi.getTree({ year, grade, include_inactive: includeInactive }),
-        criteriaApi.getThresholds({ year, grade }).catch(() => [] as ThresholdView[]),
+        criteriaApi.getThresholds({ year, grade }).catch(() => null),
       ]);
-      const mapped = mapCriteriaAreas(tree.areas as Array<Record<string, unknown>>);
-      setAreas(mapped);
-      setThresholds(thresholdRows);
-      setSelectedAreaId((prev) =>
-        prev && mapped.some((a) => a.area_id === prev) ? prev : mapped[0]?.area_id ?? null,
-      );
-      setSelectedItemId((prev) => {
-        const allItems = mapped.flatMap((a) => a.items);
-        if (prev && allItems.some((i) => i.item_id === prev)) return prev;
-        return mapped[0]?.items[0]?.item_id ?? null;
-      });
+      if (!isCurrent()) return;
+      const areas = mapCriteriaAreas(tree.areas as Array<Record<string, unknown>>);
+      setResult({ key, areas, thresholds, error: null });
     } catch (err) {
-      setAreas([]);
-      setThresholds([]);
-      setSelectedAreaId(null);
-      setSelectedItemId(null);
-      setError(err instanceof Error ? err.message : "평가 기준표를 불러오지 못했습니다.");
-    } finally {
-      setLoading(false);
+      if (!isCurrent()) return;
+      const error = err instanceof ApiError ? err.message : "인증 기준을 불러오지 못했습니다.";
+      setResult({ key, areas: [], thresholds: null, error });
     }
-  }, [year, grade, includeInactive]);
+  }, [begin, key, year, grade, includeInactive]);
 
   useEffect(() => {
-    queueMicrotask(() => {
-      void loadTree();
-    });
+    void Promise.resolve().then(loadTree);
   }, [loadTree]);
 
+  const loaded = result?.key === key ? result : null;
+  const areas = loaded?.areas ?? [];
   const area = areas.find((a) => a.area_id === selectedAreaId) ?? areas[0] ?? null;
-  const selectedItem =
-    area?.items.find((i) => i.item_id === selectedItemId) ?? area?.items[0] ?? null;
-  const areaThreshold = area
-    ? thresholds.find((t) => t.area_id === area.area_id) ?? null
-    : null;
+  const areaThreshold = loaded?.thresholds?.find((t) => t.area_id === area?.area_id) ?? null;
 
-  function selectArea(next: CriteriaAreaModel) {
-    setSelectedAreaId(next.area_id);
-    setSelectedItemId(next.items[0]?.item_id ?? null);
+  // 학년도 목록을 받지 못하면 모든 해가 마감·생성일 없음으로 채워진다. 그 상태는 사실이 아니므로 보이지 않는다.
+  const statusKnown = yearItems.some(
+    (item) => item.status !== "CLOSED" || item.is_activated || item.created_at,
+  );
+  const yearStatus = statusKnown ? yearItems.find((item) => item.year === year)?.status : undefined;
+  const readOnly = yearStatus === "CLOSED";
+
+  function retryLoad() {
+    setResult(null);
+    void loadTree();
   }
 
   async function toggleItemActive(item: CriteriaItemModel, nextActive: boolean) {
+    setTogglingItemId(item.item_id);
+    setActionError(null);
     try {
-      await apiPatch(`/criteria/items/${item.item_id}`, { is_active: nextActive });
+      await criteriaApi.updateItem(item.item_id, { is_active: nextActive });
       await loadTree();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "항목 활성 상태 변경에 실패했습니다.");
-    }
-  }
-
-  async function deactivateItem(item: CriteriaItemModel) {
-    try {
-      await criteriaApi.deactivateItem(item.item_id);
-      await loadTree();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "항목 비활성화에 실패했습니다.");
+      setActionError(
+        err instanceof ApiError ? err.message : `「${item.name}」의 사용 여부를 바꾸지 못했습니다.`,
+      );
+    } finally {
+      setTogglingItemId(null);
     }
   }
 
   async function changeYearStatus(nextStatus: YearStatus) {
-    if (nextStatus === selectedYearMeta?.status) return;
     if (
       nextStatus === "CLOSED" &&
-      !window.confirm(`${year}학년도를 마감(CLOSED)하면 읽기 전용이 되며 되돌릴 수 없습니다. 계속할까요?`)
+      !window.confirm(
+        `${year}학년도를 마감할까요? 마감하면 이 화면에서 기준을 고칠 수 없고, 다시 열 수도 없습니다.`,
+      )
     ) {
       return;
     }
-    setError(null);
+    setChangingStatus(true);
+    setActionError(null);
     try {
       await criteriaApi.changeYear(year, { status: nextStatus });
       await refreshYears();
-      await loadTree();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "학년도 상태 변경에 실패했습니다.");
+      setActionError(err instanceof ApiError ? err.message : "학년도 상태를 바꾸지 못했습니다.");
+    } finally {
+      setChangingStatus(false);
     }
   }
 
   function handleDeleteYear() {
-    const targetYear = year;
     open("delete-confirm", {
       data: {
-        target: `${targetYear}학년도`,
-        description: `학생 실데이터가 없는 경우 복제된 영역·항목·급간·규정 및 미확정 진급 배치와 함께 ${targetYear}학년도를 삭제합니다.`,
+        title: `${year}학년도를 삭제할까요?`,
+        target: `${year}학년도`,
+        description: `${year}학년도와 그 해의 인증 영역·평가 항목·등급 급간·생활규정을 모두 삭제합니다. 되돌릴 수 없습니다. 학생 기록이 있는 학년도는 삭제되지 않습니다.`,
       },
       onSubmit: async () => {
-        await criteriaApi.deleteYear(targetYear);
+        await criteriaApi.deleteYear(year);
         await refreshYears();
-        const remaining = years.filter((y) => y !== targetYear);
-        if (remaining.length > 0) {
-          setYear(remaining[0]);
-        }
       },
     });
   }
 
   function handleCreateArea() {
-    open("area-create" as never, {
+    open("area-create", {
       data: {
         year,
         defaultGrade: grade,
         onSaved: async (createdAreaId: number) => {
           await loadTree();
           setSelectedAreaId(createdAreaId);
-          setSelectedItemId(null);
         },
       },
     });
   }
 
-  function handleDeleteArea() {
-    if (!area) return;
-    const targetArea = area;
-    open("delete-confirm", {
+  function handleEditArea(target: CriteriaAreaModel) {
+    open("area-edit", {
       data: {
-        target: `「${targetArea.name}」 영역`,
-        description: `「${targetArea.name}」 영역과 하위 평가 항목·급간 설정을 삭제합니다. 제출된 실적이나 상벌점 연계가 있으면 삭제되지 않습니다.`,
-      },
-      onSubmit: async () => {
-        await criteriaApi.deleteArea(targetArea.area_id);
-        setSelectedAreaId(null);
-        setSelectedItemId(null);
-        await loadTree();
-      },
-    });
-  }
-
-  function handleOpenAreaWeights() {
-    open("area-weights" as never, {
-      data: {
-        year,
-        grade,
-        areas,
+        areaId: target.area_id,
+        name: target.name,
+        maxScore: target.max_score,
+        ratio: target.ratio,
+        description: target.description,
         onSaved: loadTree,
       },
     });
   }
 
-  const displayYears = years.length > 0 ? years : [year];
-  const selectedYearMeta = yearItems.find((y) => y.year === year);
-  const isClosedYear = selectedYearMeta?.status === "CLOSED";
+  function handleDeleteArea(target: CriteriaAreaModel) {
+    open("delete-confirm", {
+      data: {
+        title: "이 영역을 삭제할까요?",
+        target: `「${target.name}」 영역`,
+        description: `${year}학년도 「${target.name}」 영역과 그 안의 평가 항목 ${target.items.length}개, 등급 급간을 삭제합니다. 제출된 실적이나 연결된 상벌점이 있으면 삭제되지 않습니다.`,
+      },
+      onSubmit: async () => {
+        await criteriaApi.deleteArea(target.area_id);
+        await loadTree();
+      },
+    });
+  }
+
+  function openItem(target: CriteriaAreaModel, item?: CriteriaItemModel) {
+    open("item-edit", {
+      data: {
+        areaId: target.area_id,
+        areaName: target.name,
+        item,
+        defaultTargetGrade: grade,
+        readOnly,
+        onSaved: loadTree,
+      },
+    });
+  }
 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-        <div className="flex flex-wrap items-center gap-gutter-xs">
-          {displayYears.map((value) => {
-            const meta = yearItems.find((y) => y.year === value);
-            const active = value === year;
-            return active ? (
-              <div
-                key={value}
-                className="inline-flex items-center gap-gutter-xs px-gutter-sm lg:px-gutter-md py-1 rounded-sm lg:rounded-md bg-surface-container-lowest border border-outline-variant/60"
+        <div className="flex flex-wrap items-center gap-gutter-sm">
+          {!statusKnown ? (
+            <>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                {loadingYears
+                  ? "학년도 상태를 확인하는 중..."
+                  : `${year}학년도가 운영 중인지 확인하지 못했습니다.`}
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                label="md"
+                disabled={loadingYears}
+                onClick={() => void refreshYears()}
               >
-                <span className="font-label lg:font-title text-label-lg lg:text-title-md text-on-surface tabular-nums">
-                  {value} 학년도
-                </span>
-                <Badge tone={meta?.status === "ACTIVE" ? "success" : "neutral"} className="py-0.5!">
-                  {meta?.status ?? "조회"}
-                </Badge>
-              </div>
-            ) : (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setYear(value)}
-                className="px-gutter-sm py-gutter-xs rounded-md text-on-surface-variant hover:bg-surface-container font-label text-label-md tabular-nums"
+                다시 확인
+              </Button>
+            </>
+          ) : yearStatus === "CLOSED" ? (
+            <>
+              <Badge tone="neutral">{yearStatusLabels.CLOSED}</Badge>
+              <span className="font-body text-body-sm text-on-surface-variant">
+                마감된 학년도라 볼 수만 있습니다.
+              </span>
+            </>
+          ) : yearStatus ? (
+            <label className="inline-flex items-center gap-gutter-sm font-label text-label-md text-on-surface-variant">
+              {year}학년도 상태
+              <select
+                value={yearStatus}
+                disabled={changingStatus}
+                onChange={(event) => void changeYearStatus(event.target.value as YearStatus)}
+                className="min-h-10 pl-gutter-sm pr-gutter-xl rounded-md border border-outline-variant/60 bg-surface-container-lowest font-label text-label-md text-on-surface"
               >
-                {value}학년도
-              </button>
-            );
-          })}
-          {selectedYearMeta && selectedYearMeta.status !== "CLOSED" ? (
-            <select
-              aria-label={`${year}학년도 상태 변경`}
-              value={selectedYearMeta.status}
-              onChange={(event) => void changeYearStatus(event.target.value as YearStatus)}
-              className="min-h-8 pl-gutter-sm pr-gutter-lg py-0.5 rounded-md border border-outline-variant/60 bg-surface-container-lowest font-label text-label-sm text-on-surface"
-            >
-              <option value="ACTIVE">활성 (ACTIVE)</option>
-              <option value="GRACE_PERIOD">유예 (GRACE_PERIOD)</option>
-              <option value="CLOSED">마감 (CLOSED)</option>
-            </select>
+                {(Object.keys(yearStatusLabels) as YearStatus[]).map((status) => (
+                  <option key={status} value={status}>
+                    {yearStatusLabels[status]}
+                  </option>
+                ))}
+              </select>
+            </label>
           ) : null}
-          {selectedYearMeta && selectedYearMeta.status !== "ACTIVE" ? (
+          {yearStatus && yearStatus !== "ACTIVE" ? (
             <Button
               variant="dangerText"
-              size="sm"
+              size="compact"
+              label="md"
               onClick={handleDeleteYear}
               className="gap-1"
             >
               <Icon name="delete" className="text-[16px]" />
-              학년도 삭제
+              {year}학년도 삭제
             </Button>
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-gutter-xs">
-          <label className="inline-flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant mr-2">
-            <input
-              type="checkbox"
-              checked={includeInactive}
-              onChange={(event) => setIncludeInactive(event.target.checked)}
-              className="rounded border-outline-variant text-primary focus:ring-primary"
-            />
-            비활성 포함
-          </label>
           <Button
             variant="secondary"
-            size="sm"
-            onClick={() =>
-              open("monthly-close", {
-                data: { year, onClosed: loadTree },
-              })
-            }
+            size="compact"
+            label="md"
+            onClick={() => open("monthly-close", { data: { year } })}
             className="gap-gutter-xs"
           >
             <Icon name="lock" className="text-[16px] text-primary" />
@@ -276,12 +273,9 @@ export function CriteriaWorkspace() {
           </Button>
           <Button
             variant="secondary"
-            size="sm"
-            onClick={() =>
-              open("award-register", {
-                data: { onSaved: loadTree },
-              })
-            }
+            size="compact"
+            label="md"
+            dialog="award-register"
             className="gap-gutter-xs"
           >
             <Icon name="workspace_premium" className="text-[16px] text-primary" />
@@ -290,12 +284,12 @@ export function CriteriaWorkspace() {
         </div>
       </div>
 
-      {error ? (
+      {actionError ? (
         <div
           role="alert"
           className="rounded-md bg-error-container text-error p-gutter-md font-body text-body-sm"
         >
-          {error}
+          {actionError}
         </div>
       ) : null}
 
@@ -308,26 +302,22 @@ export function CriteriaWorkspace() {
             aria-label="대상 학년 선택"
             value={grade}
             onChange={(event) => setGrade(Number(event.target.value))}
-            className="w-full min-h-9 pl-gutter-sm pr-gutter-lg py-gutter-xs rounded-md border border-outline-variant/50 bg-surface-container-low font-label text-label-md text-on-surface"
+            className="w-full min-h-10 pl-gutter-sm pr-gutter-lg py-gutter-xs rounded-md border border-outline-variant/50 bg-surface-container-low font-label text-label-md text-on-surface"
           >
             <option value={1}>1학년</option>
             <option value={2}>2학년</option>
             <option value={3}>3학년</option>
           </select>
-          <ul className="flex lg:flex-col gap-1 max-lg:overflow-x-auto max-lg:pb-1">
-            {areas.length === 0 ? (
-              <li className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant">
-                {loading ? "영역 불러오는 중..." : "등록된 영역이 없습니다."}
-              </li>
-            ) : (
-              areas.map((candidate) => {
+          {areas.length > 0 ? (
+            <ul className="flex lg:flex-col gap-1 max-lg:overflow-x-auto max-lg:pb-1">
+              {areas.map((candidate) => {
                 const current = candidate.area_id === area?.area_id;
                 return (
                   <li key={candidate.area_id} className="shrink-0">
                     <button
                       type="button"
                       aria-current={current}
-                      onClick={() => selectArea(candidate)}
+                      onClick={() => setSelectedAreaId(candidate.area_id)}
                       className={cn(
                         "w-full flex items-center justify-between gap-gutter-xs px-gutter-sm py-gutter-sm rounded-sm lg:rounded-md whitespace-nowrap transition-colors",
                         current
@@ -337,271 +327,270 @@ export function CriteriaWorkspace() {
                     >
                       <span className="truncate">{candidate.name}</span>
                       <span className="font-label text-label-md tabular-nums">
-                        {candidate.max_score}
+                        {candidate.max_score}점
                       </span>
                     </button>
                   </li>
                 );
-              })
-            )}
-          </ul>
-          <div className="flex flex-col gap-1 pt-gutter-xs border-t border-outline-variant/30">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={isClosedYear}
-              onClick={handleCreateArea}
-              className="w-full justify-center gap-gutter-xs"
-            >
-              <Icon name="add" className="text-[16px] text-primary" />
-              <span>영역 추가</span>
-            </Button>
-            {areas.length > 0 && !isClosedYear ? (
+              })}
+            </ul>
+          ) : null}
+          {loaded && !loaded.error && !readOnly ? (
+            <div className="flex flex-col gap-1 pt-gutter-xs border-t border-outline-variant/30">
               <Button
                 variant="secondary"
-                size="sm"
-                onClick={handleOpenAreaWeights}
-                className="w-full justify-center gap-gutter-xs"
+                size="compact"
+                label="md"
+                onClick={handleCreateArea}
+                className="gap-gutter-xs"
               >
-                <Icon name="percent" className="text-[16px] text-primary" />
-                <span>영역 비율 일괄 수정</span>
+                <Icon name="add" className="text-[16px] text-primary" />
+                영역 추가
               </Button>
-            ) : null}
-            {area ? (
-              <>
-                <DialogButton
-                  dialog="area-edit"
-                  dialogData={{
-                    areaId: area.area_id,
-                    name: area.name,
-                    maxScore: area.max_score,
-                    ratio: area.ratio,
-                    description: area.description,
-                    onSaved: loadTree,
-                  }}
-                  className="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-md text-primary hover:bg-primary-soft font-label text-label-md"
-                >
-                  <Icon name="edit" className="text-[16px]" />
-                  <span>선택 영역 수정</span>
-                </DialogButton>
-                <Button
-                  variant="dangerText"
-                  size="sm"
-                  disabled={isClosedYear}
-                  onClick={handleDeleteArea}
-                  className="w-full justify-center gap-gutter-xs"
-                >
-                  <Icon name="delete" className="text-[16px]" />
-                  <span>선택 영역 삭제</span>
-                </Button>
-              </>
-            ) : null}
-          </div>
+              {area ? (
+                <>
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    label="md"
+                    onClick={() =>
+                      open("area-weights", { data: { year, grade, areas, onSaved: loadTree } })
+                    }
+                    className="gap-gutter-xs"
+                  >
+                    <Icon name="percent" className="text-[16px] text-primary" />
+                    영역 비율 일괄 수정
+                  </Button>
+                  <div className="grid grid-cols-2 lg:grid-cols-1 gap-1">
+                    <Button
+                      variant="text"
+                      size="compact"
+                      label="md"
+                      onClick={() => handleEditArea(area)}
+                      className="gap-gutter-xs"
+                    >
+                      <Icon name="edit" className="text-[16px]" />
+                      선택 영역 수정
+                    </Button>
+                    <Button
+                      variant="dangerText"
+                      size="compact"
+                      label="md"
+                      onClick={() => handleDeleteArea(area)}
+                      className="gap-gutter-xs"
+                    >
+                      <Icon name="delete" className="text-[16px]" />
+                      선택 영역 삭제
+                    </Button>
+                  </div>
+                </>
+              ) : null}
+            </div>
+          ) : null}
         </section>
 
         <section
           aria-label="세부 평가 항목"
           className="flex-1 min-w-0 lg:bg-surface-container-lowest rounded-lg lg:p-gutter-md flex flex-col gap-gutter-sm lg:gap-gutter-md"
         >
-          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-            <h2 className="font-title text-title-md lg:text-title-lg text-on-surface">
-              {area ? `${area.name} · 세부 평가 항목` : "세부 평가 항목"}
-              {area?.ratio != null ? (
-                <span className="ml-2 font-label text-label-md text-on-surface-variant tabular-nums">
-                  비율 {area.ratio}%
-                </span>
-              ) : null}
-            </h2>
-            {area ? (
-              <Button
-                variant="primary"
-                size="sm"
-                label="md"
-                disabled={isClosedYear}
-                onClick={() =>
-                  open("item-edit", {
-                    data: {
-                      mode: "create",
-                      areaId: area.area_id,
-                      areaName: area.name,
-                      defaultTargetGrade: grade,
-                      onSaved: loadTree,
-                    },
-                  })
-                }
-                className="gap-gutter-xs"
-              >
-                <Icon name="add" className="text-[16px]" />
-                항목 추가
+          {!loaded ? (
+            <EmptyCard>
+              {year}학년도 {grade}학년 인증 기준을 불러오는 중...
+            </EmptyCard>
+          ) : loaded.error ? (
+            <div
+              role="alert"
+              className="rounded-md bg-error-container px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-error font-body text-body-sm"
+            >
+              <span>{loaded.error}</span>
+              <Button variant="secondary" size="compact" onClick={retryLoad} className="shrink-0">
+                다시 시도
               </Button>
-            ) : null}
-          </div>
-
-          <div className="flex flex-col gap-gutter-sm lg:hidden">
-            {(area?.items ?? []).map((item) => (
-              <ListCard
-                key={item.item_id}
-                dense
-                title={
-                  <span className={cn(!item.is_active && "text-on-surface-variant")}>
-                    {item.name}
-                  </span>
-                }
-                caption={`${toScoringTypeLabel(item.scoring_type)} · 상한 ${item.max_score}점 · ${summarizeItemScoring(item)}`}
-                trailing={
-                  <Badge tone={item.is_active ? "success" : "neutral"} size="sm">
-                    {item.is_active ? "활성" : "비활성"}
-                  </Badge>
-                }
-                selected={item.item_id === selectedItem?.item_id}
-                onSelect={() => {
-                  setSelectedItemId(item.item_id);
-                  scrollToPanel();
-                }}
-              />
-            ))}
-          </div>
-
-          <div className="overflow-x-auto max-lg:hidden">
-            <table className="w-full border-collapse text-left">
-              <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
-                <tr>
-                  <th scope="col" className={headClass}>
-                    항목
-                  </th>
-                  <th scope="col" className={headClass}>
-                    배점 유형
-                  </th>
-                  <th scope="col" className={headClass}>
-                    배점 요약
-                  </th>
-                  <th scope="col" className={cn(headClass, "text-right")}>
-                    상한
-                  </th>
-                  <th scope="col" className={cn(headClass, "text-center")}>
-                    활성
-                  </th>
-                  <th scope="col" className={cn(headClass, "text-right")}>
-                    <span className="sr-only">편집</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant/30">
-                {loading ? (
-                  <EmptyRow colSpan={6}>기준표를 불러오는 중...</EmptyRow>
-                ) : !area ? (
-                  <EmptyRow colSpan={6}>왼쪽에서 영역을 추가하거나 선택하세요.</EmptyRow>
-                ) : area.items.length === 0 ? (
-                  <EmptyRow colSpan={6}>등록된 평가 항목이 없습니다. 항목 추가로 등록하세요.</EmptyRow>
-                ) : (
-                  area.items.map((item) => {
-                    const textClass = item.is_active ? "text-on-surface" : "text-on-surface-variant";
-                    return (
-                      <SelectableRow
-                        key={item.item_id}
-                        selected={item.item_id === selectedItem?.item_id}
-                        onSelect={() => setSelectedItemId(item.item_id)}
-                      >
-                        <td className={cn(cellClass, "font-title text-title-md", textClass)}>
-                          {item.name}
-                        </td>
-                        <td className={cellClass}>
-                          <span
-                            className={cn(
-                              "inline-flex items-center px-1.5 py-0.5 rounded-sm bg-surface-container font-label text-label-md",
-                              textClass,
-                            )}
-                          >
-                            {item.scoring_type} · {toScoringTypeLabel(item.scoring_type)}
-                          </span>
-                        </td>
-                        <td className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant max-w-[240px] truncate tabular-nums">
-                          {summarizeItemScoring(item)}
-                        </td>
-                        <td
-                          className={cn(
-                            cellClass,
-                            "text-right font-body text-body-md tabular-nums",
-                            textClass,
-                          )}
-                        >
-                          {item.max_score}
-                        </td>
-                        <td className={cn(cellClass, "text-center")}>
-                          <Switch
-                            key={`${item.item_id}-${String(item.is_active)}`}
-                            aria-label={`${item.name} 활성`}
-                            defaultChecked={item.is_active}
-                            onCheckedChange={(enabled) => void toggleItemActive(item, enabled)}
-                          />
-                        </td>
-                        <td className={cn(cellClass, "text-right")}>
-                          <DialogButton
-                            dialog="item-edit"
-                            dialogData={{
-                              mode: "edit",
-                              areaId: area.area_id,
-                              areaName: area.name,
-                              item,
-                              onSaved: loadTree,
-                            }}
-                            className="px-1.5 py-1 rounded-sm text-primary hover:bg-primary-soft font-label text-label-md"
-                          >
-                            편집
-                          </DialogButton>
-                        </td>
-                      </SelectableRow>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-
-          {area ? (
-            <div className="pt-gutter-sm border-t border-outline-variant/40 flex flex-wrap items-center justify-between gap-gutter-sm">
-              <p className="font-body text-body-sm text-on-surface-variant tabular-nums text-pretty">
-                등급 급간 — {describeGradeBands(area.max_score, areaThreshold)}
-              </p>
-              <DialogButton
-                dialog="grade-bands"
-                dialogData={{ year, grade, onSaved: loadTree }}
-                className="px-gutter-sm py-1 rounded-md text-primary hover:bg-primary-soft font-label text-label-md shrink-0"
-              >
-                급간 설정
-              </DialogButton>
             </div>
-          ) : null}
-        </section>
-
-        <aside
-          ref={panelRef}
-          aria-label="세부 평가 항목 설정"
-          className="lg:w-[280px] xl:w-[320px] shrink-0 bg-surface-container-lowest rounded-md lg:rounded-lg max-lg:border border-outline-variant/60 p-gutter-md flex flex-col gap-gutter-md"
-        >
-          {selectedItem ? (
-            <>
-              <div className="flex items-center justify-between gap-gutter-sm">
-                <h2 className="font-title text-title-md lg:text-title-lg text-on-surface truncate">
-                  {selectedItem.name}
-                </h2>
-                <span className="px-1.5 py-0.5 rounded-sm bg-primary-soft text-primary font-mono text-label-sm shrink-0">
-                  #{selectedItem.item_id}
-                </span>
-              </div>
-              <ItemForm
-                key={`${selectedItem.item_id}-${selectedItem.is_active}-${selectedItem.max_score}-${selectedItem.scoring_type}`}
-                item={selectedItem}
-                onSaved={loadTree}
-                onDeactivate={() => deactivateItem(selectedItem)}
-              />
-            </>
+          ) : !area ? (
+            <EmptyCard>
+              {year}학년도 {grade}학년에 등록된 인증 영역이 없습니다.
+              {readOnly
+                ? ""
+                : " 영역을 추가하거나, 학년도 만들기·복제에서 다른 해의 기준을 가져오세요."}
+            </EmptyCard>
           ) : (
-            <p className="font-body text-body-sm text-on-surface-variant">
-              편집할 평가 항목을 선택하세요.
-            </p>
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+                <h2 className="font-title text-title-md lg:text-title-lg text-on-surface">
+                  {area.name} · 세부 평가 항목
+                  {area.ratio != null ? (
+                    <span className="ml-2 font-label text-label-md text-on-surface-variant tabular-nums">
+                      비율 {area.ratio}%
+                    </span>
+                  ) : null}
+                </h2>
+                <div className="flex flex-wrap items-center gap-gutter-md">
+                  <label className="inline-flex items-center gap-gutter-xs min-h-10 font-body text-body-sm text-on-surface-variant cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={includeInactive}
+                      onChange={(event) => setIncludeInactive(event.target.checked)}
+                      className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                    />
+                    사용 안 하는 항목도 보기
+                  </label>
+                  {readOnly ? null : (
+                    <Button
+                      variant="primary"
+                      size="compact"
+                      label="md"
+                      onClick={() => openItem(area)}
+                      className="gap-gutter-xs"
+                    >
+                      <Icon name="add" className="text-[16px]" />
+                      항목 추가
+                    </Button>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-gutter-sm lg:hidden">
+                {area.items.length === 0 ? (
+                  <EmptyCard>이 영역에 등록된 평가 항목이 없습니다.</EmptyCard>
+                ) : (
+                  area.items.map((item) => (
+                    <ListCard
+                      key={item.item_id}
+                      dense
+                      title={item.name}
+                      caption={`${toScoringTypeLabel(item.scoring_type)} · 상한 ${item.max_score}점 · ${summarizeItemScoring(item)}`}
+                      trailing={
+                        <Badge tone={item.is_active ? "success" : "neutral"} size="sm">
+                          {item.is_active ? "사용" : "사용 안 함"}
+                        </Badge>
+                      }
+                      onSelect={() => openItem(area, item)}
+                    />
+                  ))
+                )}
+              </div>
+
+              <div className="overflow-x-auto max-lg:hidden">
+                <table className="w-full border-collapse text-left">
+                  <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
+                    <tr>
+                      <th scope="col" className={headClass}>
+                        항목
+                      </th>
+                      <th scope="col" className={headClass}>
+                        배점 유형
+                      </th>
+                      <th scope="col" className={headClass}>
+                        배점 요약
+                      </th>
+                      <th scope="col" className={cn(headClass, "text-right")}>
+                        상한
+                      </th>
+                      <th scope="col" className={cn(headClass, "text-center")}>
+                        사용
+                      </th>
+                      <th scope="col" className={cn(headClass, "text-right")}>
+                        <span className="sr-only">{readOnly ? "보기" : "수정"}</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-outline-variant/30">
+                    {area.items.length === 0 ? (
+                      <EmptyRow colSpan={6}>이 영역에 등록된 평가 항목이 없습니다.</EmptyRow>
+                    ) : (
+                      area.items.map((item) => {
+                        const textClass = item.is_active
+                          ? "text-on-surface"
+                          : "text-on-surface-variant";
+                        return (
+                          <tr key={item.item_id}>
+                            <td className={cn(cellClass, "font-title text-title-md", textClass)}>
+                              {item.name}
+                            </td>
+                            <td className={cn(cellClass, "whitespace-nowrap")}>
+                              <span
+                                className={cn(
+                                  "inline-flex items-center px-1.5 py-0.5 rounded-sm bg-surface-container font-label text-label-md",
+                                  textClass,
+                                )}
+                              >
+                                {toScoringTypeLabel(item.scoring_type)}
+                              </span>
+                            </td>
+                            <td
+                              className={cn(
+                                cellClass,
+                                "font-body text-body-sm text-on-surface-variant tabular-nums",
+                              )}
+                            >
+                              {summarizeItemScoring(item)}
+                            </td>
+                            <td
+                              className={cn(
+                                cellClass,
+                                "text-right font-body text-body-md tabular-nums whitespace-nowrap",
+                                textClass,
+                              )}
+                            >
+                              {item.max_score}점
+                            </td>
+                            <td className={cn(cellClass, "text-center")}>
+                              <Switch
+                                aria-label={`${item.name} 사용`}
+                                checked={item.is_active}
+                                disabled={readOnly || togglingItemId !== null}
+                                onCheckedChange={(enabled) => void toggleItemActive(item, enabled)}
+                              />
+                            </td>
+                            <td className={cn(cellClass, "text-right")}>
+                              <Button
+                                variant="text"
+                                size="sm"
+                                label="md"
+                                aria-label={`${item.name} ${readOnly ? "보기" : "수정"}`}
+                                onClick={() => openItem(area, item)}
+                              >
+                                {readOnly ? "보기" : "수정"}
+                              </Button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="pt-gutter-sm border-t border-outline-variant/40 flex flex-wrap items-center justify-between gap-gutter-sm">
+                <p className="font-body text-body-sm text-on-surface-variant tabular-nums text-pretty">
+                  등급 급간:{" "}
+                  {loaded.thresholds === null
+                    ? "불러오지 못했습니다."
+                    : areaThreshold
+                      ? describeGradeBands(area.max_score, areaThreshold)
+                      : "이 영역은 아직 정하지 않았습니다."}
+                </p>
+                {loaded.thresholds === null ? (
+                  <Button variant="secondary" size="compact" label="md" onClick={retryLoad}>
+                    다시 시도
+                  </Button>
+                ) : readOnly ? null : (
+                  <Button
+                    variant="text"
+                    size="compact"
+                    label="md"
+                    onClick={() =>
+                      open("grade-bands", { data: { year, grade, onSaved: loadTree } })
+                    }
+                  >
+                    등급 급간 설정
+                  </Button>
+                )}
+              </div>
+            </>
           )}
-        </aside>
+        </section>
       </div>
     </>
   );

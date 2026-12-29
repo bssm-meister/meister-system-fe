@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { DialogFooter } from "@/components/dialogs/dialog-frame";
+import { useState } from "react";
+import { IssuedCredentialDialog } from "@/app/admin/users/issued-credential-dialog";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
+import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { PasswordComplexityHint } from "@/components/dialogs/password-complexity-hint";
-import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { adminApi, ApiError, useAcademicYear, type TeacherPosition } from "@/lib/api";
-import { cn } from "@/lib/cn";
+import type { CreatedAccountResult } from "@/lib/api/endpoints/admin";
 
-type TeacherCreateDialogProps = {
-  onClose?: () => void;
+export type TeacherCreateDialogData = {
   onCreated?: () => void;
 };
 
@@ -18,38 +18,22 @@ const POSITIONS: TeacherPosition[] = ["일반교사", "정담임", "부담임"];
 const inputClass =
   "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";
 
-type IssuedSingleCredential = {
-  name: string;
-  email: string;
-  id?: string;
-  initial_password: string;
-};
-
-export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreateDialogProps = {}) {
-  const dialog = useDialog();
-  const { year: activeYear } = useAcademicYear();
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const handleClose = onClose ?? dialog.close;
-
-  useEffect(() => {
-    const el = dialogRef.current;
-    if (!el) return;
-    if (!el.open) el.showModal();
-    return () => el.close();
-  }, []);
+export default function TeacherCreateDialog() {
+  const { onCreated } = useDialogData<TeacherCreateDialogData>({});
+  const { close } = useDialog();
+  const { year: activeYear, years } = useAcademicYear();
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [loginId, setLoginId] = useState("");
   const [position, setPosition] = useState<TeacherPosition>("일반교사");
   const [year, setYear] = useState(String(activeYear));
-  const [grade, setGrade] = useState("1");
-  const [classNo, setClassNo] = useState("1");
+  const [grade, setGrade] = useState("");
+  const [classNo, setClassNo] = useState("");
   const [initialPassword, setInitialPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [issued, setIssued] = useState<IssuedSingleCredential | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [issued, setIssued] = useState<CreatedAccountResult | null>(null);
 
   const isHomeroom = position === "정담임" || position === "부담임";
 
@@ -74,21 +58,16 @@ export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreat
       return;
     }
 
-    const parsedYear = Number(year);
     const parsedGrade = Number(grade);
     const parsedClass = Number(classNo);
 
     if (isHomeroom) {
-      if (!Number.isInteger(parsedYear) || parsedYear < 2000 || parsedYear > 9999) {
-        setErrorMessage("배정 학년도를 올바르게 입력해 주세요.");
-        return;
-      }
       if (!Number.isInteger(parsedGrade) || parsedGrade < 1 || parsedGrade > 3) {
-        setErrorMessage("학년은 1~3 사이로 입력해 주세요.");
+        setErrorMessage("학년을 선택해 주세요.");
         return;
       }
       if (!Number.isInteger(parsedClass) || parsedClass < 1 || parsedClass > 99) {
-        setErrorMessage("반은 1 이상의 정수로 입력해 주세요.");
+        setErrorMessage("반을 1~99 사이 숫자로 입력해 주세요.");
         return;
       }
     }
@@ -97,32 +76,19 @@ export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreat
     setErrorMessage(null);
 
     try {
-      const created = (await adminApi.createTeacher({
+      const created = await adminApi.createTeacher({
         name: trimmedName,
         email: trimmedEmail,
         ...(trimmedId ? { id: trimmedId } : {}),
         position,
         ...(isHomeroom
-          ? { year: parsedYear, grade: parsedGrade, class_no: parsedClass }
+          ? { year: Number(year), grade: parsedGrade, class_no: parsedClass }
           : { grade: null, class_no: null }),
         ...(initialPassword ? { initial_password: initialPassword } : {}),
-      })) as unknown as {
-        name?: string;
-        email?: string | null;
-        id?: string;
-        initial_password?: string | null;
-      };
+      });
       onCreated?.();
-      if (created?.initial_password) {
-        setIssued({
-          name: created.name ?? trimmedName,
-          email: created.email ?? trimmedEmail,
-          id: created.id ?? (trimmedId || undefined),
-          initial_password: created.initial_password,
-        });
-        return;
-      }
-      handleClose();
+      if (created.initial_password) setIssued(created);
+      else close();
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof ApiError
@@ -134,116 +100,36 @@ export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreat
     }
   }
 
-  async function handleCopyCredential() {
-    if (!issued) return;
-    try {
-      await navigator.clipboard.writeText(
-        `이메일: ${issued.email}\n초기 비밀번호: ${issued.initial_password}`,
-      );
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setErrorMessage("클립보드 복사에 실패했습니다. 직접 선택하여 복사해 주세요.");
-    }
+  if (issued?.initial_password) {
+    return (
+      <IssuedCredentialDialog
+        title="교사 계정을 만들었습니다"
+        fields={[
+          { label: "이름", value: issued.name },
+          { label: "아이디", value: issued.id },
+          { label: "이메일", value: issued.email },
+        ]}
+        passwordLabel="초기 비밀번호"
+        password={issued.initial_password}
+        onClose={close}
+      />
+    );
   }
 
   return (
-    <dialog
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="teacher-create-title"
-      aria-describedby="teacher-create-desc"
-      onCancel={(event) => {
-        event.preventDefault();
-        handleClose();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) handleClose();
-      }}
-      className={cn(
-        "m-auto w-full max-w-[560px] max-h-[calc(100dvh-48px)] flex flex-col overflow-y-auto bg-surface-container-high text-on-surface shadow-xl",
-        "rounded-[28px] animate-dialog-in backdrop:bg-black/[0.32] p-gutter-lg gap-gutter-md",
-        "max-md:mb-0 max-md:max-w-none! max-md:max-h-[92dvh] max-md:rounded-t-xl max-md:rounded-b-none max-md:bg-surface-container-low max-md:animate-sheet-in max-md:px-5 max-md:pb-0",
-      )}
+    <DialogFrame
+      labelledBy="teacher-create-title"
+      describedBy="teacher-create-desc"
+      busy={isSubmitting}
+      className="max-w-[560px]"
     >
-      <header className="flex items-start justify-between gap-gutter-md max-md:-mx-5 max-md:px-5 max-md:pb-3 max-md:border-b border-outline-variant/40">
-        <div className="flex flex-col gap-gutter-xs min-w-0">
-          <h1
-            id="teacher-create-title"
-            className="font-headline text-headline-md text-on-surface text-balance"
-          >
-            교사 개별 등록
-          </h1>
-          <p
-            id="teacher-create-desc"
-            className="font-body text-body-sm md:text-body-md text-on-surface-variant text-pretty"
-          >
-            교사 계정을 등록하고 필요 시 담임 학급을 함께 배정합니다.
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-label="닫기"
-          onClick={handleClose}
-          className="inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-highest transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
-        >
-          <Icon name="close" className="text-[20px]" />
-        </button>
-      </header>
-      {issued ? (
-        <div className="flex flex-col gap-gutter-md">
-          <div className="rounded-md bg-warning-container/70 text-on-warning-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
-            <Icon name="warning" className="text-[18px] shrink-0 mt-0.5" />
-            <p className="font-body text-body-sm text-pretty">
-              이 창을 닫으면 초기 비밀번호는 다시 볼 수 없습니다. 안전한 경로로 교사에게 전달해
-              주세요. (첫 로그인 시 비밀번호 변경 필수)
-            </p>
-          </div>
-          <div className="rounded-md bg-surface-container-lowest border border-outline-variant/60 p-gutter-md flex flex-col gap-gutter-sm">
-            <div className="flex items-center justify-between gap-gutter-sm">
-              <span className="font-label text-label-md text-on-surface-variant">이름</span>
-              <span className="font-title text-title-md text-on-surface">{issued.name}</span>
-            </div>
-            <div className="flex items-center justify-between gap-gutter-sm">
-              <span className="font-label text-label-md text-on-surface-variant">이메일</span>
-              <span className="font-mono text-body-md text-on-surface select-all">
-                {issued.email}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-outline-variant/40">
-              <span className="font-label text-label-md text-on-surface-variant">
-                초기 비밀번호
-              </span>
-              <code className="font-mono text-title-md text-primary tracking-wide select-all">
-                {issued.initial_password}
-              </code>
-            </div>
-          </div>
-          {errorMessage ? (
-            <p role="alert" className="font-body text-body-sm text-error">
-              {errorMessage}
-            </p>
-          ) : null}
-          <DialogFooter>
-            <Button
-              variant="secondary"
-              size="md"
-              pill
-              type="button"
-              onClick={() => void handleCopyCredential()}
-              className="gap-gutter-xs"
-            >
-              <Icon name={copied ? "check" : "content_copy"} className="text-[18px]" />
-              {copied ? "복사됨" : "복사"}
-            </Button>
-            <Button variant="primary" size="md" pill type="button" onClick={handleClose}>
-              확인(닫기)
-            </Button>
-          </DialogFooter>
-        </div>
-      ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md" aria-busy={isSubmitting}>
+      <DialogHeader
+        titleId="teacher-create-title"
+        title="교사 등록"
+        descriptionId="teacher-create-desc"
+        description="교사 계정을 만들고 필요하면 담임 학급도 정합니다"
+      />
+      <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md" aria-busy={isSubmitting}>
         {errorMessage ? (
           <div
             role="alert"
@@ -308,7 +194,7 @@ export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreat
                 maxLength={50}
                 value={loginId}
                 onChange={(e) => setLoginId(e.target.value)}
-                placeholder="미입력 시 이메일로 자동 생성"
+                placeholder="비워 두면 이메일로 만듭니다"
                 className={`${inputClass} font-mono`}
               />
             </label>
@@ -317,24 +203,28 @@ export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreat
           {isHomeroom ? (
             <div className="grid grid-cols-3 gap-gutter-sm rounded-md bg-surface-container-low p-gutter-md">
               <label className="flex flex-col gap-gutter-xs">
-                <span className="font-label text-label-md text-on-surface">배정 학년도</span>
-                <input
-                  type="number"
-                  min={2000}
-                  max={9999}
+                <span className="font-label text-label-md text-on-surface">담임 학년도</span>
+                <select
                   value={year}
                   onChange={(e) => setYear(e.target.value)}
-                  required
                   className={`${inputClass} tabular-nums`}
-                />
+                >
+                  {years.map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
               </label>
               <label className="flex flex-col gap-gutter-xs">
                 <span className="font-label text-label-md text-on-surface">학년</span>
                 <select
                   value={grade}
                   onChange={(e) => setGrade(e.target.value)}
+                  required
                   className={inputClass}
                 >
+                  <option value="">선택</option>
                   <option value="1">1학년</option>
                   <option value="2">2학년</option>
                   <option value="3">3학년</option>
@@ -364,7 +254,7 @@ export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreat
               maxLength={72}
               value={initialPassword}
               onChange={(e) => setInitialPassword(e.target.value)}
-              placeholder="8자 이상 입력 또는 비워 두기"
+              placeholder="8자 이상"
               className={inputClass}
             />
             <PasswordComplexityHint
@@ -373,14 +263,13 @@ export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreat
               email={email}
             />
             <span className="font-body text-body-sm text-on-surface-variant">
-              미입력 시 안전한 12자 초기 비밀번호가 자동 발급되며, 생성 직후 1회만 표시됩니다. 첫
-              로그인 시 반드시 변경해야 합니다.
+              비워 두면 자동으로 만들어 등록 직후 한 번만 보여 줍니다.
             </span>
           </label>
         </fieldset>
 
         <DialogFooter>
-          <Button variant="text" size="compact" pill type="button" onClick={handleClose}>
+          <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
           <Button
@@ -395,8 +284,7 @@ export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreat
             {isSubmitting ? "등록 중..." : "교사 등록"}
           </Button>
         </DialogFooter>
-        </form>
-      )}
-    </dialog>
+      </form>
+    </DialogFrame>
   );
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { BrandMark } from "@/components/shell/brand-mark";
+import { LogoMark } from "@/components/shell/logo-mark";
+import { Wordmark } from "@/components/shell/wordmark";
 import { PublicFooterNav, PublicNav } from "./public-nav";
 
 /** 로그인하지 않아도 볼 수 있는 문서 */
@@ -9,8 +10,8 @@ export default function PublicLayout({ children }: { children: React.ReactNode }
       <header className="sticky top-0 z-20 h-14 lg:h-16 bg-surface-container-lowest border-b border-outline-variant/50">
         <div className="max-w-[1040px] mx-auto h-full px-mobile-margin lg:px-page-margin flex items-center justify-between gap-gutter-md">
           <Link href="/login" className="flex items-center gap-gutter-sm">
-            <BrandMark />
-            <span className="font-title text-title-md text-on-surface">마이스터 인증제</span>
+            <LogoMark className="w-8 h-8" />
+            <Wordmark className="text-[1.5rem] text-on-surface" />
           </Link>
           <PublicNav />
         </div>

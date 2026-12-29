@@ -10,7 +10,7 @@ import type { RecalculatedResult } from "@/lib/api/endpoints/admin";
 
 export type ScoreRecalculateDialogData = {
   year?: number;
-  onSaved?: (result: RecalculatedResult) => void;
+  onSaved?: () => void;
 };
 
 export default function ScoreRecalculateDialog() {
@@ -38,9 +38,9 @@ export default function ScoreRecalculateDialog() {
         fix_anomalies: fixAnomalies,
       });
       setResult(res);
-      data.onSaved?.(res);
+      data.onSaved?.();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "점수 재계산 중 오류가 발생했습니다.");
+      setError(err instanceof ApiError ? err.message : "점수를 다시 계산하지 못했습니다.");
     } finally {
       setIsRunning(false);
     }
@@ -51,11 +51,12 @@ export default function ScoreRecalculateDialog() {
       labelledBy="recalc-title"
       describedBy="recalc-desc"
       role="alertdialog"
+      busy={isRunning}
       className="max-w-[480px]"
     >
       <DialogHeader
         titleId="recalc-title"
-        title={result ? "점수 재계산 완료" : "전교생 점수를 다시 계산할까요?"}
+        title={result ? "점수를 다시 계산했습니다" : "점수를 다시 계산할까요?"}
         icon={result ? "check_circle" : "warning"}
         tone={result ? "success" : "warning"}
       />
@@ -70,23 +71,17 @@ export default function ScoreRecalculateDialog() {
       ) : null}
       {result ? (
         <div className="flex flex-col gap-gutter-md">
-          <div className="grid grid-cols-3 gap-gutter-sm rounded-md bg-surface-container-lowest border border-outline-variant/40 p-gutter-md tabular-nums">
+          <div className="grid grid-cols-2 gap-gutter-sm rounded-md bg-surface-container-lowest border border-outline-variant/40 p-gutter-md tabular-nums">
             <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-on-surface-variant">재계산 대상</span>
+              <span className="font-label text-label-md text-on-surface-variant">다시 계산한 학생</span>
               <span className="font-title text-title-lg text-on-surface">
                 {result.recalculated_count}명
               </span>
             </div>
             <div className="flex flex-col gap-gutter-xs pl-gutter-sm border-l border-outline-variant/40">
-              <span className="font-label text-label-md text-on-surface-variant">이상 보정</span>
+              <span className="font-label text-label-md text-on-surface-variant">고친 데이터</span>
               <span className="font-title text-title-lg text-primary">
                 {result.fixed_anomalies_count}건
-              </span>
-            </div>
-            <div className="flex flex-col gap-gutter-xs pl-gutter-sm border-l border-outline-variant/40">
-              <span className="font-label text-label-md text-on-surface-variant">소요 시간</span>
-              <span className="font-title text-title-lg text-on-surface">
-                {result.elapsed_time_ms}ms
               </span>
             </div>
           </div>
@@ -106,7 +101,8 @@ export default function ScoreRecalculateDialog() {
             id="recalc-desc"
             className="font-body text-body-md text-on-surface-variant text-pretty tabular-nums"
           >
-            선택한 학년도 기준표로 학생 인증 점수를 다시 계산합니다.
+            {selectedYear}학년도 {grade === "" ? "전체 학년" : `${grade}학년`} 학생의 인증 점수를 지금 기준으로
+            다시 계산합니다.
           </p>
           <div className="grid grid-cols-2 gap-gutter-sm">
             <div className="flex flex-col gap-gutter-xs">
@@ -117,7 +113,7 @@ export default function ScoreRecalculateDialog() {
                 id="recalc-year"
                 value={selectedYear}
                 onChange={(e) => setSelectedYear(Number(e.target.value))}
-                className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md tabular-nums"
+                className="min-h-11 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md tabular-nums"
               >
                 {yearOptions.map((y) => (
                   <option key={y} value={y}>
@@ -134,7 +130,7 @@ export default function ScoreRecalculateDialog() {
                 id="recalc-grade"
                 value={grade}
                 onChange={(e) => setGrade(e.target.value ? Number(e.target.value) : "")}
-                className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md"
+                className="min-h-11 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md"
               >
                 <option value="">전체 학년</option>
                 <option value={1}>1학년</option>
@@ -148,10 +144,10 @@ export default function ScoreRecalculateDialog() {
               type="checkbox"
               checked={fixAnomalies}
               onChange={(e) => setFixAnomalies(e.target.checked)}
-              className="rounded border-outline-variant text-primary focus:ring-primary"
+              className="rounded-xs border-outline-variant text-primary focus:ring-primary"
             />
             <span className="font-body text-body-md text-on-surface">
-              이상 데이터 자동 보정 (fix_anomalies)
+              이상이 있는 데이터도 함께 고치기
             </span>
           </label>
           <DialogFooter>
@@ -167,7 +163,7 @@ export default function ScoreRecalculateDialog() {
               className="gap-gutter-sm"
             >
               <Icon name="calculate" className="text-[18px]" />
-              {isRunning ? "재계산 중..." : "재계산 시작"}
+              {isRunning ? "계산하는 중..." : "다시 계산"}
             </Button>
           </DialogFooter>
         </form>

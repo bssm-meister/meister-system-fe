@@ -198,10 +198,19 @@
   --font-body: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
   --font-label: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
   --font-sans: var(--font-google-sans-flex), var(--font-plex-sans-kr), sans-serif;
+  --font-brand: var(--font-jua), var(--font-plex-sans-kr), sans-serif;
   --font-mono: var(--font-google-sans-code), var(--font-plex-sans-kr), monospace;
 }
 
 @theme {
+  /* 로고 색(src/lib/logo.ts)과 테마를 따르지 않는 메인 화면의 색 */
+  --color-brand-gold: #f6cf7f;
+  --color-brand-blue-light: #a9bdeb;
+  --color-landing: #29292f;
+  --color-landing-raised: #303139;
+  --color-landing-glow: #36415e;
+  --color-landing-text: #f2f0eb;
+
   --radius-xs: 4px;
   --radius-sm: 8px;
   --radius: 12px;

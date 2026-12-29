@@ -19,13 +19,17 @@ export function ProgressBar({
   size = "sm",
   barClassName = "bg-primary",
 }: ProgressBarProps) {
+  // 목표를 넘기거나 목표가 0이어도 막대가 넘치거나 깨지지 않게 한다.
+  const filled = max > 0 ? Math.min(Math.max(value, 0), max) : 0;
+
   return (
     <div
       {...(label
         ? {
             role: "progressbar",
             "aria-label": label,
-            "aria-valuenow": value,
+            "aria-valuenow": filled,
+            "aria-valuetext": `${value} / ${max}`,
             "aria-valuemin": 0,
             "aria-valuemax": max,
           }
@@ -34,7 +38,7 @@ export function ProgressBar({
     >
       <div
         className={cn("h-full rounded-full", barClassName)}
-        style={{ width: `${(value / max) * 100}%` }}
+        style={{ width: max > 0 ? `${(filled / max) * 100}%` : 0 }}
       />
     </div>
   );

@@ -10,12 +10,9 @@ import { ApiError, tasksApi, type BatchTaskStatus, type TaskInfo } from "@/lib/a
 import { cn } from "@/lib/cn";
 
 export type BatchProgressDialogData = {
-  taskId?: string;
-  title?: string;
-  done?: number;
-  total?: number;
-  unit?: string;
-  logs?: string[];
+  taskId: string;
+  title: string;
+  unit: string;
   onComplete?: (info: TaskInfo) => void;
 };
 
@@ -31,17 +28,8 @@ function nowStamp() {
 }
 
 export default function BatchProgressDialog() {
-  const data = useDialogData<BatchProgressDialogData>({
-    title: "배치 작업 진행 중",
-    done: 0,
-    total: 0,
-    unit: "건",
-    logs: [],
-  });
-
-  const taskId = data.taskId;
-  const title = data.title ?? "배치 작업 진행 중";
-  const unit = data.unit ?? "건";
+  const data = useDialogData<BatchProgressDialogData>({ taskId: "", title: "", unit: "건" });
+  const { taskId, title, unit } = data;
   const onCompleteRef = useRef(data.onComplete);
   useEffect(() => {
     onCompleteRef.current = data.onComplete;
@@ -49,13 +37,7 @@ export default function BatchProgressDialog() {
 
   const [info, setInfo] = useState<TaskInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [logs, setLogs] = useState<string[]>(() =>
-    data.logs && data.logs.length > 0
-      ? data.logs
-      : taskId
-        ? [`[${nowStamp()}] 작업 등록됨 (ID: ${taskId})`]
-        : [],
-  );
+  const [logs, setLogs] = useState<string[]>([]);
 
   const completedCalledRef = useRef(false);
   const lastStatusRef = useRef<string | null>(null);
@@ -69,7 +51,7 @@ export default function BatchProgressDialog() {
 
     const appendLog = (line: string) => {
       if (!active) return;
-      setLogs((prev) => [...prev.slice(-19), `[${nowStamp()}] ${line}`]);
+      setLogs((prev) => [...prev.slice(-19), `${nowStamp()}  ${line}`]);
     };
 
     const stopTimers = () => {
@@ -94,9 +76,9 @@ export default function BatchProgressDialog() {
       ) {
         lastStatusRef.current = next.status;
         lastProcessedRef.current = next.processed_items;
-        const label = statusMeta[next.status]?.label ?? next.status;
+        const label = statusMeta[next.status].label;
         appendLog(
-          `[${label}] ${next.processed_items} / ${next.total_items}${unit} (${Math.round(next.progress_pct)}%)${next.error_count > 0 ? ` · 오류 ${next.error_count}` : ""}`,
+          `${label} · ${next.processed_items} / ${next.total_items}${unit}${next.error_count > 0 ? ` · 오류 ${next.error_count}` : ""}`,
         );
       }
 
@@ -122,11 +104,11 @@ export default function BatchProgressDialog() {
     const handleSsePayload = (event: MessageEvent<string>) => {
       try {
         const parsed = JSON.parse(event.data) as Partial<TaskInfo>;
-        if (parsed && typeof parsed.status === "string") {
+        if (parsed.status && parsed.status in statusMeta) {
           applyInfo({
             task_id: parsed.task_id ?? taskId,
             task_type: parsed.task_type ?? "",
-            status: parsed.status as BatchTaskStatus,
+            status: parsed.status,
             progress_pct: Number(parsed.progress_pct ?? 0),
             total_items: Number(parsed.total_items ?? 0),
             processed_items: Number(parsed.processed_items ?? 0),
@@ -162,14 +144,8 @@ export default function BatchProgressDialog() {
     };
   }, [taskId, unit]);
 
-  const total = info ? info.total_items : (data.total ?? 0);
-  const done = info ? info.processed_items : (data.done ?? 0);
-  const percent = info
-    ? Math.max(0, Math.min(100, Math.round(info.progress_pct)))
-    : total > 0
-      ? Math.max(0, Math.min(100, Math.floor((done / total) * 100)))
-      : 0;
-  const currentStatus: BatchTaskStatus | null = info?.status ?? (taskId ? "QUEUED" : null);
+  const percent = Math.max(0, Math.min(100, Math.round(info?.progress_pct ?? 0)));
+  const currentStatus = info?.status ?? null;
   const meta = currentStatus ? statusMeta[currentStatus] : null;
   const isFinished = currentStatus === "COMPLETED" || currentStatus === "FAILED";
 
@@ -190,8 +166,8 @@ export default function BatchProgressDialog() {
         descriptionId="batch-prog-desc"
         description={
           isFinished
-            ? "배치 작업 처리가 종료되었습니다."
-            : "창을 닫아도 작업은 백그라운드에서 계속 진행됩니다."
+            ? "작업이 끝났습니다."
+            : "창을 닫아도 작업은 계속 진행됩니다."
         }
         closable={false}
       />
@@ -214,14 +190,14 @@ export default function BatchProgressDialog() {
             {percent}%
           </span>
           <span className="font-label text-label-lg text-on-surface tabular-nums">
-            {done} / {total}
-            {unit}
+            {info ? `${info.processed_items} / ${info.total_items}${unit}` : "확인하는 중..."}
             {info && info.error_count > 0 ? (
-              <span className="ml-gutter-xs text-error">· 오류 {info.error_count}</span>
+              <span className="ml-gutter-xs text-error">· 오류 {info.error_count}건</span>
             ) : null}
           </span>
         </div>
         <ProgressBar
+          label={`${title} 진행률`}
           value={percent}
           size="lg"
           barClassName={currentStatus === "FAILED" ? "bg-error" : undefined}
@@ -233,7 +209,7 @@ export default function BatchProgressDialog() {
             <div
               key={`${index}-${log}`}
               className={cn(
-                "font-mono text-mono-sm tabular-nums break-all",
+                "font-body text-body-sm tabular-nums",
                 index === logs.length - 1 ? "text-primary" : "text-on-surface-variant",
               )}
             >
@@ -241,14 +217,14 @@ export default function BatchProgressDialog() {
             </div>
           ))
         ) : (
-          <div className="font-mono text-mono-sm text-on-surface-variant">
-            진행 로그를 기다리는 중입니다...
+          <div className="font-body text-body-sm text-on-surface-variant">
+            진행 상황을 기다리는 중...
           </div>
         )}
       </div>
       <DialogFooter>
         <Button variant="primary" size="md" pill closesDialog>
-          {isFinished ? "닫기" : "백그라운드로"}
+          {isFinished ? "닫기" : "창 닫기"}
         </Button>
       </DialogFooter>
     </DialogFrame>

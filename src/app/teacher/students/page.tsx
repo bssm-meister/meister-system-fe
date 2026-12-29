@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
-import { PageMain } from "@/components/shell/page-layout";
-import { StudentsPageClient } from "./students-page-client";
+import { PageMain, PageTitle } from "@/components/shell/page-layout";
+import { StudentRoster } from "./student-roster";
 
 export const metadata: Metadata = { title: "담당 학생" };
 
 export default function TeacherStudentsPage() {
   return (
     <PageMain>
-      <StudentsPageClient />
+      <PageTitle>담당 학생</PageTitle>
+      <StudentRoster />
     </PageMain>
   );
 }

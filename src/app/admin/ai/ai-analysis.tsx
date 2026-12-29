@@ -1,25 +1,29 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { formatAnalysisSourceLabel } from "@/components/ai/chat-panel";
+import { ErrorNotice } from "@/components/ui/error-notice";
 import { MarkdownDoc } from "@/components/legal/markdown-doc";
-import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle } from "@/components/shell/page-layout";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Icon } from "@/components/ui/icon";
-import { ListCard } from "@/components/ui/list-card";
+import { Card, CardHeader } from "@/components/ui/card";
+import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
-import {
-  aiApi,
-  ApiError,
-  useAcademicYear,
-} from "@/lib/api";
-import type { AnomalyAuditResult, SummaryReportResult } from "@/lib/api/endpoints/ai";
+import { EmptyRow } from "@/components/ui/table-rows";
+import { aiApi, ApiError, useAcademicYear } from "@/lib/api";
+import type {
+  AnalysisMeta,
+  AnomalyAuditResult,
+  AnomalyFlag,
+  SummaryReportResult,
+} from "@/lib/api/endpoints/ai";
 import { cn } from "@/lib/cn";
 
 const cellClass = "px-gutter-md py-gutter-sm whitespace-nowrap";
+const fieldClass =
+  "min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm tabular-nums focus:outline-hidden focus:ring-2 focus:ring-primary/40";
+const labelClass = "flex flex-col gap-1 font-label text-label-sm text-on-surface-variant";
 
 function confidenceTone(confidence: number): BadgeTone {
   if (confidence >= 0.9) return "error";
@@ -27,317 +31,293 @@ function confidenceTone(confidence: number): BadgeTone {
   return "info";
 }
 
-export function AiAnalysis() {
-  const { year: activeYear, years } = useAcademicYear();
-  const [activeTab, setActiveTab] = useState(0);
+function SourceBadge({ meta }: { meta: AnalysisMeta }) {
+  const { label, tone } = formatAnalysisSourceLabel(meta.analysis_source, meta.fallback_used);
+  return (
+    <Badge tone={tone} size="sm">
+      {label}
+    </Badge>
+  );
+}
 
-  const [selectedYear, setSelectedYear] = useState<number>(activeYear);
-  const [grade, setGrade] = useState<number | "">("");
-  const [threshold, setThreshold] = useState<number>(0.8);
-  const [limit, setLimit] = useState<number>(50);
-
+function SummaryReport() {
+  const { year } = useAcademicYear();
+  const [grade, setGrade] = useState("");
   const [report, setReport] = useState<SummaryReportResult | null>(null);
-  const [audit, setAudit] = useState<AnomalyAuditResult | null>(null);
-  const [isLoadingReport, setIsLoadingReport] = useState(false);
-  const [isLoadingAudit, setIsLoadingAudit] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const yearOptions = years.includes(selectedYear) ? years : [selectedYear, ...years];
-
-  const runSummaryReport = useCallback(async () => {
-    setIsLoadingReport(true);
+  async function createReport() {
+    setIsLoading(true);
     setError(null);
     try {
-      const res = await aiApi.adminSummaryReport({
-        year: selectedYear,
-        grade: grade === "" ? null : grade,
-      });
-      setReport(res);
+      setReport(await aiApi.adminSummaryReport({ year, grade: grade ? Number(grade) : null }));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "요약 리포트 생성에 실패했습니다.");
+      setError(err instanceof ApiError ? err.message : "요약 리포트를 만들지 못했습니다.");
     } finally {
-      setIsLoadingReport(false);
+      setIsLoading(false);
     }
-  }, [grade, selectedYear]);
-
-  const runAnomalyAudit = useCallback(async () => {
-    setIsLoadingAudit(true);
-    setError(null);
-    try {
-      const res = await aiApi.adminAuditAnomalies({
-        year: selectedYear,
-        threshold,
-        limit,
-      });
-      setAudit(res);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "이상치 감사 실행에 실패했습니다.");
-    } finally {
-      setIsLoadingAudit(false);
-    }
-  }, [limit, selectedYear, threshold]);
+  }
 
   return (
     <>
-      <div className="flex flex-col gap-gutter-sm">
-        <Breadcrumb items={["관리자", "AI 분석"]} />
-        <div className="flex flex-wrap items-center justify-between gap-gutter-sm lg:gap-gutter-md">
-          <div className="flex flex-wrap items-center gap-gutter-sm">
-            <PageTitle>AI 분석</PageTitle>
-            <SegmentedTabs
-              label="AI 분석 보기"
-              size="lg"
-              mobile="chips-primary"
-              defaultIndex={activeTab}
-              items={[{ label: "학년도 요약 리포트" }, { label: "이상치 감사" }]}
-              onChange={(index) => {
-                setActiveTab(index);
-                setError(null);
-              }}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-gutter-xs">
+      <Card className="gap-gutter-md">
+        <CardHeader title="학년도 요약 리포트" />
+        <p className="font-body text-body-md text-on-surface-variant">
+          {year}학년도 인증 현황을 AI가 글로 요약합니다. AI가 쓴 글이므로 숫자는 원본 화면에서 한 번
+          더 확인해 주세요.
+        </p>
+        <div className="flex flex-wrap items-end gap-gutter-sm">
+          <label className={labelClass}>
+            학년
             <select
-              aria-label="학년도"
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(Number(e.target.value))}
-              className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm tabular-nums"
+              value={grade}
+              onChange={(event) => setGrade(event.target.value)}
+              className={fieldClass}
             >
-              {yearOptions.map((y) => (
-                <option key={y} value={y}>
-                  {y}학년도
-                </option>
-              ))}
+              <option value="">전체 학년</option>
+              <option value="1">1학년</option>
+              <option value="2">2학년</option>
+              <option value="3">3학년</option>
             </select>
-            {activeTab === 0 ? (
-              <select
-                aria-label="학년"
-                value={grade}
-                onChange={(e) => setGrade(e.target.value ? Number(e.target.value) : "")}
-                className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
-              >
-                <option value="">전체 학년</option>
-                <option value={1}>1학년</option>
-                <option value={2}>2학년</option>
-                <option value={3}>3학년</option>
-              </select>
-            ) : null}
-          </div>
-        </div>
-      </div>
-
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-md bg-error-container px-gutter-md py-gutter-sm text-error font-body text-body-sm"
-        >
-          {error}
-        </div>
-      ) : null}
-
-      {activeTab === 0 ? (
-      <Card
-        aria-label="학년도 요약 리포트"
-        className="gap-gutter-sm lg:gap-gutter-md"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-          <div className="flex items-center gap-gutter-xs lg:gap-gutter-sm min-w-0">
-            <div className="w-8 h-8 rounded-md bg-serenity-soft text-on-serenity-soft flex items-center justify-center shrink-0">
-              <Icon name="smart_toy" className="text-[18px]" />
-            </div>
-            <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface truncate">
-              학년도 요약 리포트
-            </h2>
-            {report ? (
-              (() => {
-                const badge = formatAnalysisSourceLabel(
-                  report.analysis_source,
-                  report.fallback_used,
-                );
-                return (
-                  <Badge tone={badge.tone} size="sm">
-                    {badge.label}
-                  </Badge>
-                );
-              })()
-            ) : null}
-          </div>
+          </label>
           <Button
             variant="primary"
             size="compact"
-            disabled={isLoadingReport}
-            onClick={() => void runSummaryReport()}
+            disabled={isLoading}
+            onClick={() => void createReport()}
           >
-            {isLoadingReport ? "생성 중..." : "리포트 생성"}
+            {isLoading ? "리포트를 만드는 중..." : report ? "다시 만들기" : "리포트 만들기"}
           </Button>
         </div>
-
-        {report ? (
-          <div className="rounded-md bg-surface-container-low p-gutter-md lg:p-gutter-lg border border-outline-variant/30">
-            <MarkdownDoc markdown={report.report_markdown} compact />
-          </div>
-        ) : (
-          <p className="font-body text-body-sm text-on-surface-variant">
-            상단에서 학년도·학년을 고른 뒤 &lsquo;리포트 생성&rsquo;을 누르면 AI 분석 리포트가
-            생성됩니다.
-          </p>
-        )}
       </Card>
-      ) : (
-      <section
-        aria-label="이상치 감사 목록"
-        className="flex flex-col gap-gutter-sm"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-          <div className="flex items-center gap-gutter-sm">
-            <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
-              이상치 감사
+      {error ? <ErrorNotice onRetry={() => void createReport()}>{error}</ErrorNotice> : null}
+      {report ? (
+        <Card aria-label="만든 리포트" className="gap-gutter-md">
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            <h2 className="font-title text-title-lg text-on-surface tabular-nums">
+              {report.year}학년도 {report.grade ? `${report.grade}학년` : "전체 학년"}
             </h2>
-            {audit ? (
-              <>
-                <Badge tone={audit.risk_score >= 0.7 ? "error" : "warning"} className="tabular-nums">
-                  위험도 {audit.risk_score.toFixed(2)}
-                </Badge>
-                <Badge tone="pending" className="tabular-nums">
-                  탐지 {audit.anomaly_count}건
-                </Badge>
-                {(() => {
-                  const badge = formatAnalysisSourceLabel(
-                    audit.analysis_source,
-                    audit.fallback_used,
-                  );
-                  return (
-                    <Badge tone={badge.tone} size="sm">
-                      {badge.label}
-                    </Badge>
-                  );
-                })()}
-              </>
-            ) : null}
+            <SourceBadge meta={report} />
           </div>
-          <div className="flex flex-wrap items-center gap-gutter-xs">
-            <label className="inline-flex items-center gap-1 font-label text-label-sm">
-              임계값
+          <MarkdownDoc markdown={report.report_markdown} compact />
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+function AnomalyAudit() {
+  const { year } = useAcademicYear();
+  const [minPercent, setMinPercent] = useState("80");
+  const [limit, setLimit] = useState("50");
+  const [audit, setAudit] = useState<AnomalyAuditResult | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function runAudit() {
+    setIsLoading(true);
+    setError(null);
+    try {
+      setAudit(
+        await aiApi.adminAuditAnomalies({
+          year,
+          threshold: Number(minPercent) / 100,
+          limit: Number(limit),
+        }),
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "이상 기록을 찾지 못했습니다.");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  const emptyMessage = "의심되는 기록이 없습니다. 의심 정도를 낮추면 더 넓게 찾습니다.";
+  const titleOf = (flag: AnomalyFlag) =>
+    `${flag.student_name}${flag.item_name ? ` · ${flag.item_name}` : ""}`;
+
+  return (
+    <>
+      <Card className="gap-gutter-md">
+        <CardHeader title="이상 기록 찾기" />
+        <p className="font-body text-body-md text-on-surface-variant">
+          {year}학년도 실적과 심사 기록에서 평소와 다른 점을 AI가 찾습니다. 결과는 참고용이니
+          해당 기록을 직접 확인해 주세요.
+        </p>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void runAudit();
+          }}
+          className="flex flex-wrap items-end gap-gutter-sm"
+        >
+          <label className={labelClass}>
+            의심 정도 (0~100%)
+            <span className="flex items-center gap-gutter-xs font-body text-body-sm text-on-surface">
               <input
                 type="number"
                 min={0}
-                max={1}
-                step={0.05}
-                value={threshold}
-                onChange={(e) => setThreshold(Math.max(0, Math.min(1, Number(e.target.value) || 0)))}
-                className="w-20 min-h-9 px-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
+                max={100}
+                step={5}
+                required
+                value={minPercent}
+                onChange={(event) => setMinPercent(event.target.value)}
+                className={cn(fieldClass, "w-20")}
               />
-            </label>
-            <label className="inline-flex items-center gap-1 font-label text-label-sm">
-              최대 건수
+              % 이상
+            </span>
+          </label>
+          <label className={labelClass}>
+            최대 개수 (1~200건)
+            <span className="flex items-center gap-gutter-xs font-body text-body-sm text-on-surface">
               <input
                 type="number"
                 min={1}
                 max={200}
+                step={1}
+                required
                 value={limit}
-                onChange={(e) => setLimit(Math.max(1, Math.min(200, Number(e.target.value) || 50)))}
-                className="w-20 min-h-9 px-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
+                onChange={(event) => setLimit(event.target.value)}
+                className={cn(fieldClass, "w-20")}
               />
-            </label>
-            <Button
-              variant="secondary"
-              size="compact"
-              disabled={isLoadingAudit}
-              onClick={() => void runAnomalyAudit()}
-            >
-              {isLoadingAudit ? "감사 중..." : "이상치 감사 실행"}
-            </Button>
+              건까지
+            </span>
+          </label>
+          <Button variant="primary" size="compact" type="submit" disabled={isLoading}>
+            {isLoading ? "찾는 중..." : audit ? "다시 찾기" : "이상 기록 찾기"}
+          </Button>
+        </form>
+      </Card>
+
+      {error ? <ErrorNotice onRetry={() => void runAudit()}>{error}</ErrorNotice> : null}
+
+      {audit ? (
+        <section aria-label="찾은 이상 기록" className="flex flex-col gap-gutter-sm">
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            <h2 className="font-title text-title-lg text-on-surface tabular-nums">
+              {audit.year}학년도 의심 기록 {audit.anomaly_count}건
+            </h2>
+            <SourceBadge meta={audit} />
           </div>
-        </div>
-
-        {audit?.audit_analysis ? (
-          <Card className="bg-surface-container-low">
-            <MarkdownDoc markdown={audit.audit_analysis} compact />
-          </Card>
-        ) : null}
-
-        {!audit ? (
-          <Card>
-            <p className="font-body text-body-sm text-on-surface-variant">
-              임계값과 조회 건수를 지정한 뒤 &lsquo;이상치 감사 실행&rsquo;을 눌러 주세요.
+          {audit.anomaly_count > audit.anomalies.length ? (
+            <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+              {audit.anomaly_count}건 가운데 {audit.anomalies.length}건만 보입니다. 더 보려면 최대
+              개수를 늘려 다시 찾으세요.
             </p>
-          </Card>
-        ) : (
-          <>
-            <div className="flex flex-col gap-gutter-sm lg:hidden">
-              {audit.anomalies.length === 0 ? (
-                <Card>탐지된 이상 징후가 없습니다.</Card>
-              ) : (
-                audit.anomalies.map((flag, idx) => (
-                  <ListCard
-                    key={`${flag.type}-${flag.submission_id ?? idx}`}
-                    dense
-                    title={`${flag.student_name}${flag.item_name ? ` · ${flag.item_name}` : ""}`}
-                    caption={`${flag.type} · ${flag.reason}`}
-                    trailing={
-                      <Badge tone={confidenceTone(flag.confidence)} size="sm">
-                        {Math.round(flag.confidence * 100)}%
-                      </Badge>
-                    }
-                  />
-                ))
-              )}
-            </div>
-            <div className="bg-surface-container-lowest rounded-lg overflow-x-auto max-lg:hidden">
-              <table className="w-full border-collapse text-left">
-                <thead className="bg-surface-container-low/50 border-b border-outline-variant/40 font-label text-label-md text-on-surface-variant">
-                  <tr>
-                    <th scope="col" className={cellClass}>
-                      학생 · 항목
-                    </th>
-                    <th scope="col" className={cellClass}>
-                      유형
-                    </th>
-                    <th scope="col" className={cellClass}>
-                      사유
-                    </th>
-                    <th scope="col" className={cellClass}>
-                      심사자
-                    </th>
-                    <th scope="col" className={cn(cellClass, "text-right")}>
-                      신뢰도
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-variant/30">
-                  {audit.anomalies.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="px-gutter-md py-gutter-lg text-center text-on-surface-variant">
-                        탐지된 이상 징후가 없습니다.
+          ) : null}
+          {audit.audit_analysis ? (
+            <Card>
+              <MarkdownDoc markdown={audit.audit_analysis} compact />
+            </Card>
+          ) : null}
+
+          <div className="flex flex-col gap-gutter-sm lg:hidden">
+            {audit.anomalies.length === 0 ? (
+              <EmptyCard>{emptyMessage}</EmptyCard>
+            ) : (
+              audit.anomalies.map((flag, idx) => (
+                <ListCard
+                  key={`${flag.type}-${flag.submission_id ?? idx}`}
+                  dense
+                  title={titleOf(flag)}
+                  caption={
+                    <span className="flex flex-col whitespace-normal">
+                      <span>{flag.reason}</span>
+                      {flag.reviewer_name ? <span>심사 {flag.reviewer_name}</span> : null}
+                    </span>
+                  }
+                  trailing={
+                    <Badge tone={confidenceTone(flag.confidence)} size="sm">
+                      의심 {Math.round(flag.confidence * 100)}%
+                    </Badge>
+                  }
+                />
+              ))
+            )}
+          </div>
+          <div className="bg-surface-container-lowest rounded-lg overflow-x-auto max-lg:hidden">
+            <table className="w-full border-collapse text-left">
+              <thead className="bg-surface-container-low/50 border-b border-outline-variant/40 font-label text-label-md text-on-surface-variant">
+                <tr>
+                  <th scope="col" className={cellClass}>
+                    학생 · 항목
+                  </th>
+                  <th scope="col" className={cellClass}>
+                    이유
+                  </th>
+                  <th scope="col" className={cellClass}>
+                    심사한 교사
+                  </th>
+                  <th scope="col" className={cn(cellClass, "text-right")}>
+                    의심 정도
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/30">
+                {audit.anomalies.length === 0 ? (
+                  <EmptyRow colSpan={4}>{emptyMessage}</EmptyRow>
+                ) : (
+                  audit.anomalies.map((flag, idx) => (
+                    <tr key={`${flag.type}-${flag.submission_id ?? idx}`}>
+                      <td className={cn(cellClass, "font-title text-title-md text-on-surface")}>
+                        {titleOf(flag)}
+                      </td>
+                      <td className="px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface">
+                        {flag.reason}
+                      </td>
+                      <td className={cn(cellClass, "font-body text-body-sm")}>
+                        {flag.reviewer_name ?? "—"}
+                      </td>
+                      <td className={cn(cellClass, "text-right tabular-nums")}>
+                        <Badge tone={confidenceTone(flag.confidence)}>
+                          {Math.round(flag.confidence * 100)}%
+                        </Badge>
                       </td>
                     </tr>
-                  ) : (
-                    audit.anomalies.map((flag, idx) => (
-                      <tr key={`${flag.type}-${flag.submission_id ?? idx}`}>
-                        <td className={cn(cellClass, "font-title text-title-md text-on-surface")}>
-                          {flag.student_name}
-                          {flag.item_name ? ` · ${flag.item_name}` : ""}
-                        </td>
-                        <td className={cellClass}>{flag.type}</td>
-                        <td className="px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface">
-                          {flag.reason}
-                        </td>
-                        <td className={cellClass}>{flag.reviewer_name ?? "—"}</td>
-                        <td className={cn(cellClass, "text-right tabular-nums")}>
-                          <Badge tone={confidenceTone(flag.confidence)}>
-                            {Math.round(flag.confidence * 100)}%
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </>
-        )}
-      </section>
-      )}
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+const tabs = [
+  { label: "학년도 요약 리포트", Panel: SummaryReport },
+  { label: "이상 기록 찾기", Panel: AnomalyAudit },
+];
+
+export function AiAnalysis() {
+  const [selected, setSelected] = useState(0);
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-gutter-sm lg:gap-gutter-md">
+        <PageTitle>AI 분석</PageTitle>
+        <SegmentedTabs
+          label="AI 분석 보기"
+          size="lg"
+          mobile="chips-primary"
+          items={tabs.map(({ label }) => ({ label }))}
+          onChange={setSelected}
+        />
+      </div>
+      {/* 탭을 오가도 만든 결과가 사라지지 않도록 감추기만 한다 */}
+      {tabs.map(({ label, Panel }, index) => (
+        <div
+          key={label}
+          role="tabpanel"
+          aria-label={label}
+          hidden={index !== selected}
+          className="flex flex-col gap-gutter-md"
+        >
+          <Panel />
+        </div>
+      ))}
     </>
   );
 }

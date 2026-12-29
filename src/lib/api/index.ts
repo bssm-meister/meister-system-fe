@@ -12,9 +12,9 @@ export {
   configureAuthClient,
   downloadWithTicket,
   isOptimisticLockConflict,
+  isTransientError,
   refreshAccessTokenSingleFlight,
   subscribeSseWithTicket,
-  withVersion,
   type QueryParams,
   type QueryPrimitive,
   type QueryValue,
@@ -23,11 +23,12 @@ export {
 } from "./client";
 
 export {
-  normalizeDate,
   normalizeMinus,
   parseNormalizedNumber,
   todayKstIso,
 } from "./normalize";
+
+export { fetchAllPages, type PagedItems } from "./paging";
 
 export {
   AuthProvider,

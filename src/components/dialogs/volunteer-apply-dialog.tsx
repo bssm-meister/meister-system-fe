@@ -1,24 +1,27 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { formatHours } from "@/lib/certification";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import { SubmittedDialog } from "@/components/dialogs/submitted-dialog";
+import { uploadHint, uploadSizeError } from "@/lib/upload-limit";
+import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
+import { planPeriod } from "@/app/student/volunteer/volunteer-activity";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
-import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { ApiError, normalizeDate, todayKstIso, volunteerApi } from "@/lib/api";
+import { ApiError, fetchAllPages, todayKstIso, useAcademicYear, volunteerApi } from "@/lib/api";
 import type {
   AssistantType,
   VolunteerCategory,
   VolunteerLocationType,
-  VolunteerPlanView,
 } from "@/lib/api/endpoints/volunteer";
+import { notifyDataChanged } from "@/lib/data-events";
 
-export type VolunteerApplyDialogData = {
-  mode?: "record" | "plan";
-  onSaved?: () => void;
-};
+export type VolunteerApplyDialogData = { mode?: "record" | "plan" };
 
 const ASSISTANT_LABELS: Record<AssistantType, string> = {
   MEAL: "급식 도우미",
@@ -31,9 +34,17 @@ const fieldClass =
   "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 export default function VolunteerApplyDialog() {
-  const { close } = useDialog();
   const data = useDialogData<VolunteerApplyDialogData>({});
+  const { year } = useAcademicYear();
   const [mode, setMode] = useState<"record" | "plan">(data.mode ?? "record");
+  const criteria = useKeyedLoad(String(year), () => volunteerApi.getCriteria({ year })).data;
+  const approvedPlans = useKeyedLoad("approved", () =>
+    fetchAllPages(
+      async (page, size) =>
+        (await volunteerApi.listPlans({ status: "APPROVED", page, size })).data,
+      { key: (plan) => plan.plan_id },
+    ),
+  );
 
   const [title, setTitle] = useState("");
   const [locationType, setLocationType] = useState<VolunteerLocationType>("OUTSCHOOL");
@@ -42,7 +53,7 @@ export default function VolunteerApplyDialog() {
   const [organization, setOrganization] = useState("");
   const [activityDate, setActivityDate] = useState(todayKstIso());
   const [endDate, setEndDate] = useState(todayKstIso());
-  const [hours, setHours] = useState("2");
+  const [hours, setHours] = useState("");
   const [content, setContent] = useState("");
   const [confirmationNumber, setConfirmationNumber] = useState("");
   const [planId, setPlanId] = useState("");
@@ -50,26 +61,9 @@ export default function VolunteerApplyDialog() {
   const [hasNoClasses, setHasNoClasses] = useState(false);
   const [specialReason, setSpecialReason] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [approvedPlans, setApprovedPlans] = useState<VolunteerPlanView[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDone, setIsDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await volunteerApi.listPlans({ status: "APPROVED", size: 50 });
-        if (!cancelled) {
-          setApprovedPlans(Array.isArray(res.data?.items) ? res.data.items : []);
-        }
-      } catch {
-        // 승인된 사전 계획서 목록 조회 실패는 포털 확인번호 입력을 막지 않는다.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   function handleLocationChange(next: VolunteerLocationType) {
     setLocationType(next);
@@ -88,114 +82,90 @@ export default function VolunteerApplyDialog() {
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSubmitting) return;
-    setError(null);
 
     const trimmedTitle = title.trim();
     const trimmedOrg = organization.trim();
     const trimmedContent = content.trim();
-    const parsedHours = Number(hours);
-    const isoStart = normalizeDate(activityDate);
-    const isoEnd = normalizeDate(endDate);
+    const problem =
+      !trimmedTitle || !trimmedOrg || !trimmedContent
+        ? "활동명, 기관명, 활동 내용을 모두 입력해 주세요."
+        : mode === "plan" && endDate < activityDate
+          ? "종료일은 시작일과 같거나 그 뒤여야 합니다."
+          : mode === "record" && !planId && !confirmationNumber.trim()
+            ? "확인번호를 입력하거나 승인된 사전 계획서를 선택해 주세요."
+            : mode === "record" && !file
+              ? "봉사활동 확인서 파일을 올려 주세요."
+              : uploadSizeError(file);
+    if (problem) {
+      setError(problem);
+      return;
+    }
 
-    if (!trimmedTitle || !trimmedOrg || !trimmedContent) {
-      setError("활동명, 기관명, 활동 내용을 모두 입력해 주세요.");
-      return;
-    }
-    if (!Number.isFinite(parsedHours) || parsedHours <= 0 || Math.round(parsedHours * 2) !== parsedHours * 2) {
-      setError("시간은 0.5시간 단위의 양수로 입력해 주세요.");
-      return;
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(isoStart)) {
-      setError("활동일을 YYYY-MM-DD 형식으로 입력해 주세요.");
-      return;
-    }
-    if (category === "ASSISTANT" && locationType !== "INSCHOOL") {
-      setError("도우미 활동은 교내 봉사만 신청할 수 있습니다.");
-      return;
+    const form = new FormData();
+    form.append("title", trimmedTitle);
+    form.append("location_type", locationType);
+    form.append("category", category);
+    form.append("organization", trimmedOrg);
+    form.append("is_holiday", String(isHoliday));
+    form.append("has_no_classes", String(hasNoClasses));
+    if (specialReason.trim()) form.append("special_reason", specialReason.trim());
+    if (file) form.append("file", file);
+    if (mode === "plan") {
+      form.append("start_date", activityDate);
+      form.append("end_date", endDate);
+      form.append("estimated_hours", String(Number(hours)));
+      form.append("plan_content", trimmedContent);
+    } else {
+      if (planId) form.append("plan_id", planId);
+      if (category === "ASSISTANT") form.append("assistant_type", assistantType);
+      if (confirmationNumber.trim()) form.append("confirmation_number", confirmationNumber.trim());
+      form.append("activity_date", activityDate);
+      form.append("applied_hours", String(Number(hours)));
+      form.append("activity_content", trimmedContent);
     }
 
     setIsSubmitting(true);
+    setError(null);
     try {
-      if (mode === "plan") {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(isoEnd) || isoEnd < isoStart) {
-          setError("종료일은 시작일 이후 YYYY-MM-DD 형식으로 입력해 주세요.");
-          setIsSubmitting(false);
-          return;
-        }
-        const form = new FormData();
-        form.append("title", trimmedTitle);
-        form.append("location_type", locationType);
-        form.append("category", category);
-        form.append("organization", trimmedOrg);
-        form.append("start_date", isoStart);
-        form.append("end_date", isoEnd);
-        form.append("estimated_hours", String(parsedHours));
-        form.append("is_holiday", String(isHoliday));
-        form.append("has_no_classes", String(hasNoClasses));
-        if (specialReason.trim()) form.append("special_reason", specialReason.trim());
-        form.append("plan_content", trimmedContent);
-        if (file) form.append("file", file);
-        await volunteerApi.createPlan(form);
-      } else {
-        if (!planId && !confirmationNumber.trim()) {
-          setError("포털 확인번호를 입력하거나 승인된 사전 계획서를 선택해 주세요.");
-          setIsSubmitting(false);
-          return;
-        }
-        if (!file) {
-          setError("봉사활동 확인서 파일을 첨부해 주세요.");
-          setIsSubmitting(false);
-          return;
-        }
-        const form = new FormData();
-        if (planId) form.append("plan_id", planId);
-        form.append("title", trimmedTitle);
-        form.append("location_type", locationType);
-        form.append("category", category);
-        if (category === "ASSISTANT") form.append("assistant_type", assistantType);
-        form.append("organization", trimmedOrg);
-        form.append("activity_date", isoStart);
-        form.append("applied_hours", String(parsedHours));
-        form.append("is_holiday", String(isHoliday));
-        form.append("has_no_classes", String(hasNoClasses));
-        if (specialReason.trim()) form.append("special_reason", specialReason.trim());
-        form.append("activity_content", trimmedContent);
-        if (confirmationNumber.trim()) form.append("confirmation_number", confirmationNumber.trim());
-        form.append("file", file);
-        await volunteerApi.createRecord(form);
-      }
-      data.onSaved?.();
-      close();
+      await (mode === "plan" ? volunteerApi.createPlan(form) : volunteerApi.createRecord(form));
+      notifyDataChanged("volunteer");
+      setIsDone(true);
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "봉사활동 신청 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.",
-      );
+      setError(err instanceof ApiError ? err.message : "신청을 접수하지 못했습니다.");
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  if (isDone) {
+    return (
+      <SubmittedDialog
+        title={mode === "plan" ? "사전 계획서를 신청했습니다" : "봉사활동을 신청했습니다"}
+        description="선생님이 승인했는지는 봉사시간 화면에서 확인할 수 있습니다."
+      />
+    );
   }
 
   return (
     <DialogFrame
       labelledBy="vol-apply-title"
       describedBy="vol-apply-desc"
+      busy={isSubmitting}
       className="max-w-[640px]"
     >
       <DialogHeader
         titleId="vol-apply-title"
-        title={mode === "plan" ? "사전 계획서 신청 (비포털)" : "봉사활동 실적 신청"}
+        title={mode === "plan" ? "사전 계획서 신청" : "봉사활동 신청"}
         descriptionId="vol-apply-desc"
         description={
           mode === "plan"
-            ? "비포털 개인 봉사활동을 시작하기 전에 사전 계획서를 제출합니다"
-            : "확인서와 함께 봉사활동 실적을 제출합니다"
+            ? "1365·VMS 확인번호가 없는 봉사활동은 시작하기 전에 계획서를 냅니다"
+            : "이미 마친 봉사활동을 확인서와 함께 올립니다"
         }
       />
       <form
         aria-busy={isSubmitting}
-        onSubmit={(event) => void handleSubmit(event)}
+        onSubmit={handleSubmit}
         className="flex flex-col gap-gutter-md"
       >
         {error ? (
@@ -211,7 +181,7 @@ export default function VolunteerApplyDialog() {
           <SegmentedControl
             label="신청 방식"
             defaultIndex={mode === "plan" ? 1 : 0}
-            items={[{ label: "포털/실적 신청" }, { label: "비포털 사전 계획서" }]}
+            items={[{ label: "봉사활동 신청" }, { label: "사전 계획서" }]}
             onChange={(index) => {
               setMode(index === 1 ? "plan" : "record");
               setError(null);
@@ -244,10 +214,8 @@ export default function VolunteerApplyDialog() {
                 }
                 className={fieldClass}
               >
-                <option value="INSCHOOL">교내 (INSCHOOL)</option>
-                <option value="OUTSCHOOL" disabled={category === "ASSISTANT"}>
-                  교외 (OUTSCHOOL)
-                </option>
+                <option value="INSCHOOL">교내</option>
+                <option value="OUTSCHOOL">교외</option>
               </select>
             </div>
             <div className="flex flex-col gap-gutter-xs">
@@ -320,19 +288,17 @@ export default function VolunteerApplyDialog() {
               />
             </div>
           ) : null}
-          <div className={mode === "plan" ? "grid grid-cols-3 gap-gutter-md" : "grid grid-cols-2 gap-gutter-md"}>
+          <div className={mode === "plan" ? "grid grid-cols-2 md:grid-cols-3 gap-gutter-md" : "grid grid-cols-2 gap-gutter-md"}>
             <div className="flex flex-col gap-gutter-xs">
               <label htmlFor="vol-date" className="font-label text-label-md text-on-surface">
                 {mode === "plan" ? "시작일 (필수)" : "활동일 (필수)"}
               </label>
               <input
                 id="vol-date"
-                type="text"
+                type="date"
                 required
-                placeholder="YYYY-MM-DD"
                 value={activityDate}
                 onChange={(event) => setActivityDate(event.target.value)}
-                onBlur={() => setActivityDate((current) => normalizeDate(current))}
                 className={`${fieldClass} tabular-nums`}
               />
             </div>
@@ -343,23 +309,23 @@ export default function VolunteerApplyDialog() {
                 </label>
                 <input
                   id="vol-end-date"
-                  type="text"
+                  type="date"
                   required
-                  placeholder="YYYY-MM-DD"
+                  min={activityDate}
                   value={endDate}
                   onChange={(event) => setEndDate(event.target.value)}
-                  onBlur={() => setEndDate((current) => normalizeDate(current))}
                   className={`${fieldClass} tabular-nums`}
                 />
               </div>
             ) : null}
             <div className="flex flex-col gap-gutter-xs">
               <label htmlFor="vol-hours" className="font-label text-label-md text-on-surface">
-                {mode === "plan" ? "예정 시간" : "신청 시간"}
+                {mode === "plan" ? "예정 시간 (필수)" : "신청 시간 (필수)"}
               </label>
               <input
                 id="vol-hours"
                 type="number"
+                inputMode="decimal"
                 step="0.5"
                 min="0.5"
                 max="999.5"
@@ -374,14 +340,14 @@ export default function VolunteerApplyDialog() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
               <div className="flex flex-col gap-gutter-xs">
                 <label htmlFor="vol-confirm-no" className="font-label text-label-md text-on-surface">
-                  확인번호 (1365/VMS 등)
+                  확인번호 (1365·VMS 등)
                 </label>
                 <input
                   id="vol-confirm-no"
                   type="text"
                   value={confirmationNumber}
                   onChange={(event) => setConfirmationNumber(event.target.value)}
-                  placeholder="비포털인 경우 아래 계획서 선택"
+                  placeholder="없으면 사전 계획서를 선택하세요"
                   className={`${fieldClass} tabular-nums`}
                 />
               </div>
@@ -395,15 +361,24 @@ export default function VolunteerApplyDialog() {
                   onChange={(event) => setPlanId(event.target.value)}
                   className={fieldClass}
                 >
-                  <option value="">선택 안 함 (포털 확인번호 사용)</option>
-                  {approvedPlans.map((plan) => (
-                    <option key={plan.plan_id} value={String(plan.plan_id)}>
-                      #{plan.plan_id} {plan.title}
+                  <option value="">
+                    {approvedPlans.isLoading
+                      ? "불러오는 중..."
+                      : approvedPlans.data?.items.length === 0
+                        ? "승인된 계획서가 없습니다"
+                        : "선택 안 함"}
+                  </option>
+                  {approvedPlans.data?.items.map((plan) => (
+                    <option key={plan.plan_id} value={plan.plan_id}>
+                      {plan.title} ({planPeriod(plan)})
                     </option>
                   ))}
                 </select>
               </div>
             </div>
+          ) : null}
+          {mode === "record" && approvedPlans.error ? (
+            <ErrorNotice onRetry={approvedPlans.reload}>{approvedPlans.error}</ErrorNotice>
           ) : null}
           <div className="flex flex-col gap-gutter-xs">
             <label htmlFor="vol-content" className="font-label text-label-md text-on-surface">
@@ -415,7 +390,11 @@ export default function VolunteerApplyDialog() {
               rows={2}
               value={content}
               onChange={(event) => setContent(event.target.value)}
-              placeholder="수행할(한) 봉사활동 내용을 구체적으로 작성해 주세요"
+              placeholder={
+                mode === "plan"
+                  ? "무엇을 할 계획인지 구체적으로 적어 주세요"
+                  : "어떤 활동을 했는지 구체적으로 적어 주세요"
+              }
               className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
             />
           </div>
@@ -425,16 +404,18 @@ export default function VolunteerApplyDialog() {
                 type="checkbox"
                 checked={isHoliday}
                 onChange={(event) => setIsHoliday(event.target.checked)}
+                className="rounded-xs border-outline-variant text-primary focus:ring-primary"
               />
-              휴일/주말 활동
+              주말·공휴일 활동
             </label>
             <label className="inline-flex items-center gap-gutter-xs font-body text-body-sm text-on-surface cursor-pointer">
               <input
                 type="checkbox"
                 checked={hasNoClasses}
                 onChange={(event) => setHasNoClasses(event.target.checked)}
+                className="rounded-xs border-outline-variant text-primary focus:ring-primary"
               />
-              수업 없는 날(재량휴업 등)
+              수업 없는 날 (재량휴업 등)
             </label>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
@@ -447,33 +428,35 @@ export default function VolunteerApplyDialog() {
                 type="text"
                 value={specialReason}
                 onChange={(event) => setSpecialReason(event.target.value)}
-                placeholder="평일 2시간 초과 시 사유 입력"
+                placeholder="하루 인정 시간을 넘긴 까닭"
                 className={fieldClass}
               />
             </div>
             <div className="flex flex-col gap-gutter-xs">
               <label htmlFor="vol-file" className="font-label text-label-md text-on-surface">
-                증빙 파일{mode === "record" ? " (필수)" : " (선택)"}
+                {mode === "record" ? "봉사활동 확인서 (필수)" : "첨부 파일 (선택)"}
               </label>
               <FilePicker
                 id="vol-file"
                 accept=".pdf,.jpg,.jpeg,.png"
                 file={file}
                 onChange={setFile}
-                placeholder="PDF 또는 이미지 파일을 선택하세요"
-                hint="최대 10MB"
+                placeholder="파일을 선택하세요"
+                hint={uploadHint}
               />
             </div>
           </div>
-          <div className="rounded-md bg-tertiary-container/60 text-on-tertiary-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
-            <Icon name="info" className="text-[18px] shrink-0 mt-0.5" />
-            <p className="font-body text-body-sm text-pretty tabular-nums">
-              평일 2h(사유서 최대 8h) · 휴일 8h · 교내 도우미 학기 20h · 날짜는 YYYY-MM-DD 형식
+          {criteria ? (
+            <p className="font-body text-body-sm text-on-surface-variant text-pretty tabular-nums">
+              평일은 하루 {formatHours(criteria.weekday_daily_cap_hours)}(예외 사유가 있으면{" "}
+              {formatHours(criteria.weekday_max_special_cap_hours)}), 휴일은 하루{" "}
+              {formatHours(criteria.holiday_daily_cap_hours)}, 교내 도우미는 한 학기{" "}
+              {formatHours(criteria.assistant_semester_cap_hours)}까지 인정됩니다.
             </p>
-          </div>
+          ) : null}
         </fieldset>
         <DialogFooter>
-          <Button variant="text" size="compact" pill closesDialog disabled={isSubmitting}>
+          <Button variant="text" size="compact" pill closesDialog>
             취소
           </Button>
           <Button
@@ -485,7 +468,7 @@ export default function VolunteerApplyDialog() {
             className="gap-gutter-sm"
           >
             <Icon name="volunteer_activism" className="text-[18px]" />
-            {isSubmitting ? "제출 중..." : mode === "plan" ? "계획서 제출" : "신청"}
+            {isSubmitting ? "제출 중..." : mode === "plan" ? "계획서 신청" : "신청"}
           </Button>
         </DialogFooter>
       </form>

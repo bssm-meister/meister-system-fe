@@ -3,8 +3,6 @@ import { cn } from "@/lib/cn";
 type ListCardProps = {
   title: React.ReactNode;
   caption: React.ReactNode;
-  /** 카드를 누르는 것과 따로 동작하는 왼쪽 체크박스 */
-  leading?: React.ReactNode;
   /** 오른쪽에 두는 배지나 값 */
   trailing?: React.ReactNode;
   /** 교사·관리자 화면은 제목이 작다 */
@@ -18,7 +16,6 @@ type ListCardProps = {
 export function ListCard({
   title,
   caption,
-  leading,
   trailing,
   dense = false,
   selected = false,
@@ -33,7 +30,6 @@ export function ListCard({
         : "bg-primary-soft/60 border-primary/50"),
   );
   const contentClass = "text-left flex items-center justify-between gap-gutter-sm";
-  const buttonProps = { type: "button", "aria-pressed": selected, onClick: onSelect } as const;
   const content = (
     <>
       <span className="flex flex-col gap-0.5 min-w-0">
@@ -59,24 +55,11 @@ export function ListCard({
   );
 
   if (!onSelect) return <div className={cn(cardClass, contentClass)}>{content}</div>;
-  if (leading) {
-    return (
-      <div
-        className={cn(
-          cardClass,
-          "items-center has-[button:focus-visible]:outline-2 outline-primary",
-        )}
-      >
-        {leading}
-        <button {...buttonProps} className={cn(contentClass, "flex-1 min-w-0 outline-hidden")}>
-          {content}
-        </button>
-      </div>
-    );
-  }
   return (
     <button
-      {...buttonProps}
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
       className={cn(
         cardClass,
         contentClass,

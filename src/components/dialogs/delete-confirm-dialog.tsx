@@ -3,11 +3,12 @@
 import { Button } from "@/components/ui/button";
 import { DialogForm } from "@/components/dialogs/dialog-form";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
-import { useDialogData } from "@/components/dialogs/dialog-provider";
+import { useDialogData, useDialogSubmitState } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
 
-/** 지울 기록을 한 줄로 적은 말. 상벌점 DELETE /points/{point_id}는 본문 없이 삭제한다. */
 export type DeleteConfirmData = {
+  title?: string;
+  /** 지울 기록을 한 줄로 적은 말 */
   target: string;
   description?: string;
   showReason?: boolean;
@@ -16,7 +17,9 @@ export type DeleteConfirmData = {
 };
 
 export default function DeleteConfirmDialog() {
+  const { isSubmitting } = useDialogSubmitState();
   const {
+    title = "이 기록을 삭제할까요?",
     target,
     description,
     showReason = false,
@@ -33,7 +36,7 @@ export default function DeleteConfirmDialog() {
     >
       <DialogHeader
         titleId="points-delete-title"
-        title="이 기록을 삭제할까요?"
+        title={title}
         icon="warning"
         tone="error"
       />
@@ -68,7 +71,7 @@ export default function DeleteConfirmDialog() {
           </Button>
           <Button variant="destructive" size="md" pill type="submit" className="gap-gutter-sm">
             <Icon name="delete" className="text-[18px]" />
-            삭제
+            {isSubmitting ? "삭제 중..." : "삭제"}
           </Button>
         </DialogFooter>
       </DialogForm>

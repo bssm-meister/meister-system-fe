@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { PageMain } from "@/components/shell/page-layout";
 import { VolunteerHours } from "@/app/teacher/volunteer/volunteer-hours";
+import { PageMain } from "@/components/shell/page-layout";
 
 export const metadata: Metadata = { title: "봉사시간 관리" };
 
@@ -15,7 +15,7 @@ export default function AdminVolunteerPage() {
           </div>
         }
       >
-        <VolunteerHours breadcrumbRoot="관리자" />
+        <VolunteerHours />
       </Suspense>
     </PageMain>
   );

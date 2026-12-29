@@ -81,9 +81,10 @@ export type AdminUsersQuery = PageQuery & {
   search?: string;
   grade?: number;
   class_no?: number;
+  /** 이름·아이디·이메일을 가리지 않고 받는다. 관리자만 쓸 수 있다. */
+  unmask?: boolean;
 };
 
-/** BE-1: 교사 직책/담임반/위임 권한 변경 */
 export type TeacherRoleUpdateInput = {
   year?: number | null;
   position: TeacherPosition;
@@ -147,67 +148,6 @@ export type AdminResetPasswordResult = {
   email_notified: boolean;
 };
 
-/** BE-5: NEIS 학생 동기화 드라이런/차이 미리보기 */
-export type NeisDiffStatus = "NEW" | "CHANGED" | "MISMATCH" | "UNCHANGED";
-
-export type NeisPreviewItem = {
-  student_uid: string;
-  id: string;
-  name: string;
-  grade: number;
-  class_no: number;
-  number: number;
-  status: NeisDiffStatus;
-  current_grade?: number | null;
-  current_class_no?: number | null;
-  current_number?: number | null;
-  current_name?: string | null;
-  reason?: string | null;
-};
-
-export type NeisPreviewSummary = {
-  total: number;
-  new_count: number;
-  changed_count: number;
-  mismatch_count: number;
-  unchanged_count: number;
-};
-
-export type NeisPreview = {
-  year: number;
-  grade: number;
-  class_no?: number | null;
-  roster_source: "UPLOAD" | "INBOX" | "DB_ONLY";
-  summary: NeisPreviewSummary;
-  items: NeisPreviewItem[];
-};
-
-export type NeisSyncInput = {
-  year: number;
-  grade: number;
-  class_no?: number | null;
-  roster_base64?: string | null;
-  dry_run?: boolean;
-};
-
-export type NeisSyncedResult = {
-  synced_count: number;
-  updated_students: number;
-  new_students: number;
-  dry_run?: boolean;
-  summary?: NeisPreviewSummary | null;
-  items?: NeisPreviewItem[] | null;
-};
-
-export type SchoolInfo = {
-  school_code: string;
-  school_name: string;
-  office_code: string;
-  office_name: string;
-  established_date: string;
-  api_status: string;
-};
-
 export type SchoolClass = {
   year: number;
   grade: number;
@@ -266,11 +206,6 @@ export type AuditLogQuery = PageQuery & {
   masked?: boolean;
 };
 
-export type PromotionPrepareInput = {
-  source_year: number;
-  target_year: number;
-};
-
 export type PromotionRosterRequest = {
   target_year: number;
   roster_token: string;
@@ -280,19 +215,6 @@ export type PromotionStudentReviewInput = {
   roster_token: string;
   enrollment_status: "ENROLLED" | "LEAVE" | "DROPOUT" | "TRANSFERRED_OUT" | "GRADUATED";
   reason?: string | null;
-};
-
-export type PromotionTeacherAssignment = {
-  teacher_id: number;
-  grade?: number | null;
-  class_num?: number | null;
-  position: TeacherPosition;
-  delegated_permissions?: DelegatedPermission[];
-};
-
-export type PromotionTeacherReassignInput = {
-  target_year: number;
-  mappings: PromotionTeacherAssignment[];
 };
 
 export type PromotionPreviewStudent = {
@@ -340,7 +262,7 @@ export const adminApi = {
   graduatesPurge: (body: GraduatePurgeInput) =>
     apiPost<Record<string, unknown>>("/admin/graduates/purge", body),
 
-  // 사용자 · 초대코드 · BE-1 권한 변경
+  // 사용자 · 초대코드 · 권한 변경
   listUsers: (query?: AdminUsersQuery) =>
     apiGetEnvelope<AdminUserPage>("/admin/users", query),
   createStudent: (body: CreateStudentInput) =>
@@ -373,25 +295,11 @@ export const adminApi = {
   revokeInvitation: (code: string) =>
     apiDelete<unknown>(`/admin/users/invitations/${encodeURIComponent(code)}`),
 
-  // NEIS · BE-5 드라이런 미리보기
-  neisSchoolInfo: () => apiGet<SchoolInfo>("/admin/neis/school-info"),
+  // 학급 현황
   neisClasses: (query?: { year?: number; grade?: number }) =>
     apiGet<SchoolClass[]>("/admin/neis/classes", query),
-  neisClassPreview: (grade: number, classNo: number, query?: { year?: number }) =>
-    apiGet<NeisPreview>(`/admin/neis/classes/${grade}/${classNo}/preview`, query),
-  neisSyncStudents: (body: NeisSyncInput) =>
-    apiPost<NeisSyncedResult>("/admin/neis/sync-students", body),
-  neisExportRecord: (query: {
-    year: number;
-    grade?: number;
-  }) => apiGet<DownloadTicket>("/admin/neis/export-record", query),
 
   // 진급 · 졸업
-  preparePromotion: (body: PromotionPrepareInput) =>
-    apiPost<{ target_year: number; status: "GRACE_PERIOD"; copied_items_count: number }>(
-      "/admin/promotions/prepare",
-      body,
-    ),
   downloadPromotionRosterTemplate: () =>
     apiDownloadBlob("/admin/promotions/roster-template"),
   uploadPromotionAssignments: (file: File, targetYear: number) => {
@@ -407,11 +315,6 @@ export const adminApi = {
     apiPost<PromotionPreview>("/admin/promotions/preview", body),
   reviewPromotionStudent: (studentId: number, body: PromotionStudentReviewInput) =>
     apiPatch<unknown>(`/admin/promotions/students/${studentId}/status`, body),
-  reassignPromotionTeachers: (body: PromotionTeacherReassignInput) =>
-    apiPost<{ target_year: number; reassigned_count: number }>(
-      "/admin/promotions/teachers/reassign",
-      body,
-    ),
   confirmPromotion: (body: PromotionRosterRequest) =>
     apiPost<{
       target_year: number;

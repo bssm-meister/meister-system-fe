@@ -1,16 +1,82 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { Icon } from "@/components/ui/icon";
-import { DialogCloseButton } from "./dialog-button";
+import { DialogCloseButton, DialogFrameContext } from "./dialog-button";
 import { useDialog } from "./dialog-provider";
+
+type DismissOptions = {
+  onClose: () => void;
+  /** 저장이나 업로드가 진행 중이면 켠다. 끝날 때까지 어떤 방법으로도 닫히지 않는다. */
+  busy?: boolean;
+  /** 바깥을 눌러도 닫히지 않게 한다 */
+  requireAction?: boolean;
+};
+
+/**
+ * `<dialog>`를 모달로 열고 Esc·바깥 클릭으로 닫는다.
+ * 무언가 입력한 뒤에는 실수로 내용을 잃지 않도록 바깥 클릭을 무시하고 Esc는 한 번 확인한다.
+ */
+function useModalDialog({ onClose, busy = false, requireAction = false }: DismissOptions) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const dirtyRef = useRef(false);
+  const pressedBackdropRef = useRef(false);
+
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (!dialog.open) dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  /** 여백도 `<dialog>` 자신이라 target으로는 바깥과 구분되지 않는다. 좌표로 판단한다. */
+  const isBackdrop = (event: React.PointerEvent | React.MouseEvent) => {
+    const rect = ref.current?.getBoundingClientRect();
+    if (!rect || event.target !== ref.current) return false;
+    return (
+      event.clientX < rect.left ||
+      event.clientX > rect.right ||
+      event.clientY < rect.top ||
+      event.clientY > rect.bottom
+    );
+  };
+
+  return {
+    ref,
+    onCancel: (event: React.SyntheticEvent<HTMLDialogElement>) => {
+      // 파일 선택 창을 취소해도 cancel 이벤트가 여기까지 올라온다.
+      if (event.target !== event.currentTarget) return;
+      event.preventDefault();
+      if (busy) return;
+      if (dirtyRef.current && !window.confirm("입력한 내용을 저장하지 않고 닫을까요?")) return;
+      onClose();
+    },
+    onChange: () => {
+      dirtyRef.current = true;
+    },
+    onPointerDown: (event: React.PointerEvent<HTMLDialogElement>) => {
+      pressedBackdropRef.current = isBackdrop(event);
+    },
+    onClick: (event: React.MouseEvent<HTMLDialogElement>) => {
+      // 글자를 끌어 선택하다 바깥에서 손을 뗀 경우는 닫지 않는다.
+      const pressedBackdrop = pressedBackdropRef.current;
+      pressedBackdropRef.current = false;
+      if (busy || requireAction || dirtyRef.current) return;
+      if (pressedBackdrop && isBackdrop(event)) onClose();
+    },
+  };
+}
 
 type DialogFrameProps = {
   /** 제목 요소의 id */
   labelledBy: string;
   describedBy?: string;
   role?: "dialog" | "alertdialog";
+  /** 저장이나 업로드가 진행 중이면 켠다. 끝날 때까지 닫히지 않는다. */
+  busy?: boolean;
+  /** `useDialog().open`이 아니라 화면의 상태로 여닫는 다이얼로그에서 닫는 방법 */
+  onClose?: () => void;
   /** 머리글과 본문이 가장자리까지 닿아야 하면 끄고 안쪽에서 여백을 준다 */
   padded?: boolean;
   className?: string;
@@ -22,34 +88,29 @@ export function DialogFrame({
   labelledBy,
   describedBy,
   role = "dialog",
+  busy = false,
+  onClose,
   padded = true,
   className,
   children,
 }: DialogFrameProps) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const { close } = useDialog();
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    if (!dialog.open) dialog.showModal();
-    return () => dialog.close();
-  }, []);
+  const { close, isSubmitting } = useDialog();
+  const isBusy = busy || isSubmitting;
+  const handleClose = onClose ?? close;
+  const dialogProps = useModalDialog({
+    onClose: handleClose,
+    busy: isBusy,
+    requireAction: role === "alertdialog",
+  });
+  const frame = useMemo(() => ({ onClose: handleClose, busy: isBusy }), [handleClose, isBusy]);
 
   return (
     <dialog
-      ref={ref}
+      {...dialogProps}
       role={role}
       aria-modal="true"
       aria-labelledby={labelledBy}
       aria-describedby={describedBy}
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget && role === "dialog") close();
-      }}
       className={cn(
         "m-auto w-full max-h-[calc(100dvh-48px)] flex flex-col overflow-y-auto bg-surface-container-high text-on-surface shadow-xl",
         "rounded-[28px] animate-dialog-in backdrop:bg-black/[0.32]",
@@ -60,7 +121,7 @@ export function DialogFrame({
         className,
       )}
     >
-      {children}
+      <DialogFrameContext value={frame}>{children}</DialogFrameContext>
     </dialog>
   );
 }

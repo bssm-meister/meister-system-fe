@@ -9,11 +9,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { configureAuthClient, refreshAccessTokenSingleFlight } from "./client";
+import { configureAuthClient, isTransientError, refreshAccessTokenSingleFlight } from "./client";
 import { authApi } from "./endpoints/auth";
 import type { AuthRole, RefreshTokens, UserProfile } from "./types";
 
 const REFRESH_TOKEN_KEY = "meister_refresh_token";
+/** 어느 계정으로 로그인했는지 다른 탭에 알리는 값 */
+const SESSION_USER_KEY = "meister_session_user";
 
 function readStoredRefreshToken(): string | null {
   if (typeof window === "undefined") return null;
@@ -50,6 +52,15 @@ function writeStoredRefreshToken(token: string | null) {
   }
 }
 
+function writeSessionUser(userId: string | null) {
+  try {
+    if (userId) window.localStorage.setItem(SESSION_USER_KEY, userId);
+    else window.localStorage.removeItem(SESSION_USER_KEY);
+  } catch {
+    // 스토리지 비활성 환경에서는 탭 간 동기화를 생략한다.
+  }
+}
+
 export type AuthContextValue = {
   user: UserProfile | null;
   role: AuthRole | null;
@@ -58,9 +69,12 @@ export type AuthContextValue = {
   login: (username: string, password: string) => Promise<UserProfile>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<UserProfile | null>;
-  getAccessToken: () => string | null;
+  /** 비밀번호를 바꾼 뒤처럼 서버가 새 토큰 쌍을 따로 내려 줄 때 갈아 끼운다. */
+  adoptTokens: (tokens: { access_token?: string; refresh_token?: string }) => void;
+  /** 로그인 기록은 있지만 서버에 닿지 못해 사용자를 확인하지 못한 상태 */
+  connectionFailed: boolean;
+  retryConnection: () => void;
   sessionExpired: boolean;
-  dismissSessionExpired: () => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -71,30 +85,29 @@ export function useAuth(): AuthContextValue {
   return ctx;
 }
 
-export function roleHomePath(role: AuthRole): string {
-  switch (role) {
-    case "student":
-      return "/student";
-    case "teacher":
-      return "/teacher";
-    case "admin":
-      return "/admin";
-  }
-}
+export { roleHomePath } from "@/lib/login-redirect";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const accessTokenRef = useRef<string | null>(null);
-  const hadSessionRef = useRef(false);
+  const userRef = useRef<UserProfile | null>(null);
   const mountedRef = useRef(true);
   const hydratedRef = useRef(false);
 
-  const [user, setUser] = useState<UserProfile | null>(null);
+  const [user, setUserState] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [connectionFailed, setConnectionFailed] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+
+  const setUser = useCallback((next: UserProfile | null) => {
+    userRef.current = next;
+    if (next) writeSessionUser(next.uuid ?? next.id);
+    if (mountedRef.current) setUserState(next);
+  }, []);
 
   const clearTokens = useCallback(() => {
     accessTokenRef.current = null;
     writeStoredRefreshToken(null);
+    writeSessionUser(null);
   }, []);
 
   const handleTokensRefreshed = useCallback((tokens: RefreshTokens) => {
@@ -103,110 +116,101 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const handleSessionExpired = useCallback(() => {
+    const hadSession = userRef.current !== null;
     clearTokens();
-    if (!mountedRef.current) return;
     setUser(null);
-    if (hadSessionRef.current) {
-      hadSessionRef.current = false;
-      setSessionExpired(true);
+    if (hadSession && mountedRef.current) setSessionExpired(true);
+  }, [clearTokens, setUser]);
+
+  /** 저장된 리프레시 토큰으로 세션을 복원한다. 서버 장애면 토큰을 지우지 않고 다시 시도할 수 있게 둔다. */
+  const restoreSession = useCallback(async () => {
+    if (!readStoredRefreshToken()) {
+      if (mountedRef.current) setIsLoading(false);
+      return;
     }
-  }, [clearTokens]);
+    if (mountedRef.current) {
+      setIsLoading(true);
+      setConnectionFailed(false);
+    }
+    try {
+      const accessToken = await refreshAccessTokenSingleFlight();
+      if (!accessToken) return;
+      const profile = await authApi.me();
+      setUser(profile);
+      if (mountedRef.current) setSessionExpired(false);
+    } catch (err) {
+      if (isTransientError(err)) {
+        if (mountedRef.current) setConnectionFailed(true);
+      } else {
+        clearTokens();
+        setUser(null);
+      }
+    } finally {
+      if (mountedRef.current) setIsLoading(false);
+    }
+  }, [clearTokens, setUser]);
 
-  const getAccessToken = useCallback(() => accessTokenRef.current, []);
-
-  // client.ts 훅을 항상 최신 콜백으로 유지한다.
+  // 초기 마운트 시 client.ts 훅을 연결하고, 저장된 토큰이 있으면 조용히 세션을 복원한다.
+  // 개발 모드에서는 effect가 두 번 실행되지만 복원은 한 번만 하므로, 중간 정리로 취소하지 않고 mountedRef만 본다.
   useEffect(() => {
     mountedRef.current = true;
     configureAuthClient({
-      getAccessToken,
+      getAccessToken: () => accessTokenRef.current,
       getRefreshToken: readStoredRefreshToken,
       onTokensRefreshed: handleTokensRefreshed,
       onSessionExpired: handleSessionExpired,
     });
+    if (!hydratedRef.current) {
+      hydratedRef.current = true;
+      void Promise.resolve().then(restoreSession);
+    }
     return () => {
       mountedRef.current = false;
     };
-  }, [getAccessToken, handleTokensRefreshed, handleSessionExpired]);
+  }, [handleTokensRefreshed, handleSessionExpired, restoreSession]);
 
-  // 초기 마운트 시 저장된 리프레시 토큰이 있으면 조용히 세션을 복원한다.
+  // 다른 탭에서 로그아웃하거나 다른 계정으로 로그인하면 이 탭도 따라간다.
   useEffect(() => {
-    if (hydratedRef.current) return;
-    hydratedRef.current = true;
-
-    configureAuthClient({
-      getAccessToken,
-      getRefreshToken: readStoredRefreshToken,
-      onTokensRefreshed: handleTokensRefreshed,
-      onSessionExpired: handleSessionExpired,
-    });
-
-    const storedRefresh = readStoredRefreshToken();
-    let cancelled = false;
-
-    void (async () => {
-      if (!storedRefresh) {
-        if (!cancelled && mountedRef.current) {
-          setIsLoading(false);
-        }
-        return;
-      }
-      try {
-        const newAccessToken = await refreshAccessTokenSingleFlight();
-        if (!newAccessToken) {
-          clearTokens();
-          return;
-        }
-        const profile = await authApi.me();
-        if (!cancelled && mountedRef.current) {
-          hadSessionRef.current = true;
-          setUser(profile);
-          setSessionExpired(false);
-        }
-      } catch {
-        clearTokens();
-        if (!cancelled && mountedRef.current) {
-          setUser(null);
-        }
-      } finally {
-        if (!cancelled && mountedRef.current) {
-          setIsLoading(false);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== SESSION_USER_KEY && event.key !== null) return;
+      const current = userRef.current;
+      const currentId = current ? (current.uuid ?? current.id) : null;
+      if (event.newValue === currentId) return;
+      accessTokenRef.current = null;
+      setUser(null);
+      setSessionExpired(false);
+      if (event.newValue) void restoreSession();
     };
-  }, [clearTokens, getAccessToken, handleSessionExpired, handleTokensRefreshed]);
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [restoreSession, setUser]);
 
-  const login = useCallback(async (username: string, password: string): Promise<UserProfile> => {
-    const tokens = await authApi.login({ username, password });
-    accessTokenRef.current = tokens.access_token;
-    writeStoredRefreshToken(tokens.refresh_token);
-    hadSessionRef.current = true;
-    setSessionExpired(false);
-    setUser(tokens.user);
-    return tokens.user;
-  }, []);
+  const login = useCallback(
+    async (username: string, password: string): Promise<UserProfile> => {
+      const tokens = await authApi.login({ username, password });
+      handleTokensRefreshed(tokens);
+      setSessionExpired(false);
+      setConnectionFailed(false);
+      setUser(tokens.user);
+      return tokens.user;
+    },
+    [handleTokensRefreshed, setUser],
+  );
 
   const logout = useCallback(async () => {
-    const refreshToken = readStoredRefreshToken();
-    const hasAccess = Boolean(accessTokenRef.current);
-    hadSessionRef.current = false;
     try {
-      if (hasAccess) {
-        await authApi.logout(refreshToken);
-      }
+      if (accessTokenRef.current) await authApi.logout(readStoredRefreshToken());
     } catch {
       // 이미 만료되었거나 네트워크 오류가 나도 클라이언트 세션은 항상 정리한다.
     } finally {
       clearTokens();
+      setUser(null);
       if (mountedRef.current) {
-        setUser(null);
         setSessionExpired(false);
+        setConnectionFailed(false);
       }
     }
-  }, [clearTokens]);
+  }, [clearTokens, setUser]);
 
   const refreshUser = useCallback(async (): Promise<UserProfile | null> => {
     if (!accessTokenRef.current && !readStoredRefreshToken()) {
@@ -215,19 +219,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const profile = await authApi.me();
-      if (mountedRef.current) {
-        hadSessionRef.current = true;
-        setUser(profile);
-      }
+      setUser(profile);
       return profile;
     } catch {
       return null;
     }
+  }, [setUser]);
+
+  const adoptTokens = useCallback((tokens: { access_token?: string; refresh_token?: string }) => {
+    // 새 액세스 토큰이 없으면 비워 두어 다음 요청에서 새 리프레시 토큰으로 갱신하게 한다.
+    accessTokenRef.current = tokens.access_token ?? null;
+    if (tokens.refresh_token) writeStoredRefreshToken(tokens.refresh_token);
   }, []);
 
-  const dismissSessionExpired = useCallback(() => {
-    setSessionExpired(false);
-  }, []);
+  const retryConnection = useCallback(() => void restoreSession(), [restoreSession]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -238,9 +243,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       refreshUser,
-      getAccessToken,
+      adoptTokens,
+      connectionFailed,
+      retryConnection,
       sessionExpired,
-      dismissSessionExpired,
     }),
     [
       user,
@@ -248,9 +254,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       login,
       logout,
       refreshUser,
-      getAccessToken,
+      adoptTokens,
+      connectionFailed,
+      retryConnection,
       sessionExpired,
-      dismissSessionExpired,
     ],
   );
 

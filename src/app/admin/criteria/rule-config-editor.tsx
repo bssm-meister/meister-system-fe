@@ -16,20 +16,20 @@ type RuleConfigEditorProps = {
   scoringType: ScoringTypeCode;
   draft: RuleConfigDraft;
   onChange: (next: RuleConfigDraft) => void;
-  compact?: boolean;
 };
 
 const inputBase =
-  "w-full min-w-0 px-gutter-sm py-1.5 rounded-sm border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 tabular-nums";
+  "w-full min-w-0 min-h-10 px-gutter-sm py-1.5 rounded-sm border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 tabular-nums";
 
 const labelClass = "font-label text-label-md text-on-surface-variant";
 
-export function RuleConfigEditor({
-  scoringType,
-  draft,
-  onChange,
-  compact = false,
-}: RuleConfigEditorProps) {
+const addRowClass =
+  "inline-flex items-center gap-0.5 min-h-10 px-gutter-xs font-label text-label-md text-primary hover:underline";
+
+const removeRowClass =
+  "inline-flex items-center justify-center w-10 h-10 shrink-0 rounded-sm text-on-surface-variant hover:text-error disabled:opacity-30";
+
+export function RuleConfigEditor({ scoringType, draft, onChange }: RuleConfigEditorProps) {
   function patch(partial: Partial<RuleConfigDraft>) {
     onChange({ ...draft, ...partial });
   }
@@ -41,7 +41,7 @@ export function RuleConfigEditor({
       </p>
 
       {scoringType === 1 ? (
-        <div className={cn("grid gap-gutter-sm", compact ? "grid-cols-1" : "grid-cols-2")}>
+        <div className="grid md:grid-cols-2 gap-gutter-sm">
           <div className="flex flex-col gap-1">
             <label htmlFor="rc-fixed-score" className={labelClass}>
               고정 부여 점수
@@ -83,59 +83,50 @@ export function RuleConfigEditor({
               <button
                 type="button"
                 onClick={() => patch({ decayRatesPct: [...draft.decayRatesPct, "25"] })}
-                className="inline-flex items-center gap-0.5 font-label text-label-sm text-primary hover:underline"
+                className={addRowClass}
               >
                 <Icon name="add" className="text-[14px]" />
                 회차 추가
               </button>
             </div>
             <div className="flex flex-col gap-1.5">
-              {draft.decayRatesPct.map((rate, idx) => {
-                const ratio = Number(rate);
-                const ratioText = Number.isFinite(ratio) ? `${Number((ratio / 100).toFixed(4))}배` : "";
-                return (
-                  <div key={idx} className="flex items-center gap-gutter-xs">
-                    <span className="w-12 shrink-0 font-label text-label-sm text-on-surface-variant">
-                      {idx + 1}회차
-                    </span>
-                    <input
-                      type="number"
-                      aria-label={`${idx + 1}회차 반영 비율 (%)`}
-                      min={0}
-                      step="0.1"
-                      value={rate}
-                      onChange={(e) =>
-                        patch({
-                          decayRatesPct: draft.decayRatesPct.map((v, i) =>
-                            i === idx ? e.target.value : v,
-                          ),
-                        })
-                      }
-                      className={cn(inputBase, "text-right")}
-                    />
-                    <span className="w-14 shrink-0 font-label text-label-sm text-on-surface-variant text-right tabular-nums">
-                      {ratioText}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`${idx + 1}회차 삭제`}
-                      disabled={draft.decayRatesPct.length <= 1}
-                      onClick={() =>
-                        patch({
-                          decayRatesPct: draft.decayRatesPct.filter((_, i) => i !== idx),
-                        })
-                      }
-                      className="p-1 rounded-sm text-on-surface-variant hover:text-error disabled:opacity-30"
-                    >
-                      <Icon name="delete" className="text-[16px]" />
-                    </button>
-                  </div>
-                );
-              })}
+              {draft.decayRatesPct.map((rate, idx) => (
+                <div key={idx} className="flex items-center gap-gutter-xs">
+                  <span className="w-12 shrink-0 font-label text-label-sm text-on-surface-variant">
+                    {idx + 1}회차
+                  </span>
+                  <input
+                    type="number"
+                    aria-label={`${idx + 1}회차 반영 비율 (%)`}
+                    min={0}
+                    max={100}
+                    step="0.1"
+                    value={rate}
+                    onChange={(e) =>
+                      patch({
+                        decayRatesPct: draft.decayRatesPct.map((v, i) =>
+                          i === idx ? e.target.value : v,
+                        ),
+                      })
+                    }
+                    className={cn(inputBase, "text-right")}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`${idx + 1}회차 삭제`}
+                    disabled={draft.decayRatesPct.length <= 1}
+                    onClick={() =>
+                      patch({
+                        decayRatesPct: draft.decayRatesPct.filter((_, i) => i !== idx),
+                      })
+                    }
+                    className={removeRowClass}
+                  >
+                    <Icon name="delete" className="text-[16px]" />
+                  </button>
+                </div>
+              ))}
             </div>
-            <span className="font-label text-label-sm text-on-surface-variant">
-              저장 시 백엔드 계산 비율로 자동 변환됩니다 (예: 100% → 1.0, 50% → 0.5).
-            </span>
           </div>
         </div>
       ) : null}
@@ -151,35 +142,24 @@ export function RuleConfigEditor({
                   lookupRows: [...draft.lookupRows, { label: "", min: "", max: "", score: "0" }],
                 })
               }
-              className="inline-flex items-center gap-0.5 font-label text-label-sm text-primary hover:underline"
+              className={addRowClass}
             >
               <Icon name="add" className="text-[14px]" />
               구간 추가
             </button>
           </div>
           <div className="flex flex-col gap-1.5">
-            {!compact ? (
-              <div className="grid grid-cols-[1.2fr_0.9fr_0.9fr_0.9fr_auto] gap-1 px-0.5 font-label text-label-sm text-on-surface-variant">
-                <span>구간명(선택)</span>
-                <span className="text-right">최소(이상)</span>
-                <span className="text-right">최대(이하)</span>
-                <span className="text-right">배점</span>
-                <span className="w-6" aria-hidden="true" />
-              </div>
-            ) : (
-              <div className="grid grid-cols-12 gap-1 px-0.5 font-label text-label-sm text-on-surface-variant">
-                <span className="col-span-4 text-right">최소</span>
-                <span className="col-span-4 text-right">최대</span>
-                <span className="col-span-4 text-right">배점</span>
-              </div>
-            )}
+            <div className="grid grid-cols-[1fr_1fr_1fr_auto] md:grid-cols-[1.2fr_0.9fr_0.9fr_0.9fr_auto] gap-1 px-0.5 font-label text-label-sm text-on-surface-variant">
+              <span className="max-md:hidden">구간명(선택)</span>
+              <span className="text-right">최소(이상)</span>
+              <span className="text-right">최대(이하)</span>
+              <span className="text-right">배점</span>
+              <span className="w-10" aria-hidden="true" />
+            </div>
             {draft.lookupRows.map((row: LookupRowDraft, idx) => (
               <div
                 key={idx}
-                className={cn(
-                  "grid gap-1 items-center",
-                  compact ? "grid-cols-12" : "grid-cols-[1.2fr_0.9fr_0.9fr_0.9fr_auto]",
-                )}
+                className="grid grid-cols-[1fr_1fr_1fr_auto] md:grid-cols-[1.2fr_0.9fr_0.9fr_0.9fr_auto] gap-1 items-center"
               >
                 <input
                   type="text"
@@ -193,20 +173,8 @@ export function RuleConfigEditor({
                     })
                   }
                   placeholder="구간명(선택)"
-                  className={cn(inputBase, compact && "col-span-10")}
+                  className={cn(inputBase, "max-md:col-span-full")}
                 />
-                {compact ? (
-                  <button
-                    type="button"
-                    aria-label={`구간 ${idx + 1} 삭제`}
-                    onClick={() =>
-                      patch({ lookupRows: draft.lookupRows.filter((_, i) => i !== idx) })
-                    }
-                    className="col-span-2 justify-self-end p-1 text-on-surface-variant hover:text-error"
-                  >
-                    <Icon name="delete" className="text-[16px]" />
-                  </button>
-                ) : null}
                 <input
                   type="number"
                   aria-label={`구간 ${idx + 1} 최소값`}
@@ -220,7 +188,7 @@ export function RuleConfigEditor({
                     })
                   }
                   placeholder="최소"
-                  className={cn(inputBase, "text-right", compact && "col-span-4")}
+                  className={cn(inputBase, "text-right")}
                 />
                 <input
                   type="number"
@@ -235,7 +203,7 @@ export function RuleConfigEditor({
                     })
                   }
                   placeholder="최대"
-                  className={cn(inputBase, "text-right", compact && "col-span-4")}
+                  className={cn(inputBase, "text-right")}
                 />
                 <input
                   type="number"
@@ -251,25 +219,23 @@ export function RuleConfigEditor({
                     })
                   }
                   placeholder="배점"
-                  className={cn(inputBase, "text-right", compact && "col-span-4")}
+                  className={cn(inputBase, "text-right")}
                 />
-                {!compact ? (
-                  <button
-                    type="button"
-                    aria-label={`구간 ${idx + 1} 삭제`}
-                    onClick={() =>
-                      patch({ lookupRows: draft.lookupRows.filter((_, i) => i !== idx) })
-                    }
-                    className="p-1 rounded-sm text-on-surface-variant hover:text-error"
-                  >
-                    <Icon name="delete" className="text-[16px]" />
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  aria-label={`구간 ${idx + 1} 삭제`}
+                  onClick={() =>
+                    patch({ lookupRows: draft.lookupRows.filter((_, i) => i !== idx) })
+                  }
+                  className={removeRowClass}
+                >
+                  <Icon name="delete" className="text-[16px]" />
+                </button>
               </div>
             ))}
           </div>
           <span className="font-label text-label-sm text-on-surface-variant">
-            최소값 이상 ~ 최대값 이하 구간에 해당하는 배점을 반환합니다 (비워두면 해당 방향 제한 없음).
+            최소값 이상 ~ 최대값 이하 구간에 해당하는 배점을 줍니다. 비워 두면 그쪽은 제한이 없습니다.
           </span>
         </div>
       ) : null}
@@ -336,7 +302,7 @@ export function RuleConfigEditor({
               />
             </div>
           ) : (
-            <div className={cn("grid gap-gutter-sm", compact ? "grid-cols-1" : "grid-cols-2")}>
+            <div className="grid md:grid-cols-2 gap-gutter-sm">
               <div className="flex flex-col gap-1">
                 <label htmlFor="rc-count-base" className={labelClass}>
                   기준 점수
@@ -382,7 +348,7 @@ export function RuleConfigEditor({
                 onClick={() =>
                   patch({ weightRows: [...draft.weightRows, { key: "", weight: "0.5" }] })
                 }
-                className="inline-flex items-center gap-0.5 font-label text-label-sm text-primary hover:underline"
+                className={addRowClass}
               >
                 <Icon name="add" className="text-[14px]" />
                 항목 추가
@@ -392,7 +358,7 @@ export function RuleConfigEditor({
               <div className="grid grid-cols-[1fr_96px_auto] items-center gap-gutter-xs px-0.5 font-label text-label-sm text-on-surface-variant">
                 <span>항목명(선택)</span>
                 <span className="text-right">가중치</span>
-                <span className="w-6" aria-hidden="true" />
+                <span className="w-10" aria-hidden="true" />
               </div>
               {draft.weightRows.map((row: WeightRowDraft, idx) => (
                 <div key={idx} className="grid grid-cols-[1fr_96px_auto] items-center gap-gutter-xs">
@@ -408,7 +374,7 @@ export function RuleConfigEditor({
                       })
                     }
                     placeholder="항목명 (비우면 순서별)"
-                    className={cn(inputBase, "flex-1")}
+                    className={inputBase}
                   />
                   <input
                     type="number"
@@ -432,7 +398,7 @@ export function RuleConfigEditor({
                     onClick={() =>
                       patch({ weightRows: draft.weightRows.filter((_, i) => i !== idx) })
                     }
-                    className="p-1 text-on-surface-variant hover:text-error"
+                    className={removeRowClass}
                   >
                     <Icon name="delete" className="text-[16px]" />
                   </button>
@@ -440,7 +406,7 @@ export function RuleConfigEditor({
               ))}
             </div>
           </div>
-          <div className={cn("grid gap-gutter-sm", compact ? "grid-cols-1" : "grid-cols-2")}>
+          <div className="grid md:grid-cols-2 gap-gutter-sm">
             <div className="flex flex-col gap-1">
               <label htmlFor="rc-weighted-base" className={labelClass}>
                 기본 점수 (선택)
@@ -485,7 +451,7 @@ export function RuleConfigEditor({
                     percentileRows: [...draft.percentileRows, { cutoff: "", score: "0" }],
                   })
                 }
-                className="inline-flex items-center gap-0.5 font-label text-label-sm text-primary hover:underline"
+                className={addRowClass}
               >
                 <Icon name="add" className="text-[14px]" />
                 구간 추가
@@ -541,7 +507,7 @@ export function RuleConfigEditor({
                         percentileRows: draft.percentileRows.filter((_, i) => i !== idx),
                       })
                     }
-                    className="p-1 text-on-surface-variant hover:text-error"
+                    className={removeRowClass}
                   >
                     <Icon name="delete" className="text-[16px]" />
                   </button>
@@ -576,7 +542,7 @@ export function RuleConfigEditor({
               onClick={() =>
                 patch({ rubricRows: [...draft.rubricRows, { level: "", score: "0" }] })
               }
-              className="inline-flex items-center gap-0.5 font-label text-label-sm text-primary hover:underline"
+              className={addRowClass}
             >
               <Icon name="add" className="text-[14px]" />
               등급 추가
@@ -586,7 +552,7 @@ export function RuleConfigEditor({
             <div className="grid grid-cols-[1fr_96px_auto] items-center gap-gutter-xs px-0.5 font-label text-label-sm text-on-surface-variant">
               <span>등급명</span>
               <span className="text-right">부여 점수</span>
-              <span className="w-6" aria-hidden="true" />
+              <span className="w-10" aria-hidden="true" />
             </div>
             {draft.rubricRows.map((row: RubricRowDraft, idx) => (
               <div key={idx} className="grid grid-cols-[1fr_96px_auto] items-center gap-gutter-xs">
@@ -626,7 +592,7 @@ export function RuleConfigEditor({
                   onClick={() =>
                     patch({ rubricRows: draft.rubricRows.filter((_, i) => i !== idx) })
                   }
-                  className="p-1 text-on-surface-variant hover:text-error"
+                  className={removeRowClass}
                 >
                   <Icon name="delete" className="text-[16px]" />
                 </button>

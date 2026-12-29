@@ -5,12 +5,13 @@ import { useEffect, useState } from "react";
 import { AuthPage } from "@/components/auth/auth-page";
 import { Note } from "@/components/auth/note";
 import { TextField } from "@/components/auth/text-field";
+import { userInitials } from "@/components/shell/shell-user";
 import { Button } from "@/components/ui/button";
 import { ApiError, authApi, roleHomePath, useAuth } from "@/lib/api";
 
 export function ChangePasswordClient() {
   const router = useRouter();
-  const { user, isLoading, isAuthenticated, refreshUser, logout } = useAuth();
+  const { user, isLoading, isAuthenticated, adoptTokens, refreshUser, logout } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -52,22 +53,13 @@ export function ChangePasswordClient() {
           new_password: newPassword,
         })) as { access_token?: string; refresh_token?: string } | null;
 
-        // BE가 기존 토큰을 전역 무효화하고 신규 토큰 쌍을 반환한다.
-        if (res?.refresh_token) {
-          try {
-            window.localStorage.setItem("meister_refresh_token", res.refresh_token);
-            window.sessionStorage.removeItem("meister_refresh_token");
-          } catch {
-            // 스토리지 비활성 시 무시
-          }
-        }
-        // auth-store 내부의 access token Ref를 최신화하기 위해 refreshUser 전에 갱신하거나 재로그인 안내
+        // 서버가 기존 토큰을 모두 무효로 하고 새 토큰을 준다.
+        if (res) adoptTokens(res);
         const updated = await refreshUser();
         if (updated && !updated.must_change_password) {
           router.replace(roleHomePath(updated.role));
           return;
         }
-        // 만약 메모리 액세스 토큰이 구버전이라 401이 난 경우 로그인 화면으로 이동
         await logout();
         router.replace("/login?passwordReset=1");
         return;
@@ -97,9 +89,7 @@ export function ChangePasswordClient() {
     router.replace("/login");
   }
 
-  const avatarUser = user
-    ? { name: user.name, initials: user.name.slice(0, user.role === "student" ? 2 : 1) }
-    : undefined;
+  const avatarUser = user ? { name: user.name, initials: userInitials(user) } : undefined;
 
   return (
     <AuthPage title="비밀번호 변경" mobileHeader="bar" user={avatarUser}>

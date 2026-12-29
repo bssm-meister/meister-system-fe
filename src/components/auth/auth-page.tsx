@@ -1,5 +1,7 @@
-import { BrandMark } from "@/components/shell/brand-mark";
+import Link from "next/link";
+import { LogoMark } from "@/components/shell/logo-mark";
 import { PlainBar } from "@/components/shell/plain-bar";
+import { Wordmark } from "@/components/shell/wordmark";
 import { cn } from "@/lib/cn";
 import { Stepper } from "./stepper";
 
@@ -48,9 +50,13 @@ export function AuthPage({
             className="flex flex-col gap-gutter-md max-md:flex-1 md:gap-gutter-lg md:bg-surface-container-lowest md:rounded-lg md:p-gutter-xl"
           >
             <header className="flex flex-col gap-gutter-sm">
-              <span className="flex max-md:hidden">
-                <BrandMark size="lg" />
-              </span>
+              <Link
+                href="/"
+                className="self-start flex items-center gap-gutter-sm rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4 max-md:hidden"
+              >
+                <LogoMark className="w-9 h-9" />
+                <Wordmark className="text-[1.375rem]" />
+              </Link>
               <div className="flex flex-col gap-gutter-xs">
                 <h1
                   id="auth-title"
@@ -76,7 +82,7 @@ export function AuthPage({
         </main>
         <footer className="pt-gutter-lg max-md:hidden">
           <p className="font-label text-label-md text-on-surface-variant">
-            부산소프트웨어마이스터고등학교 마이스터 인증제
+            부산소프트웨어마이스터고등학교
           </p>
         </footer>
       </div>
@@ -108,7 +114,7 @@ function MobileHero({ compact }: { compact: boolean }) {
       </svg>
       <div className="relative flex flex-col gap-gutter-xs">
         <p className="font-label text-label-lg">부산소프트웨어마이스터고</p>
-        <p className="font-display text-display-md">마이스터 인증제</p>
+        <Wordmark className="text-[3rem]" />
       </div>
     </div>
   );

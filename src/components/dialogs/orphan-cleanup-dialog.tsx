@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { adminApi, ApiError } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 
 type StorageGcResult = {
   scanned?: number;
@@ -15,171 +17,202 @@ type StorageGcResult = {
   bytes_freed?: number;
   expired_exports_found?: number;
   expired_exports_cleaned?: number;
-  cleaned_files?: string[];
 };
 
 export type OrphanCleanupDialogData = {
   onSaved?: () => void;
 };
 
+const MAX_HOURS = 8760;
+
 function formatBytes(bytes: number | undefined): string {
-  const value = Number(bytes ?? 0);
-  if (value <= 0) return "0 B";
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${(value / 1024).toFixed(1)} KB`;
-  if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  if (bytes === undefined) return "알 수 없음";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
+
+function formatCount(count: number | undefined): string {
+  return count === undefined ? "알 수 없음" : `${count}개`;
 }
 
 export default function OrphanCleanupDialog() {
   const data = useDialogData<OrphanCleanupDialogData>({});
+  const begin = useLatestRequest();
 
-  const [graceHours, setGraceHours] = useState<number>(1);
-  const [preview, setPreview] = useState<StorageGcResult | null>(null);
+  const [hoursInput, setHoursInput] = useState("1");
+  /** 확인한 결과와 그때의 조건. 지울 때는 화면에 보인 이 조건만 쓴다. */
+  const [preview, setPreview] = useState<{ hours: number; stats: StorageGcResult } | null>(null);
   const [result, setResult] = useState<StorageGcResult | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const runDryRun = useCallback(async (hours: number) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = (await adminApi.storageGc({
-        grace_period_hours: hours,
-        dry_run: true,
-      })) as StorageGcResult;
-      setPreview(res);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "스토리지 고아 파일 시뮬레이션을 실행하지 못했습니다.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const hours = Number(hoursInput);
+  const isHoursValid = Number.isInteger(hours) && hours >= 1 && hours <= MAX_HOURS;
+
+  const loadPreview = useCallback(
+    async (targetHours: number) => {
+      const isCurrent = begin();
+      setIsLoading(true);
+      setPreview(null);
+      setError(null);
+      try {
+        const stats = (await adminApi.storageGc({
+          grace_period_hours: targetHours,
+          dry_run: true,
+        })) as StorageGcResult;
+        if (isCurrent()) setPreview({ hours: targetHours, stats });
+      } catch (err) {
+        if (!isCurrent()) return;
+        setError(err instanceof ApiError ? err.message : "지울 파일을 확인하지 못했습니다.");
+      } finally {
+        if (isCurrent()) setIsLoading(false);
+      }
+    },
+    [begin],
+  );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void runDryRun(1);
-    }, 0);
+    const timer = window.setTimeout(() => void loadPreview(1), 0);
     return () => window.clearTimeout(timer);
-  }, [runDryRun]);
+  }, [loadPreview]);
 
   async function handleCleanup() {
-    if (isRunning) return;
+    if (!preview || isRunning) return;
     setIsRunning(true);
     setError(null);
     try {
       const res = (await adminApi.storageGc({
-        grace_period_hours: graceHours,
+        grace_period_hours: preview.hours,
         dry_run: false,
       })) as StorageGcResult;
       setResult(res);
       data.onSaved?.();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "고아 파일 정리에 실패했습니다.");
+      setError(err instanceof ApiError ? err.message : "첨부파일을 정리하지 못했습니다.");
     } finally {
       setIsRunning(false);
     }
   }
 
-  const shown = result ?? preview;
-  const stats = [
-    {
-      caption: "검사한 파일",
-      title: isLoading ? "—" : String(shown?.scanned ?? 0),
-      className: "text-on-surface",
-    },
-    {
-      caption: result ? "정리된 파일" : "고아 파일",
-      title: isLoading ? "—" : String(result ? (shown?.orphans_cleaned ?? 0) : (shown?.orphans_found ?? 0)),
-      className: "text-on-surface",
-      divider: true,
-    },
-    {
-      caption: result ? "확보한 용량" : "회수 가능",
-      title: isLoading ? "—" : formatBytes(shown?.bytes_freed),
-      className: result ? "text-success" : "text-primary",
-      divider: true,
-    },
-  ];
+  const isCountUnknown =
+    preview?.stats.orphans_found === undefined &&
+    preview?.stats.expired_exports_found === undefined;
+  const removable =
+    (preview?.stats.orphans_found ?? 0) + (preview?.stats.expired_exports_found ?? 0);
+  const shown = result ?? preview?.stats;
+  const stats = result
+    ? [
+        { label: "지운 첨부파일", value: formatCount(result.orphans_cleaned) },
+        { label: "지운 내보내기 파일", value: formatCount(result.expired_exports_cleaned) },
+        { label: "확보한 용량", value: formatBytes(result.bytes_freed) },
+      ]
+    : [
+        { label: "연결이 끊긴 첨부파일", value: formatCount(shown?.orphans_found) },
+        { label: "기간이 지난 내보내기 파일", value: formatCount(shown?.expired_exports_found) },
+        { label: "확보할 용량", value: formatBytes(shown?.bytes_freed) },
+      ];
 
   return (
+    // 결과 화면은 틀을 새로 만든다. 앞에서 바꾼 시간 때문에 닫을 때 "저장하지 않고"를 묻지 않게 한다.
     <DialogFrame
-      labelledBy="orphan-result-title"
-      describedBy="orphan-result-desc"
+      key={result ? "result" : "form"}
+      labelledBy="orphan-title"
+      describedBy="orphan-desc"
+      busy={isRunning}
       className="max-w-[500px]"
     >
       <DialogHeader
-        titleId="orphan-result-title"
-        title={result ? "정리 완료" : "스토리지 고아 파일 정리"}
-        descriptionId="orphan-result-desc"
+        titleId="orphan-title"
+        title={result ? "첨부파일을 정리했습니다" : "연결이 끊긴 첨부파일 정리"}
+        descriptionId="orphan-desc"
         description={
           result
-            ? "DB 미참조 고아 파일 및 만료 내보내기 파일을 정리했습니다"
-            : "유예 시간이 지난 DB 미참조 파일과 만료 내보내기 파일을 점검·정리합니다"
+            ? "아래 파일을 저장 공간에서 지웠습니다."
+            : "어디에도 쓰이지 않는 첨부파일과 기간이 지난 내보내기 파일을 지웁니다."
         }
         icon={result ? "check_circle" : "cleaning_services"}
         tone={result ? "success" : "warning"}
       />
       {error ? (
-        <div
-          role="alert"
-          className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
+        <ErrorNotice
+          onRetry={!preview && isHoursValid ? () => void loadPreview(hours) : undefined}
         >
-          <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
-          <span className="min-w-0 break-words">{error}</span>
-        </div>
+          {error}
+        </ErrorNotice>
       ) : null}
       {!result ? (
-        <div className="flex items-end gap-gutter-sm">
-          <div className="flex-1 flex flex-col gap-gutter-xs">
-            <label htmlFor="gc-hours" className="font-label text-label-md text-on-surface">
-              유예 시간 (시간)
-            </label>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (isHoursValid) void loadPreview(hours);
+          }}
+          className="flex flex-col gap-gutter-xs"
+        >
+          <label htmlFor="gc-hours" className="font-label text-label-md text-on-surface">
+            올린 지 몇 시간이 지난 파일을 지울까요?
+          </label>
+          <div className="flex items-center gap-gutter-sm">
             <input
               id="gc-hours"
               type="number"
               min={1}
-              max={8760}
-              value={graceHours}
-              onChange={(e) => setGraceHours(Math.max(1, Number(e.target.value) || 1))}
-              className="w-full min-h-10 px-gutter-md rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md tabular-nums"
+              max={MAX_HOURS}
+              step={1}
+              required
+              disabled={isRunning}
+              value={hoursInput}
+              onChange={(event) => setHoursInput(event.target.value)}
+              className="flex-1 min-w-0 min-h-10 px-gutter-md rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md tabular-nums"
             />
+            <Button variant="secondary" size="compact" type="submit" disabled={isLoading || isRunning}>
+              다시 확인
+            </Button>
           </div>
-          <Button
-            variant="secondary"
-            size="compact"
-            disabled={isLoading || isRunning}
-            onClick={() => void runDryRun(graceHours)}
-          >
-            시뮬레이션
-          </Button>
-        </div>
+          <span className="font-body text-body-sm text-on-surface-variant">
+            지금 올리는 중인 파일을 지우지 않도록 1시간 이상으로 정하세요.
+          </span>
+        </form>
       ) : null}
-      <div className="grid grid-cols-3 gap-gutter-sm rounded-md bg-surface-container-lowest border border-outline-variant/40 p-gutter-md">
-        {stats.map((item) => (
-          <div
-            key={item.caption}
-            className={cn(
-              "flex flex-col gap-gutter-xs",
-              item.divider && "pl-gutter-sm border-l border-outline-variant/40",
-            )}
-          >
-            <span className="font-label text-label-md text-on-surface-variant">{item.caption}</span>
-            <span className={cn("font-title text-title-lg tabular-nums", item.className)}>
-              {item.title}
-            </span>
-          </div>
-        ))}
-      </div>
+      {isLoading ? (
+        <p role="status" className="font-body text-body-md text-on-surface-variant">
+          지울 파일을 확인하는 중입니다...
+        </p>
+      ) : shown ? (
+        <dl className="grid grid-cols-3 gap-gutter-sm rounded-md bg-surface-container-lowest border border-outline-variant/40 p-gutter-md"
+        >
+          {stats.map((item, index) => (
+            <div
+              key={item.label}
+              className={cn(
+                "flex flex-col justify-between gap-gutter-xs min-w-0",
+                index > 0 && "pl-gutter-sm border-l border-outline-variant/40",
+              )}
+            >
+              <dt className="font-label text-label-md text-on-surface-variant">{item.label}</dt>
+              <dd className="font-title text-title-md text-on-surface tabular-nums">
+                {item.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
+      {!result && preview ? (
+        <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+          {preview.hours !== hours
+            ? "시간을 바꿨습니다. ‘다시 확인’을 눌러 지울 파일을 확인해 주세요."
+            : isCountUnknown
+              ? "지울 파일이 몇 개인지 알 수 없습니다. ‘다시 확인’을 눌러 주세요."
+              : removable > 0
+                ? `모두 ${removable}개를 지웁니다. 지운 파일은 되돌릴 수 없습니다.`
+                : "지울 파일이 없습니다."}
+        </p>
+      ) : null}
       <DialogFooter>
         {result ? (
-          <Button variant="primary" size="md" pill closesDialog className="gap-gutter-sm">
-            <Icon name="check" className="text-[18px]" />
+          <Button variant="primary" size="md" pill closesDialog>
             확인
           </Button>
         ) : (
@@ -188,15 +221,15 @@ export default function OrphanCleanupDialog() {
               취소
             </Button>
             <Button
-              variant="primary"
+              variant="destructive"
               size="md"
               pill
-              disabled={isLoading || isRunning || (preview?.orphans_found ?? 0) === 0}
+              disabled={isLoading || isRunning || removable === 0 || preview?.hours !== hours}
               onClick={() => void handleCleanup()}
               className="gap-gutter-sm"
             >
-              <Icon name="cleaning_services" className="text-[18px]" />
-              {isRunning ? "정리 중..." : "정리 실행"}
+              <Icon name="delete" className="text-[18px]" />
+              {isRunning ? "지우는 중..." : removable > 0 ? `${removable}개 지우기` : "지우기"}
             </Button>
           </>
         )}

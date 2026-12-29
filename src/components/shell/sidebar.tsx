@@ -2,14 +2,27 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { loadReviewQueue } from "@/app/teacher/evidence/submissions";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { submissionsApi, useAcademicYear, useAuth } from "@/lib/api";
+import { useAcademicYear, useAuth } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { useDataChanged } from "@/lib/data-events";
+import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 import { isCurrentNav, roles, type NavItem, type Role } from "@/lib/roles";
+import { LogoMark } from "./logo-mark";
+import { Wordmark } from "./wordmark";
 
-function NavLink({ item, current }: { item: NavItem; current: boolean }) {
+function NavLink({
+  item,
+  badge = 0,
+  current,
+}: {
+  item: NavItem;
+  badge?: number;
+  current: boolean;
+}) {
   return (
     <Link
       href={item.href}
@@ -26,13 +39,46 @@ function NavLink({ item, current }: { item: NavItem; current: boolean }) {
         <Icon name={item.icon} className="text-[20px]" />
         {item.label}
       </span>
-      {item.badge ? (
+      {badge > 0 ? (
         <span className="px-gutter-sm py-gutter-xs rounded-sm bg-warning-container text-on-warning-container text-label-md tabular-nums">
-          {item.badge}
+          {badge}
+          <span className="sr-only">건 대기</span>
         </span>
       ) : null}
     </Link>
   );
+}
+
+/** 교사가 심사할 증빙과 이의신청 수. 증빙 심사 화면이 보이는 목록과 같은 기준으로 센다. */
+function useReviewCount(year: number, enabled: boolean): number {
+  const begin = useLatestRequest();
+  const [state, setState] = useState({ year, count: 0 });
+
+  const load = useCallback(async () => {
+    if (!enabled) return;
+    const isCurrent = begin();
+    // 메뉴 옆 숫자일 뿐이라 받지 못하면 알리지 않고 이전 값을 둔다.
+    const queue = await loadReviewQueue(year).catch(() => null);
+    if (queue && isCurrent()) {
+      setState({ year, count: queue.pending.length + queue.appeals.length });
+    }
+  }, [begin, enabled, year]);
+
+  useDataChanged("submissions", () => void load());
+  useEffect(() => {
+    const timer = window.setTimeout(() => void load(), 0);
+    // 학생이 그 사이 낸 증빙은 다른 탭에 다녀왔을 때 반영한다.
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [load]);
+
+  return state.year === year ? state.count : 0;
 }
 
 export function Sidebar({ role }: { role: Role }) {
@@ -40,44 +86,24 @@ export function Sidebar({ role }: { role: Role }) {
   const router = useRouter();
   const { user, logout } = useAuth();
   const { year } = useAcademicYear();
-  const [reviewCount, setReviewCount] = useState(0);
-  const canLoadReviewCount = role === "teacher" && Boolean(user) && !user?.must_change_password;
-
-  useEffect(() => {
-    if (!canLoadReviewCount) return;
-
-    let cancelled = false;
-    void submissionsApi
-      .list({ year, page: 1, size: 100 })
-      .catch(() => null)
-      .then((res) => {
-        if (cancelled || !res) return;
-        const rows = Array.isArray(res.data) ? res.data : [];
-        const count = rows.filter(
-          (row) =>
-            row.status_code === 1 ||
-            row.status_code === 2 ||
-            row.status_code === 5 ||
-            row.status_code === 6,
-        ).length;
-        setReviewCount(count);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [canLoadReviewCount, year, pathname]);
+  const reviewCount = useReviewCount(
+    year,
+    role === "teacher" && Boolean(user) && !user?.must_change_password,
+  );
 
   const handleLogout = async () => {
     await logout();
     router.replace("/login");
   };
 
-  const badges = canLoadReviewCount
-    ? { "/teacher/evidence": reviewCount }
-    : undefined;
-
-  return <SidebarView role={role} pathname={pathname} badges={badges} onLogout={handleLogout} />;
+  return (
+    <SidebarView
+      role={role}
+      pathname={pathname}
+      badges={{ "/teacher/evidence": reviewCount }}
+      onLogout={handleLogout}
+    />
+  );
 }
 
 /** 동적 경로에서는 주소가 정해지기 전에 pathname 없이 먼저 그린다. */
@@ -98,39 +124,29 @@ export function SidebarView({
     <aside className="sticky top-0 h-screen w-[248px] shrink-0 overflow-y-auto bg-surface-container-lowest border-r border-outline-variant/40 flex flex-col justify-between gap-gutter-lg p-gutter-md max-lg:hidden">
       <div className="flex flex-col gap-gutter-lg">
         <Link href={home} className="flex items-center gap-gutter-sm px-gutter-sm pt-gutter-xs">
-          <span className="w-9 h-9 rounded-md bg-primary-container text-on-primary-container flex items-center justify-center shrink-0">
-            <Icon name="verified" className="text-[20px]" />
-          </span>
+          <LogoMark className="w-9 h-9" />
           <span className="min-w-0">
-            <span className="block font-title text-title-md leading-tight">마이스터 인증제</span>
-            <span className="block font-label text-label-md text-on-surface-variant">
+            <Wordmark className="text-[1.375rem]" />
+            <span className="block mt-0.5 font-label text-label-md text-on-surface-variant">
               부산소프트웨어마이스터고
             </span>
           </span>
         </Link>
-        <Button
-          variant="primary"
-          size="cta"
-          dialog={cta.dialog}
-          className="w-full gap-gutter-sm"
-        >
-          <Icon name={cta.icon} className="text-[18px]" />
-          {cta.label}
-        </Button>
+        {cta ? (
+          <Button size="cta" dialog={cta.dialog} className="w-full gap-gutter-sm">
+            <Icon name={cta.icon} className="text-[18px]" />
+            {cta.label}
+          </Button>
+        ) : null}
         <nav aria-label="주 메뉴" className="flex flex-col gap-gutter-xs">
-          {nav.map((item) => {
-            const hasOverride =
-              badges !== undefined && Object.prototype.hasOwnProperty.call(badges, item.href);
-            const rawBadge = hasOverride ? badges[item.href] : item.badge;
-            const resolvedBadge = rawBadge && rawBadge > 0 ? rawBadge : undefined;
-            return (
-              <NavLink
-                key={item.href}
-                item={resolvedBadge === item.badge ? item : { ...item, badge: resolvedBadge }}
-                current={isCurrentNav(item.href, pathname, home)}
-              />
-            );
-          })}
+          {nav.map((item) => (
+            <NavLink
+              key={item.href}
+              item={item}
+              badge={badges?.[item.href]}
+              current={isCurrentNav(item.href, pathname, home)}
+            />
+          ))}
         </nav>
       </div>
       <div className="pt-gutter-md border-t border-outline-variant/40 flex flex-col gap-gutter-xs">

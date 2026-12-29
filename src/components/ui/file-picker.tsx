@@ -13,7 +13,6 @@ type FilePickerProps = {
   hint?: string;
   disabled?: boolean;
   surface?: "low" | "lowest";
-  className?: string;
 };
 
 function formatFileSize(bytes: number): string {
@@ -32,7 +31,6 @@ export function FilePicker({
   hint,
   disabled = false,
   surface = "low",
-  className,
 }: FilePickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const isSpreadsheet = accept?.toLowerCase().includes(".xlsx") ?? false;
@@ -54,20 +52,9 @@ export function FilePicker({
         disabled
           ? "opacity-50 cursor-not-allowed"
           : "focus-within:ring-2 focus-within:ring-primary/30",
-        className,
       )}
     >
       <label
-        htmlFor={id}
-        onClick={(event) => {
-          if (disabled) {
-            event.preventDefault();
-            return;
-          }
-          if (!id) {
-            inputRef.current?.click();
-          }
-        }}
         className={cn(
           "flex flex-1 items-center gap-gutter-sm min-w-0",
           disabled ? "cursor-not-allowed" : "cursor-pointer",
@@ -79,6 +66,10 @@ export function FilePicker({
           type="file"
           accept={accept}
           disabled={disabled}
+          // 비워 두어야 같은 파일을 고쳐서 다시 골라도 change가 일어난다.
+          onClick={(event) => {
+            event.currentTarget.value = "";
+          }}
           onChange={(event) => onChange(event.target.files?.[0] ?? null)}
           className="sr-only"
         />

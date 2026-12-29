@@ -1,210 +1,257 @@
 "use client";
 
 import { useState } from "react";
+import { canResubmitEvidence } from "@/app/student/evidence/evidences";
+import { useSubmissionDetail } from "@/app/student/evidence/use-submissions";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import { SubmittedDialog } from "@/components/dialogs/submitted-dialog";
+import { uploadHint, uploadSizeError } from "@/lib/upload-limit";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
-import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
-import { Badge } from "@/components/ui/badge";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
+import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
-import { isOptimisticLockConflict, normalizeDate, submissionsApi } from "@/lib/api";
+import { ApiError, isOptimisticLockConflict, submissionsApi } from "@/lib/api";
+import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
+import { notifyDataChanged } from "@/lib/data-events";
 
-export type EvidenceResubmitData = {
-  submissionId?: number;
-  version?: number;
-  title?: string;
-  area?: string;
-  teacherComment?: string | null;
-  activityDate?: string | null;
-  onSaved?: () => void | Promise<void>;
-  onConflict?: () => void | Promise<void>;
-};
+export type EvidenceResubmitData = { submissionId: number };
+
+const inputClass =
+  "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 export default function EvidenceResubmitDialog() {
-  const data = useDialogData<EvidenceResubmitData>({});
-  const { close } = useDialog();
+  const data = useDialogData<EvidenceResubmitData | null>(null);
+  return data ? <EvidenceResubmit submissionId={data.submissionId} /> : null;
+}
 
-  const [detail, setDetail] = useState(data.title ?? "");
-  const [activityDate, setActivityDate] = useState(data.activityDate ?? "");
-  const [description, setDescription] = useState("");
-  const [linkUrl, setLinkUrl] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+/** 지금 저장된 제출 내용을 불러온 뒤에 폼을 연다. */
+function EvidenceResubmit({ submissionId }: EvidenceResubmitData) {
+  const { data: detail, error, reload } = useSubmissionDetail(submissionId);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [isDone, setIsDone] = useState(false);
 
-  async function handleSubmit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!data.submissionId || !data.version) {
-      setError("재제출 대상 제출 정보가 없습니다.");
-      return;
-    }
-
-    const form = new FormData();
-    form.append("version", String(data.version));
-    if (detail.trim()) form.append("detail", detail.trim());
-    if (activityDate.trim()) {
-      const normalized = normalizeDate(activityDate);
-      if (!normalized) {
-        setError("활동일 형식(YYYY-MM-DD)이 올바르지 않습니다.");
-        return;
-      }
-      form.append("activity_date", normalized);
-    }
-    if (description.trim()) form.append("description", description.trim());
-    if (linkUrl.trim()) form.append("link_url", linkUrl.trim());
-    if (file) form.append("file", file);
-
-    setIsSubmitting(true);
-    setError(null);
-    try {
-      await submissionsApi.resubmit(data.submissionId, form);
-      await data.onSaved?.();
-      close();
-    } catch (err) {
-      if (isOptimisticLockConflict(err)) {
-        setError("제출 상태가 이미 변경되었습니다. 새로고침 후 다시 확인해 주세요.");
-        await data.onConflict?.();
-      } else {
-        setError(err instanceof Error ? err.message : "보완 재제출 중 오류가 발생했습니다.");
-      }
-    } finally {
-      setIsSubmitting(false);
-    }
+  if (isDone) {
+    return (
+      <SubmittedDialog
+        title="다시 제출했습니다"
+        description="심사 결과는 증빙 내역에서 확인할 수 있습니다."
+      />
+    );
   }
 
   return (
     <DialogFrame
       labelledBy="sub-resubmit-title"
       describedBy="sub-resubmit-desc"
+      busy={isSubmitting}
       className="max-w-[560px]"
     >
       <DialogHeader
         titleId="sub-resubmit-title"
-        title="보완 재제출"
+        title="보완해서 다시 제출"
         descriptionId="sub-resubmit-desc"
-        description="보완 요청 사유를 확인하고 수정된 증빙 자료를 다시 올립니다"
+        description="선생님 의견을 확인하고 고친 내용이나 새 자료를 올려 주세요"
       />
-      <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
-        {error ? (
-          <div
-            role="alert"
-            className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
-          >
-            <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
-            <span className="min-w-0 break-words">{error}</span>
-          </div>
-        ) : null}
-        <fieldset disabled={isSubmitting} className="contents">
-          {data.teacherComment ? (
-            <div className="rounded-md bg-error-container text-on-error-container p-gutter-md flex items-start gap-gutter-sm">
-              <p className="font-body text-body-md text-pretty">{data.teacherComment}</p>
-            </div>
-          ) : null}
-          <div className="pb-gutter-md border-b border-outline-variant/40 flex items-center justify-between gap-gutter-md">
-            <div className="flex flex-col min-w-0">
-              {data.area ? (
-                <span className="font-label text-label-md text-on-surface-variant">{data.area}</span>
-              ) : null}
-              <span className="font-title text-title-md text-on-surface">
-                {data.title ?? "증빙 보완"}
-              </span>
-            </div>
-            <Badge tone="warning" className="shrink-0">
-              보완 필요
-            </Badge>
-          </div>
-          <div className="grid grid-cols-2 gap-gutter-md">
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="resubmit-detail" className="font-label text-label-md text-on-surface">
-                활동명 (수정 시)
-              </label>
-              <input
-                id="resubmit-detail"
-                type="text"
-                maxLength={200}
-                value={detail}
-                onChange={(event) => setDetail(event.target.value)}
-                className="w-full min-h-10 px-gutter-md py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface"
-              />
-            </div>
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="resubmit-date" className="font-label text-label-md text-on-surface">
-                활동일 (수정 시)
-              </label>
-              <input
-                id="resubmit-date"
-                type="date"
-                value={activityDate}
-                onChange={(event) => setActivityDate(event.target.value)}
-                className="w-full min-h-10 px-gutter-md py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface tabular-nums"
-              />
-            </div>
-          </div>
-          <div className="flex flex-col gap-gutter-xs">
-            <span className="font-label text-label-md text-on-surface">새 증빙 파일 (선택)</span>
-            <label className="rounded-md bg-surface-container-lowest border border-outline-variant/60 px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md cursor-pointer">
-              <div className="flex items-center gap-gutter-sm min-w-0">
-                <div className="w-9 h-9 rounded-sm bg-success-container text-on-success-container flex items-center justify-center shrink-0">
-                  <Icon name="description" className="text-[20px]" />
-                </div>
-                <div className="flex flex-col min-w-0">
-                  <span className="font-label text-label-lg text-on-surface truncate">
-                    {file ? file.name : "파일 변경이 필요하면 선택하세요"}
-                  </span>
-                  {file ? (
-                    <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                      {(file.size / 1024 / 1024).toFixed(2)}MB · 업로드 준비 완료
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <span className="font-label text-label-md text-primary shrink-0">파일 선택</span>
-              <input
-                type="file"
-                className="sr-only"
-                accept=".pdf,.jpg,.jpeg,.png,.webp"
-                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-              />
-            </label>
-          </div>
-          <div className="flex flex-col gap-gutter-xs">
-            <label htmlFor="resubmit-link" className="font-label text-label-md text-on-surface">
-              증빙 링크 URL (선택)
-            </label>
-            <input
-              id="resubmit-link"
-              type="url"
-              maxLength={500}
-              value={linkUrl}
-              onChange={(event) => setLinkUrl(event.target.value)}
-              placeholder="https://..."
-              className="w-full min-h-10 px-gutter-md py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface"
-            />
-          </div>
-          <div className="flex flex-col gap-gutter-xs">
-            <label htmlFor="resubmit-memo" className="font-label text-label-md text-on-surface">
-              보완 메모
-            </label>
-            <textarea
-              id="resubmit-memo"
-              rows={2}
-              maxLength={10000}
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="보완한 내용을 간단히 적어 주세요."
-              className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
-            />
-          </div>
+      {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
+      {detail ? (
+        <ResubmitForm
+          detail={detail}
+          isSubmitting={isSubmitting}
+          onSubmittingChange={setIsSubmitting}
+          onConflict={reload}
+          onDone={() => setIsDone(true)}
+        />
+      ) : (
+        <>
+          {error ? null : (
+            <p role="status" className="font-body text-body-md text-on-surface-variant">
+              제출한 내용을 불러오는 중입니다...
+            </p>
+          )}
           <DialogFooter>
             <Button variant="text" size="compact" pill closesDialog>
-              취소
-            </Button>
-            <Button variant="primary" size="md" pill type="submit" className="gap-gutter-sm">
-              <Icon name="send" className="text-[18px]" />
-              {isSubmitting ? "제출 중..." : "다시 제출"}
+              닫기
             </Button>
           </DialogFooter>
-        </fieldset>
-      </form>
+        </>
+      )}
     </DialogFrame>
+  );
+}
+
+type ResubmitFormProps = {
+  detail: SubmissionDetailView;
+  isSubmitting: boolean;
+  onSubmittingChange: (isSubmitting: boolean) => void;
+  onConflict: () => void;
+  onDone: () => void;
+};
+
+function ResubmitForm({
+  detail,
+  isSubmitting,
+  onSubmittingChange,
+  onConflict,
+  onDone,
+}: ResubmitFormProps) {
+  const [title, setTitle] = useState(detail.detail ?? "");
+  const [activityDate, setActivityDate] = useState(detail.activity_date?.slice(0, 10) ?? "");
+  const [description, setDescription] = useState(detail.description ?? "");
+  const [linkUrl, setLinkUrl] = useState(detail.link_url ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const canResubmit = canResubmitEvidence(detail.status_code);
+
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (isSubmitting || !canResubmit) return;
+    const sizeError = uploadSizeError(file);
+    if (sizeError) {
+      setError(sizeError);
+      return;
+    }
+
+    const form = new FormData();
+    form.append("version", String(detail.version));
+    if (title.trim()) form.append("detail", title.trim());
+    if (activityDate) form.append("activity_date", activityDate);
+    if (description.trim()) form.append("description", description.trim());
+    if (linkUrl.trim()) form.append("link_url", linkUrl.trim());
+    if (file) form.append("file", file);
+
+    onSubmittingChange(true);
+    setError(null);
+    try {
+      await submissionsApi.resubmit(detail.submission_id, form);
+      notifyDataChanged("submissions");
+      onDone();
+    } catch (err) {
+      if (isOptimisticLockConflict(err)) {
+        setError(
+          "그 사이 이 제출의 심사 상태가 바뀌었습니다. 최신 의견을 확인한 뒤 다시 제출해 주세요.",
+        );
+        onConflict();
+        notifyDataChanged("submissions");
+      } else {
+        setError(err instanceof ApiError ? err.message : "다시 제출하지 못했습니다.");
+      }
+    } finally {
+      onSubmittingChange(false);
+    }
+  }
+
+  return (
+    <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
+      {error ? (
+        <div
+          role="alert"
+          className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
+        >
+          <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
+          <span className="min-w-0 break-words">{error}</span>
+        </div>
+      ) : null}
+      <fieldset disabled={isSubmitting} className="contents">
+        {detail.teacher_comment ? (
+          <div className="rounded-md bg-warning-container/60 text-on-warning-container p-gutter-md flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-lg">선생님 의견</span>
+            <p className="font-body text-body-md text-pretty whitespace-pre-wrap">
+              {detail.teacher_comment}
+            </p>
+          </div>
+        ) : null}
+        {!canResubmit ? (
+          <p className="font-body text-body-md text-on-surface">
+            지금은 ‘{detail.status}’ 상태라 다시 제출할 수 없습니다.
+          </p>
+        ) : null}
+        <div className="grid md:grid-cols-3 gap-gutter-md">
+          <div className="md:col-span-2 flex flex-col gap-gutter-xs">
+            <label htmlFor="resubmit-detail" className="font-label text-label-md text-on-surface">
+              활동명
+            </label>
+            <input
+              id="resubmit-detail"
+              type="text"
+              required
+              maxLength={200}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              className={inputClass}
+            />
+          </div>
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="resubmit-date" className="font-label text-label-md text-on-surface">
+              활동일
+            </label>
+            <input
+              id="resubmit-date"
+              type="date"
+              value={activityDate}
+              onChange={(event) => setActivityDate(event.target.value)}
+              className={`${inputClass} tabular-nums`}
+            />
+          </div>
+        </div>
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="resubmit-desc" className="font-label text-label-md text-on-surface">
+            활동 설명
+          </label>
+          <textarea
+            id="resubmit-desc"
+            rows={3}
+            maxLength={10000}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="활동 내용과 이번에 보완한 점을 적어 주세요"
+            className={`${inputClass} resize-none`}
+          />
+        </div>
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="resubmit-file" className="font-label text-label-md text-on-surface">
+            새 파일
+          </label>
+          <FilePicker
+            id="resubmit-file"
+            surface="lowest"
+            accept=".pdf,.jpg,.jpeg,.png,.webp"
+            file={file}
+            onChange={setFile}
+            placeholder={detail.original_filename ?? "파일을 선택하세요"}
+            hint={detail.file_path ? "선택하지 않으면 지금 파일을 그대로 씁니다" : uploadHint}
+          />
+        </div>
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="resubmit-link" className="font-label text-label-md text-on-surface">
+            증빙 링크
+          </label>
+          <input
+            id="resubmit-link"
+            type="url"
+            maxLength={500}
+            value={linkUrl}
+            onChange={(event) => setLinkUrl(event.target.value)}
+            placeholder="https://..."
+            className={inputClass}
+          />
+        </div>
+      </fieldset>
+      <DialogFooter>
+        <Button variant="text" size="compact" pill closesDialog>
+          취소
+        </Button>
+        <Button
+          size="md"
+          pill
+          type="submit"
+          disabled={isSubmitting || !canResubmit}
+          className="gap-gutter-sm"
+        >
+          <Icon name="send" className="text-[18px]" />
+          {isSubmitting ? "제출 중..." : "다시 제출"}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }

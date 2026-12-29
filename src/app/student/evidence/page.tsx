@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "증빙 내역" };
 
 export default function StudentEvidencePage() {
   return (
-    <SplitPage className="max-lg:pb-8">
+    <SplitPage className="max-lg:pb-16">
       <Suspense fallback={<div className="p-gutter-lg text-on-surface-variant">불러오는 중...</div>}>
         <EvidenceBrowser />
       </Suspense>

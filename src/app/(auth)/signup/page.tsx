@@ -9,8 +9,8 @@ export default function SignupPage() {
   return (
     <AuthPage
       title="회원가입"
-      description="학교 명단 확인 또는 가입 코드로 이메일을 인증하면 계정이 만들어집니다."
-      mobileDescription="명단 확인 또는 가입 코드로 계정을 만듭니다."
+      description="학교에 등록된 명단이나 학교에서 받은 코드를 확인한 뒤, 이메일을 인증하고 계정을 만듭니다."
+      mobileDescription="학교 명단이나 받은 코드로 계정을 만듭니다."
       mobileHeader="hero"
       steps={{ ...signupSteps, current: 0 }}
     >

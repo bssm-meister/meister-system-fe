@@ -10,6 +10,9 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
+# API 프록시가 가리키는 백엔드 주소. 빌드할 때 고정되므로 실행할 때 넘기면 적용되지 않는다.
+ARG BE_API_ORIGIN
+ENV BE_API_ORIGIN=${BE_API_ORIGIN}
 ARG NEXT_PUBLIC_API_BASE_URL=/api/v2
 ENV NEXT_PUBLIC_API_BASE_URL=${NEXT_PUBLIC_API_BASE_URL}
 RUN npm run build

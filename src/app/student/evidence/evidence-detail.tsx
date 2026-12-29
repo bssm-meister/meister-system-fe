@@ -1,234 +1,267 @@
 "use client";
 
 import { useState } from "react";
-import { useDialog } from "@/components/dialogs/dialog-provider";
 import { SidePanel } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { downloadWithTicket, submissionsApi } from "@/lib/api";
+import { ApiError, downloadWithTicket, submissionsApi } from "@/lib/api";
+import type { StudentSubmissionRow } from "@/lib/api/endpoints/student";
 import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { cn } from "@/lib/cn";
-import { formatKstDate, formatKstDateTime, formatScore } from "../certification";
+import { formatKstDate, formatKstDateTime, submissionStatusTone } from "@/lib/certification";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import type { KeyedLoad } from "@/lib/hooks/use-keyed-load";
 import {
   canAppealEvidence,
   canDeleteEvidence,
   canResubmitEvidence,
+  evidenceTitle,
   getEvidenceStepCount,
-  getEvidenceTone,
-  type EvidenceListItem,
+  getSubmissionRound,
+  grantedScoreLabel,
+  submissionLogLabel,
 } from "./evidences";
+import { useEvidenceActions } from "./use-evidence-actions";
+import { useSubmissionDetail } from "./use-submissions";
 
 const steps = ["온라인 입력", "확인 평가", "인증위 심의", "학교장 수여"];
 
-export function EvidenceDetail({
+/** 데스크톱에서 목록 옆에 붙는 상세. 모바일은 evidence-detail 다이얼로그로 연다. */
+export function EvidenceDetailPanel({ evidence }: { evidence: StudentSubmissionRow }) {
+  const load = useSubmissionDetail(
+    evidence.submission_id,
+    `${evidence.version}-${evidence.status_code}`,
+  );
+  const status = load.data?.status ?? evidence.status;
+  const statusCode = load.data?.status_code ?? evidence.status_code;
+
+  return (
+    <SidePanel label="선택한 증빙 상세" className="lg:w-[400px] max-lg:hidden">
+      <div className="flex flex-col gap-gutter-lg">
+        <div className="flex items-start justify-between gap-gutter-sm pb-gutter-md border-b border-outline-variant/40">
+          <h2 className="min-w-0 font-headline text-headline-lg text-on-surface text-balance">
+            {evidenceTitle(evidence, load.data)}
+          </h2>
+          <Badge
+            tone={submissionStatusTone(statusCode, status)}
+            className="shrink-0 whitespace-nowrap mt-1"
+          >
+            {status}
+          </Badge>
+        </div>
+        <EvidenceDetailBody evidence={evidence} load={load} />
+      </div>
+    </SidePanel>
+  );
+}
+
+type EvidenceDetailBodyProps = {
+  evidence: StudentSubmissionRow;
+  load: KeyedLoad<SubmissionDetailView>;
+};
+
+/** 제목 아래의 상세 내용과 할 수 있는 일 */
+export function EvidenceDetailBody({ evidence, load }: EvidenceDetailBodyProps) {
+  const { data: detail, error, isLoading, reload } = load;
+  const statusCode = detail?.status_code ?? evidence.status_code;
+  const completedSteps = getEvidenceStepCount(statusCode);
+  const round = detail ? getSubmissionRound(detail.logs) : 1;
+
+  return (
+    <>
+      <ol aria-label="인증 진행 단계" className="grid grid-cols-4 gap-gutter-xs">
+        {steps.map((step, index) => (
+          <Step
+            key={step}
+            number={index + 1}
+            label={step}
+            completed={index < completedSteps}
+            nextCompleted={index + 1 < completedSteps}
+            last={index === steps.length - 1}
+          />
+        ))}
+      </ol>
+      {detail?.teacher_comment ? (
+        <div className="rounded-md bg-warning-container/60 p-gutter-md flex flex-col gap-gutter-xs text-on-warning-container">
+          <span className="font-label text-label-lg">선생님 의견</span>
+          <p className="font-body text-body-md text-pretty whitespace-pre-wrap">
+            {detail.teacher_comment}
+          </p>
+        </div>
+      ) : null}
+      <dl className="grid grid-cols-2 gap-gutter-md bg-surface-container-low rounded-md lg:rounded-lg p-gutter-md">
+        <Meta label="영역">{evidence.area_name}</Meta>
+        <Meta label="항목">{evidence.item_name ?? "—"}</Meta>
+        <Meta label="제출일">
+          {formatKstDate(evidence.created_at)}
+          {round > 1 ? ` · ${round}번째 제출` : ""}
+        </Meta>
+        {detail ? <Meta label="활동일">{formatKstDate(detail.activity_date)}</Meta> : null}
+        <Meta label="인정 점수">
+          {grantedScoreLabel(detail ? detail.granted_score : evidence.score, statusCode)}
+        </Meta>
+      </dl>
+      {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
+      {isLoading ? (
+        <p role="status" className="font-body text-body-sm text-on-surface-variant">
+          첨부 파일과 처리 이력을 불러오는 중입니다...
+        </p>
+      ) : null}
+      {detail ? (
+        <>
+          {detail.description ? (
+            <Section title="활동 설명">
+              <p className="font-body text-body-md text-on-surface text-pretty whitespace-pre-wrap">
+                {detail.description}
+              </p>
+            </Section>
+          ) : null}
+          <Section title="첨부한 자료">
+            <Attachments key={detail.submission_id} detail={detail} />
+          </Section>
+          {detail.logs.length > 0 ? (
+            <Section title="처리 이력">
+              <ul className="divide-y divide-outline-variant/40">
+                {detail.logs.map((entry) => (
+                  <li
+                    key={entry.log_id}
+                    className="py-gutter-sm first:pt-0 last:pb-0 flex items-start justify-between gap-gutter-sm"
+                  >
+                    <div className="flex flex-col gap-gutter-xs min-w-0">
+                      <span className="font-body text-body-sm text-on-surface">
+                        {submissionLogLabel(entry)}
+                      </span>
+                      {entry.comment ? (
+                        <span className="font-body text-body-sm text-on-surface-variant break-words">
+                          {entry.comment}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="font-label text-label-md text-on-surface-variant tabular-nums shrink-0">
+                      {formatKstDateTime(entry.created_at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+        </>
+      ) : null}
+      <EvidenceActions evidence={evidence} statusCode={statusCode} />
+    </>
+  );
+}
+
+function EvidenceActions({
   evidence,
-  detail,
-  onRefresh,
-  onDelete,
-  ref,
+  statusCode,
 }: {
-  evidence: EvidenceListItem;
-  detail: SubmissionDetailView | null;
-  onRefresh: () => void | Promise<void>;
-  onDelete: () => void;
-  ref?: React.Ref<HTMLElement>;
+  evidence: StudentSubmissionRow;
+  statusCode: number;
 }) {
-  const { open } = useDialog();
-  const [downloadError, setDownloadError] = useState<string | null>(null);
-  const completedSteps = getEvidenceStepCount(evidence.status_code);
-  const tone = getEvidenceTone(evidence);
-  const currentVersion = detail?.version ?? evidence.version;
+  const { resubmit, appeal, remove } = useEvidenceActions();
+  const canResubmit = canResubmitEvidence(statusCode);
+  const canAppeal = canAppealEvidence(statusCode);
+  const canDelete = canDeleteEvidence(statusCode);
+  if (!canResubmit && !canAppeal && !canDelete) return null;
+
+  return (
+    <div className="flex gap-gutter-sm pt-gutter-md border-t border-outline-variant/40 *:flex-1">
+      {canAppeal ? (
+        <Button variant="secondary" size="compact" onClick={() => appeal(evidence)}>
+          이의신청
+        </Button>
+      ) : null}
+      {canResubmit ? (
+        <Button size="compact" onClick={() => resubmit(evidence)}>
+          보완해서 다시 제출
+        </Button>
+      ) : null}
+      {canDelete ? (
+        <Button variant="dangerText" size="compact" onClick={() => remove(evidence)}>
+          제출 삭제
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+function Attachments({ detail }: { detail: SubmissionDetailView }) {
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   async function handleDownload() {
-    setDownloadError(null);
+    setIsDownloading(true);
+    setError(null);
     try {
       await downloadWithTicket(
-        () => submissionsApi.issueDownloadTicket(evidence.submission_id),
-        detail?.original_filename ?? undefined,
+        () => submissionsApi.issueDownloadTicket(detail.submission_id),
+        detail.original_filename ?? undefined,
       );
     } catch (err) {
-      setDownloadError(err instanceof Error ? err.message : "첨부파일을 다운로드하지 못했습니다.");
+      setError(err instanceof ApiError ? err.message : "파일을 내려받지 못했습니다.");
+    } finally {
+      setIsDownloading(false);
     }
   }
 
+  if (!detail.file_path && !detail.link_url) {
+    return (
+      <p className="font-body text-body-sm text-on-surface-variant">
+        첨부한 파일이나 링크가 없습니다.
+      </p>
+    );
+  }
+
   return (
-    <SidePanel ref={ref} label="선택된 증빙 상세 패널" className="lg:w-[400px]">
-      <div className="flex flex-col gap-gutter-md lg:gap-gutter-lg">
-        <div className="flex items-start justify-between gap-gutter-sm pb-gutter-sm lg:pb-gutter-md border-b border-outline-variant/40">
-          <div className="flex flex-col gap-0.5 lg:gap-gutter-xs min-w-0">
-            <span className="font-label text-label-md text-on-surface-variant">증빙 상세 정보</span>
-            <h2 className="font-title text-title-lg lg:font-headline lg:text-headline-lg text-on-surface text-balance">
-              {detail?.detail ?? evidence.item_name ?? `증빙 #${evidence.submission_id}`}
-            </h2>
-          </div>
-          <Badge tone={tone} className="shrink-0 whitespace-nowrap lg:mt-1">
-            {evidence.status}
-          </Badge>
-        </div>
-        <div className="flex flex-col gap-gutter-xs">
-          <span className="font-label text-label-md text-on-surface-variant max-lg:hidden">
-            인증 진행 단계
+    <>
+      {detail.file_path ? (
+        <div className="flex items-center justify-between gap-gutter-sm pl-gutter-md pr-gutter-xs py-gutter-xs rounded-md bg-surface-container-low">
+          <span className="flex items-center gap-gutter-sm min-w-0">
+            <Icon name="description" className="text-[18px] text-primary shrink-0" />
+            <span className="font-body text-body-md text-on-surface truncate">
+              {detail.original_filename ?? "첨부 파일"}
+            </span>
           </span>
-          <ol aria-label="인증 진행 단계" className="grid grid-cols-4 gap-gutter-xs">
-            {steps.map((step, index) => (
-              <Step
-                key={step}
-                number={index + 1}
-                label={step}
-                completed={index < completedSteps}
-                nextCompleted={index + 1 < completedSteps}
-                last={index === steps.length - 1}
-              />
-            ))}
-          </ol>
-        </div>
-        <dl className="grid grid-cols-2 gap-gutter-sm lg:gap-gutter-md bg-surface-container-low rounded-md lg:rounded-lg p-gutter-md">
-          <Meta label="영역/항목" strong>
-            {evidence.area_name} / {detail?.item_name ?? evidence.item_name ?? "—"}
-          </Meta>
-          <Meta label="제출일">{formatKstDate(evidence.created_at)}</Meta>
-          <Meta label="인정 점수" strong>
-            {evidence.score == null ? "심사 전" : formatScore(evidence.score)}
-          </Meta>
-          <Meta label="버전">v{currentVersion}</Meta>
-        </dl>
-        {detail?.teacher_comment ? (
-          <div className="rounded-md bg-warning-container/60 p-gutter-sm font-body text-body-sm text-on-warning-container">
-            심사 의견: {detail.teacher_comment}
-          </div>
-        ) : null}
-        <div className="flex flex-col gap-gutter-xs">
-          <span className="font-label text-label-md text-on-surface-variant max-lg:hidden">
-            첨부파일
-          </span>
-          {detail?.file_path ? (
-            <div className="flex items-center justify-between gap-gutter-sm p-gutter-sm lg:p-gutter-md rounded-md bg-surface-container-low">
-              <div className="flex items-center gap-gutter-sm min-w-0">
-                <div className="w-8 h-8 rounded-sm bg-primary-soft text-primary flex items-center justify-center shrink-0">
-                  <Icon name="description" className="text-[18px]" />
-                </div>
-                <div className="min-w-0 font-body text-body-md text-on-surface truncate">
-                  {detail.original_filename ?? "첨부파일"}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => void handleDownload()}
-                className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap"
-              >
-                열기
-              </button>
-            </div>
-          ) : (
-            <p className="font-body text-body-sm text-on-surface-variant">첨부 파일이 없습니다.</p>
-          )}
-          {detail?.link_url ? (
-            <a
-              href={detail.link_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-label text-label-md text-primary hover:underline"
-            >
-              증빙 링크 열기
-            </a>
-          ) : null}
-          {downloadError ? (
-            <p role="alert" className="font-body text-body-sm text-error">
-              {downloadError}
-            </p>
-          ) : null}
-          <p className="font-body text-body-sm text-on-surface-variant max-lg:hidden">
-            첨부파일은 60초 동안 유효한 일회용 티켓 링크로 열립니다.
-          </p>
-        </div>
-        <div className="flex flex-col gap-gutter-sm max-lg:hidden">
-          <span className="font-label text-label-md text-on-surface-variant">처리 이력</span>
-          {detail && detail.logs.length > 0 ? (
-            <ul className="divide-y divide-outline-variant/40 max-h-48 overflow-y-auto">
-              {detail.logs.map((entry) => (
-                <li
-                  key={entry.log_id}
-                  className="py-gutter-sm first:pt-0 last:pb-0 flex items-start justify-between gap-gutter-sm"
-                >
-                  <div className="flex flex-col gap-gutter-xs min-w-0">
-                    <span className="font-body text-body-sm text-on-surface">
-                      {entry.action_type}
-                    </span>
-                    {entry.comment ? (
-                      <span className="font-label text-label-md text-on-surface-variant break-words">
-                        {entry.comment}
-                      </span>
-                    ) : null}
-                  </div>
-                  <span className="font-label text-label-sm text-on-surface-variant tabular-nums shrink-0">
-                    {formatKstDateTime(entry.created_at)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="font-body text-body-sm text-on-surface-variant">이력이 없습니다.</p>
-          )}
-        </div>
-      </div>
-      <div className="flex flex-col gap-gutter-xs lg:pt-gutter-md lg:border-t lg:border-outline-variant/40">
-        {canResubmitEvidence(evidence.status_code) ? (
           <Button
-            variant="secondary"
+            variant="text"
+            label="md"
             size="compact"
-            onClick={() =>
-              open("evidence-resubmit", {
-                data: {
-                  submissionId: evidence.submission_id,
-                  version: currentVersion,
-                  title: detail?.detail ?? evidence.item_name ?? undefined,
-                  area: evidence.area_name,
-                  teacherComment: detail?.teacher_comment,
-                  activityDate: detail?.activity_date,
-                  onSaved: onRefresh,
-                  onConflict: onRefresh,
-                },
-              })
-            }
-            className="w-full"
+            disabled={isDownloading}
+            onClick={() => void handleDownload()}
+            className="shrink-0"
           >
-            보완 재제출
+            {isDownloading ? "받는 중..." : "내려받기"}
           </Button>
-        ) : null}
-        {canAppealEvidence(evidence.status_code) ? (
-          <Button
-            variant="secondary"
-            size="compact"
-            onClick={() =>
-              open("appeal-create", {
-                data: {
-                  submissionId: evidence.submission_id,
-                  version: currentVersion,
-                  title: detail?.detail ?? evidence.item_name ?? undefined,
-                  currentScore: evidence.score,
-                  onSaved: onRefresh,
-                  onConflict: onRefresh,
-                },
-              })
-            }
-            className="w-full"
-          >
-            이의신청
-          </Button>
-        ) : null}
-        {canDeleteEvidence(evidence.status_code) ? (
-          <Button
-            variant="secondary"
-            size="compact"
-            onClick={onDelete}
-            className="w-full text-error!"
-          >
-            제출 삭제
-          </Button>
-        ) : null}
-      </div>
-    </SidePanel>
+        </div>
+      ) : null}
+      {detail.link_url ? (
+        <a
+          href={detail.link_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="self-start inline-flex items-center gap-gutter-xs min-h-10 font-label text-label-lg text-primary hover:underline rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <Icon name="open_in_new" className="text-[16px]" />
+          제출한 링크 열기
+        </a>
+      ) : null}
+      {error ? (
+        <p role="alert" className="font-body text-body-sm text-error">
+          {error}
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="flex flex-col gap-gutter-xs">
+      <h3 className="font-label text-label-md text-on-surface-variant">{title}</h3>
+      {children}
+    </section>
   );
 }
 
@@ -271,31 +304,17 @@ function Step({
         )}
       >
         {label}
+        {completed ? <span className="sr-only"> 완료</span> : null}
       </span>
     </li>
   );
 }
 
-function Meta({
-  label,
-  strong = false,
-  children,
-}: {
-  label: string;
-  strong?: boolean;
-  children: React.ReactNode;
-}) {
+function Meta({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="font-label text-label-sm lg:text-label-md text-on-surface-variant">{label}</dt>
-      <dd
-        className={cn(
-          "text-on-surface mt-0.5 tabular-nums",
-          strong
-            ? "font-label text-label-lg lg:font-title lg:text-title-md"
-            : "font-body text-body-md",
-        )}
-      >
+      <dd className="mt-0.5 font-label text-label-lg text-on-surface tabular-nums break-keep">
         {children}
       </dd>
     </div>

@@ -3,23 +3,6 @@
  */
 
 /**
- * `YYYY.MM.DD` / `YYYY/MM/DD` / 공백 포함 날짜 문자열을 `YYYY-MM-DD` 형식으로 정규화한다.
- * 한 자리 월/일(`2026.4.5`)도 2자리 zero-pad로 맞춘다.
- */
-export function normalizeDate(value: string): string {
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-
-  const matched = trimmed.match(/^(\d{4})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})$/);
-  if (matched) {
-    const [, year, month, day] = matched;
-    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
-  }
-
-  return trimmed.replace(/[./]/g, "-");
-}
-
-/**
  * 유니코드 마이너스(`U+2212 −`), en-dash(`U+2013 –`), em-dash(`U+2014 —`)를 ASCII `-`로 치환한다.
  */
 export function normalizeMinus(value: string): string {
