@@ -10,6 +10,8 @@ import { buttonClass } from "@/components/ui/button";
 import { useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
 import { resolveAuthenticatedDestination } from "@/lib/login-redirect";
+import { AreaList } from "./area-list";
+import { GradeCriteriaButtons } from "./grade-criteria";
 import { HomeLogin } from "./home-login";
 import { LogoParticles } from "./logo-particles";
 import { MainNav } from "./main-nav";
@@ -29,8 +31,6 @@ function useReducedMotion() {
     () => false,
   );
 }
-
-const areas = ["직업기초능력", "전문기술역량", "인성·직업의식", "인문학적 소양", "외국어 능력"];
 
 const steps = [
   { title: "증빙 제출", body: "학생이 활동을 증명하는 파일이나 링크를 올립니다." },
@@ -182,14 +182,13 @@ export function Landing() {
               인증 영역
             </h2>
             <div>
-              <ul className="flex flex-wrap gap-x-gutter-xl gap-y-gutter-sm font-title text-title-lg">
-                {areas.map((area) => (
-                  <li key={area}>{area}</li>
-                ))}
-              </ul>
+              <AreaList />
               <p className="mt-gutter-md max-w-[38em] font-body text-[1rem] leading-relaxed text-on-surface-variant text-pretty break-keep">
-                배점과 등급 기준은 학년도마다 정합니다. 로그인하면 영역별 점수와 등급을 볼 수 있습니다.
+                평가 항목과 세부 배점은 학년마다 다릅니다. 로그인하면 내 영역별 점수와 등급을 볼 수 있습니다.
               </p>
+              <div className="mt-gutter-lg">
+                <GradeCriteriaButtons />
+              </div>
             </div>
           </section>
 

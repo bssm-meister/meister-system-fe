@@ -51,6 +51,11 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
+      // 메인 화면의 미리 보기 창에 띄우는 PDF라 이 사이트 안에서는 끼워 넣을 수 있게 한다.
+      {
+        source: "/criteria/:file*",
+        headers: [{ key: "Content-Security-Policy", value: "frame-ancestors 'self'" }],
+      },
     ];
   },
   // 로그인은 화면이 아니라 처음 화면에 뜨는 창이다. 예전 주소로 와도 창을 띄운다.

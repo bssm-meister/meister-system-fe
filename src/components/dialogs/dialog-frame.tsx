@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { useRevealAlerts } from "@/lib/hooks/use-reveal-alerts";
 import { Icon } from "@/components/ui/icon";
@@ -32,7 +32,8 @@ function useModalDialog({
   const changedRef = useRef(new Set<Node>());
   const pressedBackdropRef = useRef(false);
 
-  useEffect(() => {
+  // 화면에서 사라지기 전에 닫아야 브라우저가 창을 연 버튼으로 초점을 돌려준다.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (!dialog.open) dialog.showModal();

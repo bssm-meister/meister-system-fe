@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   formatKstDate,
   formatScore,
@@ -132,13 +133,14 @@ export function EvidenceReview() {
 
     const index = visible.findIndex((row) => row.submission_id === id);
     const next = visible[index + 1] ?? visible[index - 1] ?? null;
-    // 저장하는 사이 다른 증빙을 골랐으면 그대로 둔다.
-    setSelectedId((current) =>
-      current === null || current === id ? (next?.submission_id ?? null) : current,
-    );
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) panelTitleRef.current?.focus();
+    // 누른 버튼이 사라진 뒤에 초점을 옮겨야 하므로 화면을 바로 바꾼다.
+    flushSync(() => {
+      // 저장하는 사이 다른 증빙을 골랐으면 그대로 둔다.
+      setSelectedId((current) =>
+        current === null || current === id ? (next?.submission_id ?? null) : current,
+      );
     });
+    if (document.activeElement === document.body) panelTitleRef.current?.focus();
   }
 
   function openReview(submission: SubmissionItem) {
