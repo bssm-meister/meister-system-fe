@@ -4,6 +4,7 @@ import {
   SCORING_TYPE_LABELS,
 } from "@/app/admin/criteria/areas";
 import type { Role } from "@/lib/roles";
+import { commonAnswers } from "./common-answers";
 
 export type HelpSection = {
   title: string;
@@ -52,14 +53,8 @@ export const accountHelp: HelpSection = {
       term: "아이디가 기억나지 않아요",
       text: "아이디 대신 학교 이메일로 로그인할 수 있습니다.",
     },
-    {
-      term: "비밀번호를 잊었어요",
-      text: "로그인 창의 ‘비밀번호 찾기’를 누르고 학교 이메일을 적으세요. 이메일로 받은 인증번호를 넣으면 새 비밀번호를 정할 수 있습니다.",
-    },
-    {
-      term: "계정이 없어요",
-      text: "로그인 창의 ‘회원가입’에서 학번, 이름, 학교 이메일로 만듭니다. 학교에서 코드를 받았다면 코드로 가입할 수 있습니다.",
-    },
+    commonAnswers.forgotPassword,
+    commonAnswers.signUp,
     textSize,
   ],
 };
@@ -73,18 +68,12 @@ export const helpTopics: Record<Role, HelpSection[]> = {
           term: "증빙은 어떻게 내나요?",
           text: "‘증빙 제출’을 누르고 영역과 세부 항목을 고른 뒤, 활동명을 적고 파일이나 링크를 올리세요. 어떤 항목인지 모르겠으면 활동명을 적고 ‘AI 항목 추천’을 눌러 보세요.",
         },
-        {
-          term: "어떤 파일을 올릴 수 있나요?",
-          text: "PDF와 이미지(JPG, PNG, WEBP)를 10MB까지 올릴 수 있습니다. 봉사활동 확인서는 PDF, JPG, PNG만 됩니다.",
-        },
+        commonAnswers.files,
         {
           term: "보완 요청을 받았어요",
           text: "‘증빙 내역’에서 해당 증빙을 열어 선생님 의견을 읽고 ‘다시 제출’을 누르세요. 처음에 적은 내용이 그대로 채워져 있어 고칠 부분만 바꾸면 됩니다.",
         },
-        {
-          term: "심사 결과가 이상해요",
-          text: "결과가 나온 뒤 7일 안에 한 번 이의신청할 수 있습니다. 증빙을 열고 ‘이의신청’을 눌러 이유를 적으세요.",
-        },
+        commonAnswers.appeal,
         {
           term: "봉사활동 확인번호가 없어요",
           text: "봉사를 시작하기 전에 ‘사전 계획서’를 내고 승인받아야 합니다. 승인된 뒤에는 활동을 신청할 때 확인번호 대신 그 계획서를 고르면 됩니다.",
