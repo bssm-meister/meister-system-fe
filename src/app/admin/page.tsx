@@ -164,10 +164,21 @@ function AdminDashboardContent() {
       {error ? (
         <div
           role="alert"
-          className="rounded-md bg-error-container px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-error font-body text-body-sm"
+          className="rounded-md bg-error-container border border-error/15 px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md text-error font-body text-body-sm"
         >
-          <span>{error}</span>
-          <Button variant="secondary" size="sm" onClick={() => void loadData()}>
+          <span className="flex items-center gap-gutter-sm min-w-0">
+            <Icon name="error" className="text-[18px] shrink-0" />
+            <span className="truncate">{error}</span>
+          </span>
+          <Button
+            variant="secondary"
+            size="sm"
+            label="md"
+            pill
+            onClick={() => void loadData()}
+            className="shrink-0 gap-1.5 px-gutter-md border-error/25 text-error hover:bg-error/10"
+          >
+            <Icon name="refresh" className="text-[16px]" />
             다시 시도
           </Button>
         </div>
