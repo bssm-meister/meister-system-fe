@@ -21,6 +21,7 @@ import type { StudentOption } from "@/app/teacher/students/students";
 import { useStudentDirectory } from "@/app/teacher/students/use-student-directory";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
+import { PastYearHint } from "@/components/shell/past-year-notice";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import {
@@ -278,6 +279,7 @@ export default function RecordRegisterDialog() {
         {error ? <FormError message={error} /> : null}
         {outcome ? <BatchOutcomeNotice outcome={outcome} /> : null}
         {criteria.error ? <ErrorNotice onRetry={criteria.reload}>{criteria.error}</ErrorNotice> : null}
+        <PastYearHint what="평가 항목" />
         <fieldset disabled={isSubmitting} className="contents">
           <div className="flex flex-col gap-gutter-xs">
             <div className="grid md:grid-cols-2 gap-gutter-md">

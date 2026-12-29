@@ -29,6 +29,10 @@ export type AcademicYearContextValue = {
   setYear: (year: number) => void;
   years: number[];
   yearItems: YearView[];
+  /** 올해 학년도. 학년도 목록을 받지 못했으면 null */
+  currentYear: number | null;
+  /** 올해보다 앞선 학년도를 골랐는지 */
+  isPastYear: boolean;
   isLoading: boolean;
   /** 이 사용자의 학년도가 정해졌는지. 정해지기 전에는 year를 요청에 쓰면 안 된다. */
   isReady: boolean;
@@ -125,9 +129,27 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
     return [year];
   }, [effectiveYearItems, year]);
 
+  const currentYear = useMemo(
+    () =>
+      effectiveYearItems.length > 0
+        ? pickCurrentYear(effectiveYearItems, schoolYearOf(new Date()))
+        : null,
+    [effectiveYearItems],
+  );
+
   const value = useMemo<AcademicYearContextValue>(
-    () => ({ year, setYear, years, yearItems: effectiveYearItems, isLoading, isReady, refreshYears }),
-    [year, setYear, years, effectiveYearItems, isLoading, isReady, refreshYears],
+    () => ({
+      year,
+      setYear,
+      years,
+      yearItems: effectiveYearItems,
+      currentYear,
+      isPastYear: currentYear !== null && year < currentYear,
+      isLoading,
+      isReady,
+      refreshYears,
+    }),
+    [year, setYear, years, effectiveYearItems, currentYear, isLoading, isReady, refreshYears],
   );
 
   return <AcademicYearContext value={value}>{children}</AcademicYearContext>;
