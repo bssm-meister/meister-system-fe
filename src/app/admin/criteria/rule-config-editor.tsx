@@ -389,13 +389,13 @@ export function RuleConfigEditor({
               </button>
             </div>
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-gutter-xs px-0.5 font-label text-label-sm text-on-surface-variant">
-                <span className="flex-1">항목명(선택)</span>
-                <span className="w-20 text-right">가중치</span>
+              <div className="grid grid-cols-[1fr_96px_auto] items-center gap-gutter-xs px-0.5 font-label text-label-sm text-on-surface-variant">
+                <span>항목명(선택)</span>
+                <span className="text-right">가중치</span>
                 <span className="w-6" aria-hidden="true" />
               </div>
               {draft.weightRows.map((row: WeightRowDraft, idx) => (
-                <div key={idx} className="flex items-center gap-gutter-xs">
+                <div key={idx} className="grid grid-cols-[1fr_96px_auto] items-center gap-gutter-xs">
                   <input
                     type="text"
                     aria-label={`가중치 ${idx + 1} 항목명`}
@@ -424,7 +424,7 @@ export function RuleConfigEditor({
                       })
                     }
                     placeholder="가중치"
-                    className={cn(inputBase, "w-20 text-right")}
+                    className={cn(inputBase, "text-right")}
                   />
                   <button
                     type="button"
@@ -512,7 +512,7 @@ export function RuleConfigEditor({
                       })
                     }
                     placeholder="%"
-                    className={cn(inputBase, "w-20 text-right")}
+                    className={cn(inputBase, "w-20! shrink-0 text-right")}
                   />
                   <span className="shrink-0 font-label text-label-sm text-on-surface-variant">
                     % 이하 →
@@ -583,13 +583,13 @@ export function RuleConfigEditor({
             </button>
           </div>
           <div className="flex flex-col gap-1.5">
-            <div className="flex items-center gap-gutter-xs px-0.5 font-label text-label-sm text-on-surface-variant">
-              <span className="flex-1">등급명</span>
-              <span className="w-20 text-right">부여 점수</span>
+            <div className="grid grid-cols-[1fr_96px_auto] items-center gap-gutter-xs px-0.5 font-label text-label-sm text-on-surface-variant">
+              <span>등급명</span>
+              <span className="text-right">부여 점수</span>
               <span className="w-6" aria-hidden="true" />
             </div>
             {draft.rubricRows.map((row: RubricRowDraft, idx) => (
-              <div key={idx} className="flex items-center gap-gutter-xs">
+              <div key={idx} className="grid grid-cols-[1fr_96px_auto] items-center gap-gutter-xs">
                 <input
                   type="text"
                   aria-label={`루브릭 ${idx + 1} 등급명`}
@@ -602,7 +602,7 @@ export function RuleConfigEditor({
                     })
                   }
                   placeholder="등급명 (예: 상)"
-                  className={cn(inputBase, "flex-1")}
+                  className={inputBase}
                 />
                 <input
                   type="number"
@@ -618,7 +618,7 @@ export function RuleConfigEditor({
                     })
                   }
                   placeholder="점수"
-                  className={cn(inputBase, "w-20 text-right")}
+                  className={cn(inputBase, "text-right")}
                 />
                 <button
                   type="button"
