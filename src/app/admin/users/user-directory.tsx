@@ -10,7 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
-import { adminApi, ApiError, type AuthRole, type PageMetadata } from "@/lib/api";
+import { adminApi, ApiError, fetchAllPages, type AuthRole, type PageMetadata } from "@/lib/api";
 import type { AdminAccount } from "@/lib/api/endpoints/admin";
 import { cn } from "@/lib/cn";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
@@ -36,8 +36,33 @@ const userTabs: UserTab[] = [
 const STUDENT_TAB = 1;
 const TEACHER_TAB = 2;
 
+const PAGE_SIZE = 20;
+
+const sortOptions = [
+  { value: "default", label: "기본 정렬" },
+  { value: "student_code", label: "학번순" },
+  { value: "name", label: "이름순" },
+  { value: "created_desc", label: "최신 등록순" },
+] as const;
+type SortBy = (typeof sortOptions)[number]["value"];
+
+const byName = (a: AdminAccount, b: AdminAccount) => a.name.localeCompare(b.name, "ko");
+const comparators: Record<
+  Exclude<SortBy, "default">,
+  (a: AdminAccount, b: AdminAccount) => number
+> = {
+  // 학급이 없는 계정은 맨 뒤에 둔다.
+  student_code: (a, b) =>
+    (a.grade ?? 99) - (b.grade ?? 99) ||
+    (a.class_no ?? 99) - (b.class_no ?? 99) ||
+    (a.number ?? 999) - (b.number ?? 999) ||
+    byName(a, b),
+  name: byName,
+  created_desc: (a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? "")),
+};
+
 type LoadedUsers = {
-  /** 어떤 탭·검색어·페이지로 불러왔는지 */
+  /** 어떤 탭·검색어·필터·정렬·페이지로 불러왔는지 */
   key: string;
   items: AdminAccount[];
   total: number;
@@ -46,6 +71,8 @@ type LoadedUsers = {
 };
 
 const columns = ["아이디", "이름", "역할·직책", "학급", "이메일", "상태"];
+const selectClass =
+  "min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface";
 const cellClass = "px-gutter-sm py-gutter-sm whitespace-nowrap";
 
 export function UserDirectory() {
@@ -58,6 +85,9 @@ export function UserDirectory() {
   const [tabsKey, setTabsKey] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [gradeFilter, setGradeFilter] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [sortBy, setSortBy] = useState<SortBy>("default");
   const [page, setPage] = useState(1);
   const [reloadCount, setReloadCount] = useState(0);
   const [result, setResult] = useState<LoadedUsers | null>(null);
@@ -65,19 +95,46 @@ export function UserDirectory() {
 
   /** 마지막 탭은 초대 코드라 계정 목록이 없다 */
   const userTab = userTabs.at(tab) ?? null;
-  const key = `${tab}|${page}|${search}`;
+  const key = [tab, page, gradeFilter, classFilter, sortBy, search].join("|");
 
   const load = useCallback(async () => {
     const isCurrent = begin();
     if (!userTab) return;
     try {
-      const res = await adminApi.listUsers({
+      const query = {
         role: userTab.role,
         is_deleted: userTab.isDeleted,
         search: search || undefined,
-        page,
-        size: 20,
-      });
+      };
+      // 서버는 학년·반 필터와 정렬을 지원하지 않으므로, 이때는 모두 받아 화면에서 처리한다.
+      if (gradeFilter || classFilter || sortBy !== "default") {
+        const all = await fetchAllPages(
+          async (nextPage, size) => {
+            const { data } = await adminApi.listUsers({ ...query, page: nextPage, size });
+            return { items: data?.items ?? [], total: data?.total };
+          },
+          { key: (account) => account.uuid },
+        );
+        if (!isCurrent()) return;
+        const matched = all.items.filter(
+          (account) =>
+            (!gradeFilter || account.grade === Number(gradeFilter)) &&
+            (!classFilter || account.class_no === Number(classFilter)),
+        );
+        if (sortBy !== "default") matched.sort(comparators[sortBy]);
+        const totalPages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE));
+        if (page > totalPages) setPage(totalPages);
+        else
+          setResult({
+            key,
+            items: matched.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+            total: matched.length,
+            totalPages,
+            error: null,
+          });
+        return;
+      }
+      const res = await adminApi.listUsers({ ...query, page, size: PAGE_SIZE });
       if (!isCurrent()) return;
       const items = res.data?.items ?? [];
       const totalPages = (res.metadata as PageMetadata | null)?.total_pages ?? 1;
@@ -89,7 +146,7 @@ export function UserDirectory() {
       const error = err instanceof ApiError ? err.message : "사용자 목록을 불러오지 못했습니다.";
       setResult({ key, items: [], total: 0, totalPages: 1, error });
     }
-  }, [begin, key, page, search, userTab]);
+  }, [begin, classFilter, gradeFilter, key, page, search, sortBy, userTab]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -109,13 +166,18 @@ export function UserDirectory() {
     setTab(nextTab);
     setTabsKey((prev) => prev + 1);
     setSearchInput("");
+    setGradeFilter("");
+    setClassFilter("");
+    setSortBy("default");
     applySearch("");
     setReloadCount((prev) => prev + 1);
   }
 
   const emptyMessage = search
     ? `‘${search}’에 맞는 계정이 없습니다. 검색어나 분류를 바꿔 보세요.`
-    : "이 분류에 계정이 없습니다.";
+    : gradeFilter || classFilter
+      ? "고른 학년·반에 맞는 계정이 없습니다."
+      : "이 분류에 계정이 없습니다.";
 
   return (
     <>
@@ -198,9 +260,60 @@ export function UserDirectory() {
                   className="font-label text-label-md text-on-surface-variant tabular-nums"
                 >
                   {search ? `‘${search}’ 검색 결과, ` : ""}
-                  {userTab.totalLabel} {loaded.total}명
+                  {userTab.totalLabel}
+                  {gradeFilter ? ` ${gradeFilter}학년` : ""}
+                  {classFilter ? ` ${classFilter}반` : ""} {loaded.total}명
                 </p>
               ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-gutter-xs">
+              <select
+                aria-label="학년"
+                value={gradeFilter}
+                onChange={(event) => {
+                  setGradeFilter(event.target.value);
+                  setPage(1);
+                }}
+                className={selectClass}
+              >
+                <option value="">전체 학년</option>
+                {[1, 2, 3].map((grade) => (
+                  <option key={grade} value={grade}>
+                    {grade}학년
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="반"
+                value={classFilter}
+                onChange={(event) => {
+                  setClassFilter(event.target.value);
+                  setPage(1);
+                }}
+                className={selectClass}
+              >
+                <option value="">전체 반</option>
+                {[1, 2, 3, 4].map((classNo) => (
+                  <option key={classNo} value={classNo}>
+                    {classNo}반
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="정렬"
+                value={sortBy}
+                onChange={(event) => {
+                  setSortBy(event.target.value as SortBy);
+                  setPage(1);
+                }}
+                className={selectClass}
+              >
+                {sortOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
             </div>
             {loaded?.error ? (
               <div

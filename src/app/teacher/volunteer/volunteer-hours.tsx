@@ -34,9 +34,10 @@ type ReviewTarget = VolunteerReviewData["target"];
 const cellClass = "px-gutter-md py-gutter-sm whitespace-nowrap";
 const headClass = cn(cellClass, "font-label text-label-md text-on-surface-variant");
 
+/** 반은 화면에서 고르므로 담임도 전교생을 받는다. scope를 빼면 서버가 담당 학생만 줄 수 있다. */
 function loadSummaries(year: number) {
   return fetchAllPages(
-    async (page, size) => (await volunteerApi.summary({ year, page, size })).data,
+    async (page, size) => (await volunteerApi.summary({ year, scope: "all", page, size })).data,
     { key: (row) => row.student_id },
   );
 }
@@ -46,7 +47,8 @@ async function loadPending(year: number) {
   const [records, plans] = await Promise.all([
     fetchAllPages(
       async (page, size) =>
-        (await volunteerApi.listRecords({ year, status: "SUBMITTED", page, size })).data,
+        (await volunteerApi.listRecords({ year, status: "SUBMITTED", scope: "all", page, size }))
+          .data,
       { key: recordId },
     ),
     fetchAllPages(

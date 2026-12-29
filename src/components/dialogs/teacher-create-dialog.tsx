@@ -4,6 +4,7 @@ import { useState } from "react";
 import { IssuedCredentialDialog } from "@/app/admin/users/issued-credential-dialog";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
+import { PasswordComplexityHint } from "@/components/dialogs/password-complexity-hint";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { adminApi, ApiError, useAcademicYear, type TeacherPosition } from "@/lib/api";
@@ -255,6 +256,11 @@ export default function TeacherCreateDialog() {
               onChange={(e) => setInitialPassword(e.target.value)}
               placeholder="8자 이상"
               className={inputClass}
+            />
+            <PasswordComplexityHint
+              password={initialPassword}
+              username={loginId}
+              email={email}
             />
             <span className="font-body text-body-sm text-on-surface-variant">
               비워 두면 자동으로 만들어 등록 직후 한 번만 보여 줍니다.

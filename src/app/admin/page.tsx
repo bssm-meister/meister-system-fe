@@ -327,12 +327,20 @@ function SectionError({ message, onRetry }: { message: string; onRetry: () => vo
   return (
     <div
       role="alert"
-      className="rounded-md bg-error-container px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm text-error font-body text-body-sm"
+      className="rounded-md bg-error-container border border-error/15 px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md text-error font-body text-body-sm"
     >
-      <span>{message}</span>
-      <Button variant="secondary" size="compact" onClick={onRetry} className="shrink-0">
+      <span className="flex items-center gap-gutter-sm min-w-0">
+        <Icon name="error" className="text-[18px] shrink-0" />
+        <span className="min-w-0 break-words">{message}</span>
+      </span>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="inline-flex items-center justify-center gap-1.5 shrink-0 min-h-9 px-gutter-md rounded-full border border-error/25 bg-error/10 hover:bg-error/15 text-error font-label text-label-md whitespace-nowrap transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-error"
+      >
+        <Icon name="refresh" className="text-[16px]" />
         다시 시도
-      </Button>
+      </button>
     </div>
   );
 }

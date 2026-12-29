@@ -17,13 +17,20 @@ export type YearCreateData = {
 export default function YearCreateDialog() {
   const data = useDialogData<YearCreateData>({});
   const { close } = useDialog();
-  const { years, refreshYears } = useAcademicYear();
+  const { yearItems, year: currentYear, refreshYears } = useAcademicYear();
+  // years는 등록된 학년도가 없으면 올해로 채워지므로, 실제로 등록된 학년도만 쓴다.
+  const years = yearItems.map((item) => item.year);
+  const hasYears = years.length > 0;
   const isTargetFixed = data.targetYear !== undefined;
 
-  const [targetYear, setTargetYear] = useState(String(data.targetYear ?? Math.max(...years) + 1));
-  const [status, setStatus] = useState<YearStatus>("GRACE_PERIOD");
-  const [sourceYear, setSourceYear] = useState(data.sourceYear ?? years[0]);
-  const [shouldCopy, setShouldCopy] = useState(true);
+  const [targetYear, setTargetYear] = useState(
+    String(data.targetYear ?? (hasYears ? Math.max(...years) + 1 : currentYear)),
+  );
+  const [status, setStatus] = useState<YearStatus>(
+    hasYears || isTargetFixed ? "GRACE_PERIOD" : "ACTIVE",
+  );
+  const [sourceYear, setSourceYear] = useState(data.sourceYear ?? years[0] ?? currentYear);
+  const [shouldCopy, setShouldCopy] = useState(hasYears);
   /** 학년도는 만들었는데 복제에 실패했으면, 다시 누를 때 복제만 한다. */
   const [createdYear, setCreatedYear] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -143,17 +150,26 @@ export default function YearCreateDialog() {
             )}
           </div>
 
-          <label className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={shouldCopy}
-              onChange={(event) => setShouldCopy(event.target.checked)}
-              className="rounded-xs border-outline-variant text-primary focus:ring-primary"
-            />
-            <span className="font-body text-body-md text-on-surface">
-              다른 해의 인증 기준을 함께 가져옵니다
-            </span>
-          </label>
+          {hasYears ? (
+            <label className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer">
+              <input
+                type="checkbox"
+                checked={shouldCopy}
+                onChange={(event) => setShouldCopy(event.target.checked)}
+                className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+              />
+              <span className="font-body text-body-md text-on-surface">
+                다른 해의 인증 기준을 함께 가져옵니다
+              </span>
+            </label>
+          ) : (
+            <div className="rounded-md bg-tertiary-container/60 text-on-tertiary-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
+              <Icon name="info" className="text-[18px] shrink-0 mt-0.5" />
+              <p className="font-body text-body-sm text-pretty">
+                등록된 학년도가 없어 인증 기준을 가져오지 않고 첫 학년도를 만듭니다.
+              </p>
+            </div>
+          )}
 
           {shouldCopy ? (
             <div className="flex flex-col gap-gutter-xs">
