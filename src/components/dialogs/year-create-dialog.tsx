@@ -16,13 +16,13 @@ export default function YearCreateDialog() {
   const { close } = useDialog();
   const { years, year: currentYear, refreshYears, setYear } = useAcademicYear();
 
-  const defaultNewYear = (years.length > 0 ? Math.max(...years) : currentYear) + 1;
+  const defaultNewYear = years.length > 0 ? Math.max(...years) + 1 : currentYear;
   const [targetYear, setTargetYear] = useState(String(defaultNewYear));
-  const [status, setStatus] = useState<YearStatus>("GRACE_PERIOD");
+  const [status, setStatus] = useState<YearStatus>(years.length > 0 ? "GRACE_PERIOD" : "ACTIVE");
   const [sourceYear, setSourceYear] = useState(
     years.length > 0 ? String(years[0]) : String(currentYear),
   );
-  const [shouldCopy, setShouldCopy] = useState(true);
+  const [shouldCopy, setShouldCopy] = useState(years.length > 0);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
