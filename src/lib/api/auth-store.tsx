@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { endSession } from "../session-cleanup";
 import { configureAuthClient, isTransientError, refreshAccessTokenSingleFlight } from "./client";
 import { authApi } from "./endpoints/auth";
 import type { AuthRole, RefreshTokens, UserProfile } from "./types";
@@ -93,6 +94,8 @@ export { roleHomePath } from "@/lib/login-redirect";
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const accessTokenRef = useRef<string | null>(null);
   const userRef = useRef<UserProfile | null>(null);
+  /** 이 탭에서 마지막으로 쓴 사람. 로그인이 끝난 뒤에도 남겨 다른 사람이 이어받았는지 가린다. */
+  const lastUserIdRef = useRef<string | null>(null);
   const mountedRef = useRef(true);
   const hydratedRef = useRef(false);
 
@@ -104,7 +107,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const setUser = useCallback((next: UserProfile | null) => {
     userRef.current = next;
-    if (next) writeSessionUser(next.uuid ?? next.id);
+    if (next) {
+      const userId = next.uuid ?? next.id;
+      if (lastUserIdRef.current && lastUserIdRef.current !== userId) endSession();
+      lastUserIdRef.current = userId;
+      writeSessionUser(userId);
+    }
     if (mountedRef.current) setUserState(next);
   }, []);
 
@@ -210,6 +218,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } finally {
       clearTokens();
       setUser(null);
+      endSession();
       if (mountedRef.current) {
         setSignedOutPath(destination);
         setSessionExpired(false);
