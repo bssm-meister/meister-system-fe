@@ -2,7 +2,7 @@
 export const commonAnswers = {
   files: {
     term: "어떤 파일을 올릴 수 있나요?",
-    text: "PDF와 이미지(JPG, PNG, WEBP)를 10MB까지 올릴 수 있습니다. 봉사활동 확인서는 PDF, JPG, PNG만 됩니다.",
+    text: "PDF와 이미지(JPG, PNG, WEBP)를 10MB까지 올릴 수 있습니다.",
   },
   appeal: {
     term: "심사 결과가 이상해요",
