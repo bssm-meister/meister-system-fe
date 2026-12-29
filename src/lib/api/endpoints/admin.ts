@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiGetEnvelope, apiPatch, apiPost } from "../client";
+import { apiDelete, apiDownloadBlob, apiGet, apiGetEnvelope, apiPatch, apiPost } from "../client";
 import type {
   AuthRole,
   DelegatedPermission,
@@ -392,6 +392,8 @@ export const adminApi = {
       "/admin/promotions/prepare",
       body,
     ),
+  downloadPromotionRosterTemplate: () =>
+    apiDownloadBlob("/admin/promotions/roster-template"),
   uploadPromotionAssignments: (file: File, targetYear: number) => {
     const form = new FormData();
     form.append("file", file);

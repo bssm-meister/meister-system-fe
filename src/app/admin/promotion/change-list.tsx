@@ -112,6 +112,21 @@ export function ChangeList() {
     }
   }
 
+  async function handleDownloadRosterTemplate() {
+    setError(null);
+    try {
+      const blob = await adminApi.downloadPromotionRosterTemplate();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "promotion_roster_template.xlsx";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "반편성 양식 다운로드에 실패했습니다.");
+    }
+  }
+
   async function handleUploadRoster(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!rosterFile || isBusy) return;
@@ -366,7 +381,24 @@ export function ChangeList() {
 
       {step === 1 ? (
         <Card aria-label="2단계 반편성 매칭" className="gap-gutter-md">
-          <CardHeader title="2. 반편성 명단 XLSX 업로드 및 매칭" />
+          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <CardHeader title="2. 반편성 명단 XLSX 업로드 및 매칭" />
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              onClick={() => void handleDownloadRosterTemplate()}
+              className="gap-gutter-xs"
+            >
+              <Icon name="download" className="text-[18px]" />
+              양식 받기 (.xlsx)
+            </Button>
+          </div>
+          <p className="font-body text-body-sm text-on-surface-variant">
+            필수 열: <code>학생고유번호</code>, <code>학년</code>, <code>반</code>,{" "}
+            <code>번호</code> (선택: <code>학과</code> · 포트폴리오 명렬표 업로드 시 민감 정보 열은
+            자동 무시)
+          </p>
           <form onSubmit={(e) => void handleUploadRoster(e)} className="flex flex-col gap-gutter-md">
             <div className="flex flex-wrap items-end gap-gutter-md">
               <div className="flex flex-col gap-gutter-sm">
