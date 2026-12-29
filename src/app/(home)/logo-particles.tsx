@@ -19,7 +19,7 @@ type LogoParticlesProps = {
   reducedMotion: boolean;
 };
 
-/** 메인 화면 높이에서 이만큼 스크롤하면 로고가 상단바에 도착한다. */
+/** 메인 화면 높이에서 이만큼 스크롤하면 로고가 상단바에 도착한다. 페이지가 짧으면 끝에 닿기 전에 도착한다. */
 const TRAVEL = 0.55;
 /** 상단바에서 로고와 이름 사이의 간격 */
 const NAME_GAP = 10;
@@ -57,16 +57,19 @@ export function LogoParticles({
     let from = { x: 0, y: 0, size: 1 };
     let to = { x: 0, y: 0, size: 1 };
     let heroHeight = 1;
+    let travelDistance = 1;
 
     function measure() {
       if (!canvas || !stage || !slot || !logo) return;
       const stageBox = stage.getBoundingClientRect();
       const slotBox = slot.getBoundingClientRect();
       heroHeight = canvas.clientHeight;
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      travelDistance = Math.max(1, Math.min(heroHeight * TRAVEL, scrollable * 0.9));
       from = {
         x: stageBox.left + stageBox.width / 2,
         y: stageBox.top + window.scrollY + stageBox.height / 2,
-        size: Math.min(stageBox.width * 0.62, stageBox.height * 0.78, 460),
+        size: Math.min(stageBox.width * 0.62, stageBox.height * 0.78, 360),
       };
       to = {
         x: slotBox.left + slotBox.width / 2,
@@ -83,7 +86,7 @@ export function LogoParticles({
       if (!logo || !name || !header) return;
       const time = timeRef.current;
       const scrollY = Math.max(0, window.scrollY);
-      const progress = Math.min(1, scrollY / (heroHeight * TRAVEL));
+      const progress = Math.min(1, scrollY / travelDistance);
       // 움직임을 줄인 환경에서는 날아가지 않고, 큰 로고가 화면을 벗어날 때 상단바에 나타난다.
       const travel = reducedMotion ? (progress < 1 ? 0 : 1) : 1 - (1 - progress) ** 2;
       const mix = (a: number, b: number) => a + (b - a) * travel;
