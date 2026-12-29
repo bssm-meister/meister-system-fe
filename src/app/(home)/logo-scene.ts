@@ -19,6 +19,9 @@ const BEND = 0.55;
 /** 출발할 때 서서히 나타나는 시간(초) */
 const FADE_TIME = 0.35;
 
+/** 다 모인 뒤에 알갱이가 제자리 둘레를 떠다니는 거리. 로고 좌표계의 길이다. */
+const DRIFT = 9;
+
 /** 옅은 알갱이를 몇 단계로 나눠 그릴지. 같은 단계끼리 한 번에 칠한다. */
 const ALPHA_STEPS = 6;
 
@@ -33,6 +36,9 @@ type Particle = {
   startY: number;
   /** 출발할 때의 크기 차이. 크면 앞쪽에서, 작으면 뒤쪽에서 날아오는 것처럼 보인다. */
   depth: number;
+  /** 다 모인 뒤에 저마다 다르게 떠다니게 하는 값과 그 빠르기 */
+  phase: number;
+  pace: number;
   size: number;
   color: number;
 };
@@ -75,6 +81,8 @@ function createParticles(random: () => number): Particle[] {
         startX: distance * Math.cos(bearing),
         startY: distance * Math.sin(bearing),
         depth: random() ** 2 * 2.4 - 0.4,
+        phase: random() * TAU,
+        pace: 0.8 + 0.8 * random(),
         size: 0.68 + 0.53 * random(),
         color: random() < 0.65 ? 0 : 1,
       });
@@ -92,6 +100,8 @@ type Frame = {
   logo: LogoPlacement;
   /** 알갱이가 보이는 정도. 로고 이미지로 바뀌는 동안 1에서 0이 된다. */
   alpha: number;
+  /** 다 모인 뒤의 잔잔한 움직임. 움직임을 줄인 환경에서는 끈다. */
+  alive: boolean;
 };
 
 /** 알갱이가 모여 로고가 되는 장면. 화면에 고정된 캔버스에 그리므로 좌표는 모두 화면 기준이다. */
@@ -119,7 +129,7 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
-  function draw({ time, logo, alpha }: Frame) {
+  function draw({ time, logo, alpha, alive }: Frame) {
     g.clearRect(0, 0, width, height);
     if (alpha <= 0) return;
 
@@ -128,13 +138,22 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
     // 화면 가운데에서 모서리까지의 거리
     const edge = Math.hypot(width, height) / 2 / scale;
     const baseRadius = Math.max(0.68, PARTICLE_RADIUS * scale);
+    const waveTime = alive ? time : 0;
+    const wave = alive ? 1 : 0;
 
     const used = new Uint8Array(ALPHA_STEPS + 1);
     for (let i = 0; i < count; i += 1) {
       const p = particles[i];
       const away = remaining(time - p.lag, TRAVEL_TIME);
-      const homeX = p.radius * Math.cos(p.angle);
-      const homeY = p.radius * Math.sin(p.angle);
+      const settled = wave * (1 - away);
+      // 링을 따라 도는 물결에 저마다의 떠다님을 더한다.
+      const radius = p.radius + settled * 4 * Math.sin(5 * p.angle - 1.3 * waveTime);
+      const homeX =
+        radius * Math.cos(p.angle) +
+        settled * DRIFT * Math.sin(p.pace * waveTime + p.phase);
+      const homeY =
+        radius * Math.sin(p.angle) +
+        settled * DRIFT * Math.cos(0.8 * p.pace * waveTime + 2 * p.phase);
       // 출발점에서 제자리까지 살짝 휘어 들어온다.
       const fromX = p.startX * edge - homeX;
       const fromY = p.startY * edge - homeY;
@@ -171,7 +190,8 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
     // 링이 열린 쪽에서 마지막으로 날아와 그 자리를 채우는 점
     const away = remaining(time - 0.8, TRAVEL_TIME);
     const angle = Math.atan2(dot.y, dot.x) - BEND * away;
-    const distance = Math.hypot(dot.x, dot.y) + edge * away;
+    const distance =
+      Math.hypot(dot.x, dot.y) + edge * away + wave * (1 - away) * 6 * Math.sin(0.9 * waveTime);
     const x = distance * Math.cos(angle);
     const y = distance * Math.sin(angle);
 

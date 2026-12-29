@@ -25,7 +25,8 @@ const TRAVEL = 0.55;
 const NAME_GAP = 10;
 
 /**
- * 알갱이가 모여 만든 로고. 스크롤하면 좌상단으로 옮겨 가면서 로고 이미지로 바뀐다.
+ * 알갱이가 모여 만든 로고. 다 모인 뒤에도 잔잔하게 움직인다.
+ * 스크롤하면 좌상단으로 옮겨 가면서 로고 이미지로 바뀐다.
  * 매 프레임 바뀌는 값이라 React 상태를 거치지 않고 스타일을 바로 고친다.
  */
 export function LogoParticles({
@@ -77,8 +78,9 @@ export function LogoParticles({
       scene?.resize();
     }
 
+    /** 한 장면을 그리고, 알갱이가 보이는지 알려 준다. */
     function render() {
-      if (!logo || !name || !header) return;
+      if (!logo || !name || !header) return false;
       const scrollY = Math.max(0, window.scrollY);
       const progress = Math.min(1, scrollY / travelDistance);
       // 움직임을 줄인 환경에서는 날아가지 않고, 큰 로고가 화면을 벗어날 때 상단바에 나타난다.
@@ -107,12 +109,14 @@ export function LogoParticles({
         time: timeRef.current,
         logo: { x, y, scale: size / (LOGO.outer * 2) },
         alpha: particleAlpha,
+        alive: !reducedMotion,
       });
+      return particleAlpha > 0;
     }
 
     let request = 0;
     let last = 0;
-    /** 다음 장면을 예약한다. 알갱이가 다 모일 때까지 스스로 이어진다. */
+    /** 다음 장면을 예약한다. 알갱이가 보이는 동안에는 스스로 이어지고, 로고 이미지로 바뀌면 멈춘다. */
     function play() {
       if (request) return;
       last = performance.now();
@@ -123,8 +127,7 @@ export function LogoParticles({
       // 다른 탭에 다녀와도 장면이 건너뛰지 않게 한 번에 흐르는 시간을 제한한다.
       if (!reducedMotion) timeRef.current += Math.min(0.04, Math.max(0, now - last) / 1000);
       last = now;
-      render();
-      if (timeRef.current < LOGO_COMPLETE_AT) request = requestAnimationFrame(tick);
+      if (render() && !reducedMotion) request = requestAnimationFrame(tick);
     }
 
     // 관찰을 시작할 때도 한 번 불리므로 첫 장면도 여기서 그려진다.
