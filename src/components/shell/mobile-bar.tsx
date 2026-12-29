@@ -46,8 +46,8 @@ export function MobileBarView({
   return (
     <PlainBar back={back} className="lg:hidden">
       <div className="flex items-center gap-gutter-xs shrink-0">
-        <button
-          type="button"
+        <Link
+          href={`${home}/mypage`}
           aria-label={unreadCount > 0 ? `새 알림 ${unreadCount}건` : "알림 없음"}
           className="relative w-10 h-10 inline-flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
         >
@@ -58,7 +58,7 @@ export function MobileBarView({
               className="absolute top-2 right-2 w-2 h-2 rounded-full bg-error"
             />
           ) : null}
-        </button>
+        </Link>
         <Link
           href={`${home}/mypage`}
           aria-label="마이페이지"

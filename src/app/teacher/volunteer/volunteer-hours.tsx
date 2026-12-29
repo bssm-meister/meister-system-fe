@@ -29,6 +29,7 @@ import { cn } from "@/lib/cn";
 
 const columns = ["학생", "누적 인정", "목표 대비", "미달 시간", "대기", "관리"];
 const cellClass = "px-gutter-md py-gutter-sm whitespace-nowrap";
+const APPROVED_PAGE_SIZE = 100;
 
 function getRecordId(record: VolunteerRecordView): number {
   const raw = record as Record<string, unknown>;
@@ -84,6 +85,22 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
   const [summaries, setSummaries] = useState<VolunteerSummaryRow[]>([]);
   const [pendingRecords, setPendingRecords] = useState<VolunteerRecordView[]>([]);
   const [approvedRecords, setApprovedRecords] = useState<VolunteerRecordView[]>([]);
+  const [approvedTotal, setApprovedTotal] = useState(0);
+  const [approvedPageState, setApprovedPageState] = useState<{ year: typeof year; page: number }>({
+    year,
+    page: 1,
+  });
+  const approvedPage = approvedPageState.year === year ? approvedPageState.page : 1;
+  const setApprovedPage = useCallback(
+    (next: number | ((prev: number) => number)) => {
+      setApprovedPageState((prev) => {
+        const base = prev.year === year ? prev.page : 1;
+        return { year, page: typeof next === "function" ? next(base) : next };
+      });
+    },
+    [year],
+  );
+  const [allStudentSummaries, setAllStudentSummaries] = useState<VolunteerSummaryRow[]>([]);
   const [pendingPlans, setPendingPlans] = useState<VolunteerPlanView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -110,45 +127,67 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
           scope === "mine" ? userGrade : gradeFilter ? Number(gradeFilter) : undefined;
         const effectiveClassNo =
           scope === "mine" ? userClassNo : classFilter ? Number(classFilter) : undefined;
-        const [summaryRes, recordsRes, approvedRes, plansRes, criteriaRes] = await Promise.all([
-          volunteerApi.summary({
-            year: year || undefined,
-            grade: effectiveGrade,
-            class_no: effectiveClassNo,
-            scope,
-            page: 1,
-            size: 100,
-          }),
-          volunteerApi.listRecords({
-            year: year || undefined,
-            status: "SUBMITTED",
-            scope,
-            page: 1,
-            size: 100,
-          }),
-          isAdmin
-            ? volunteerApi.listRecords({
-                year: year || undefined,
-                status: "APPROVED",
-                scope: "all",
-                page: 1,
-                size: 100,
-              })
-            : Promise.resolve(null),
-          volunteerApi.listPlans({
-            year: year || undefined,
-            status: "SUBMITTED",
-            scope,
-            page: 1,
-            size: 100,
-          }),
-          volunteerApi.getCriteria({ year: year || undefined }).catch(() => null),
-        ]);
+        const needsAllSummaries =
+          isAdmin && (scope !== "all" || Boolean(gradeFilter) || Boolean(classFilter));
+        const [summaryRes, allSummaryRes, recordsRes, approvedRes, plansRes, criteriaRes] =
+          await Promise.all([
+            volunteerApi.summary({
+              year: year || undefined,
+              grade: effectiveGrade,
+              class_no: effectiveClassNo,
+              scope,
+              page: 1,
+              size: 100,
+            }),
+            needsAllSummaries
+              ? volunteerApi.summary({
+                  year: year || undefined,
+                  scope: "all",
+                  page: 1,
+                  size: 100,
+                })
+              : Promise.resolve(null),
+            volunteerApi.listRecords({
+              year: year || undefined,
+              status: "SUBMITTED",
+              scope,
+              page: 1,
+              size: 100,
+            }),
+            isAdmin
+              ? volunteerApi.listRecords({
+                  year: year || undefined,
+                  status: "APPROVED",
+                  scope: "all",
+                  page: approvedPage,
+                  size: APPROVED_PAGE_SIZE,
+                })
+              : Promise.resolve(null),
+            volunteerApi.listPlans({
+              year: year || undefined,
+              status: "SUBMITTED",
+              scope,
+              page: 1,
+              size: 100,
+            }),
+            volunteerApi.getCriteria({ year: year || undefined }).catch(() => null),
+          ]);
         if (cancelled) return;
-        setSummaries(Array.isArray(summaryRes.data?.items) ? summaryRes.data.items : []);
+        const summaryItems = Array.isArray(summaryRes.data?.items) ? summaryRes.data.items : [];
+        setSummaries(summaryItems);
+        setAllStudentSummaries(
+          allSummaryRes && Array.isArray(allSummaryRes.data?.items)
+            ? allSummaryRes.data.items
+            : summaryItems,
+        );
         setPendingRecords(Array.isArray(recordsRes.data?.items) ? recordsRes.data.items : []);
         setApprovedRecords(
           approvedRes && Array.isArray(approvedRes.data?.items) ? approvedRes.data.items : [],
+        );
+        setApprovedTotal(
+          approvedRes && typeof approvedRes.data?.total === "number"
+            ? approvedRes.data.total
+            : 0,
         );
         setPendingPlans(Array.isArray(plansRes.data?.items) ? plansRes.data.items : []);
         if (criteriaRes?.graduation_goal_hours) {
@@ -170,7 +209,7 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
     return () => {
       cancelled = true;
     };
-  }, [year, scope, gradeFilter, classFilter, userGrade, userClassNo, isAdmin, reloadKey]);
+  }, [year, scope, gradeFilter, classFilter, userGrade, userClassNo, isAdmin, approvedPage, reloadKey]);
 
   const pendingByStudent = useMemo(() => {
     const map = new Map<number, VolunteerRecordView[]>();
@@ -184,11 +223,14 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
 
   const studentNameById = useMemo(() => {
     const map = new Map<number, string>();
+    for (const s of allStudentSummaries) {
+      map.set(s.student_id, `${s.name} ${s.student_number}`);
+    }
     for (const s of summaries) {
       map.set(s.student_id, `${s.name} ${s.student_number}`);
     }
     return map;
-  }, [summaries]);
+  }, [allStudentSummaries, summaries]);
 
   const visibleSummaries = summaries.filter((row) => {
     if (underGoalOnly && row.cumulative_hours >= goalHours) return false;
@@ -326,7 +368,7 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
                 { label: "학생별 누적" },
                 { label: "신청 심사", count: String(pendingCount) },
                 ...(isAdmin
-                  ? [{ label: "승인 완료 정정·삭제", count: String(approvedRecords.length) }]
+                  ? [{ label: "승인 완료 정정·삭제", count: String(approvedTotal) }]
                   : []),
                 { label: "직접 부여·징계 봉사", dialog: "volunteer-grant" },
               ]}
@@ -738,15 +780,16 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
         <section aria-label="승인 완료 봉사 실적 관리" className="flex flex-col gap-gutter-sm">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
             <h2 className="font-title text-title-md text-on-surface">
-              승인 완료 봉사 실적 ({visibleApprovedRecords.length}건)
+              승인 완료 봉사 실적 ({approvedSearch.trim() ? `${visibleApprovedRecords.length} / ` : ""}
+              {approvedTotal}건)
             </h2>
             <input
               type="search"
               aria-label="승인 완료 실적 검색"
               value={approvedSearch}
               onChange={(event) => setApprovedSearch(event.target.value)}
-              placeholder="학생, 활동명, 기관, 날짜 검색"
-              className="w-full sm:w-72 min-h-9 px-gutter-md py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+              placeholder="현재 페이지 내 학생, 활동명, 기관, 날짜 검색"
+              className="w-full sm:w-80 min-h-9 px-gutter-md py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
             />
           </div>
           {loading ? (
@@ -821,6 +864,32 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
               })}
             </div>
           )}
+          {approvedTotal > APPROVED_PAGE_SIZE ? (
+            <div className="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
+              <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+                {approvedPage} / {Math.ceil(approvedTotal / APPROVED_PAGE_SIZE)} 페이지 (전체{" "}
+                {approvedTotal}건)
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                label="md"
+                disabled={loading || approvedPage <= 1}
+                onClick={() => setApprovedPage((p) => Math.max(1, p - 1))}
+              >
+                이전
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                label="md"
+                disabled={loading || approvedPage >= Math.ceil(approvedTotal / APPROVED_PAGE_SIZE)}
+                onClick={() => setApprovedPage((p) => p + 1)}
+              >
+                다음
+              </Button>
+            </div>
+          ) : null}
         </section>
       )}
     </>

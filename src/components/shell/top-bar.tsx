@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
@@ -106,8 +107,8 @@ export function TopBarView({
           </Badge>
         )}
         <Badge tone="serenity">{displayScope}</Badge>
-        <button
-          type="button"
+        <Link
+          href={`${roles[role].home}/mypage`}
           aria-label={unreadCount > 0 ? `알림 ${unreadCount}건` : "알림 없음"}
           className="relative inline-flex items-center justify-center w-10 h-10 rounded-full text-on-surface-variant hover:bg-surface-container-low transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
         >
@@ -120,7 +121,7 @@ export function TopBarView({
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           ) : null}
-        </button>
+        </Link>
         <div className="flex items-center gap-gutter-sm pl-gutter-sm border-l border-outline-variant/40">
           <div className="w-8 h-8 rounded-full bg-primary text-on-primary flex items-center justify-center font-label text-label-md">
             {displayInitials}
