@@ -16,6 +16,12 @@ const tones = {
     tile: "bg-primary-soft text-primary -rotate-3",
     badge: "secondary",
   },
+  failed: {
+    icon: "error",
+    blob: "text-error-container/70",
+    tile: "bg-error-container/70 text-error -rotate-3",
+    badge: "error",
+  },
 } as const;
 
 type ErrorScreenProps = {
@@ -31,7 +37,7 @@ export function ErrorScreen({ tone, status, title, description, children }: Erro
   const { icon, blob, tile, badge } = tones[tone];
 
   return (
-    <div className="min-h-screen flex flex-col bg-surface md:bg-surface-container-low">
+    <div className="min-h-dvh flex flex-col bg-surface md:bg-surface-container-low">
       <PlainBar className="md:hidden" />
       <main className="flex-1 w-full p-gutter-lg flex items-center justify-center">
         <section

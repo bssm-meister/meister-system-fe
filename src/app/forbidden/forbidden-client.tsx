@@ -13,20 +13,24 @@ const ROLE_LABEL: Record<AuthRole, string> = {
 };
 
 export function ForbiddenClient() {
-  const { user, isAuthenticated } = useAuth();
-  const roleLabel = user?.role ? ROLE_LABEL[user.role] : "로그인한";
-  const backHref = isAuthenticated && user ? roleHomePath(user.role) : "/login";
-  const backLabel = isAuthenticated && user ? "대시보드로 돌아가기" : "로그인으로 이동";
+  const { user } = useAuth();
 
   return (
     <ErrorScreen
       tone="denied"
       status="403 · 접근 제한"
       title="이 메뉴를 볼 권한이 없습니다"
-      description={`현재 로그인한 ${roleLabel} 계정으로는 접근할 수 없는 페이지입니다.`}
+      description={
+        user
+          ? `${ROLE_LABEL[user.role]} 계정으로는 볼 수 없는 화면입니다.`
+          : "로그인한 뒤 다시 열어 주세요."
+      }
     >
-      <Link href={backHref} className={buttonClass({ size: "cta", className: "px-gutter-xl" })}>
-        {backLabel}
+      <Link
+        href={user ? roleHomePath(user.role) : "/login"}
+        className={buttonClass({ size: "cta", className: "px-gutter-xl" })}
+      >
+        {user ? "대시보드로 돌아가기" : "로그인하기"}
       </Link>
     </ErrorScreen>
   );
