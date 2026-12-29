@@ -66,13 +66,14 @@ export default function PasswordChangeDialog() {
     <DialogFrame
       labelledBy="pw-change-title"
       describedBy="pw-change-desc"
+      busy={isSubmitting}
       className="max-w-[560px]"
     >
       <DialogHeader
         titleId="pw-change-title"
         title="비밀번호 변경"
         descriptionId="pw-change-desc"
-        description="계정 보안을 위해 주기적으로 비밀번호를 변경해 주세요. 변경 후 모든 기기에서 로그아웃됩니다."
+        description="변경하면 모든 기기에서 로그아웃됩니다. 새 비밀번호로 다시 로그인해 주세요."
       />
       <form onSubmit={handleSubmit} className="flex flex-col gap-gutter-md" aria-busy={isSubmitting}>
         {errorMessage ? (

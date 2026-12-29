@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ThemeSwitch } from "@/components/account/theme-switch";
 import type { DialogId } from "@/components/dialogs/registry";
-import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
+import { userInitials } from "@/components/shell/shell-user";
+import { useUnreadCount } from "@/components/shell/unread-count";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -18,6 +19,7 @@ import {
   type UserProfile,
 } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { notifyDataChanged } from "@/lib/data-events";
 import type { Role } from "@/lib/roles";
 
 const categoryMeta: Record<
@@ -38,6 +40,8 @@ const noticeTones = {
   success: "bg-success-container text-success",
   warning: "bg-warning-container text-warning",
 };
+
+const PAGE_SIZE = 10;
 
 const card =
   "bg-surface-container-lowest rounded-md lg:rounded-lg p-gutter-md lg:p-gutter-lg flex flex-col max-lg:border max-lg:border-outline-variant/60";
@@ -60,9 +64,8 @@ function formatNotificationTime(iso: string): string {
   }).format(date);
 }
 
-function buildChips(role: Role, user: UserProfile | null): string[] {
+function buildChips(role: Role, user: UserProfile): string[] {
   const chips = [roleLabelMap[role]];
-  if (!user) return chips;
   if (role === "student") {
     if (user.grade && user.class_no && user.number) {
       chips.push(`${user.grade}학년 ${user.class_no}반 ${user.number}번`);
@@ -75,11 +78,7 @@ function buildChips(role: Role, user: UserProfile | null): string[] {
   return chips;
 }
 
-function buildAffiliation(
-  role: Role,
-  user: UserProfile | null,
-): { label: string; value: string } | null {
-  if (!user) return null;
+function buildAffiliation(role: Role, user: UserProfile): { label: string; value: string } | null {
   if (role === "student") {
     if (user.student_uid) {
       return { label: "학생 코드", value: user.student_uid };
@@ -97,67 +96,82 @@ function buildAffiliation(
 
 export function MyPage({ role }: { role: Role }) {
   const router = useRouter();
-  const { user, isLoading, logout } = useAuth();
+  const { user, logout } = useAuth();
+  const unreadCount = useUnreadCount();
 
   const [items, setItems] = useState<NotificationItem[]>([]);
-  const [unreadCount, setUnreadCount] = useState<number>(0);
-  const [notiLoading, setNotiLoading] = useState(true);
-  const [notiError, setNotiError] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  const loadFirstPage = useCallback(async () => {
+    try {
+      const res = await notificationsApi.list({ page: 1, size: PAGE_SIZE });
+      setItems(res.data.items);
+      setTotal(res.data.total);
+      setLoadState("ready");
+    } catch {
+      setLoadState("failed");
+    }
+  }, []);
+
   useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    void Promise.all([
-      notificationsApi.list({ page: 1, size: 10 }),
-      notificationsApi.unreadCount(),
-    ])
-      .then(([page, unread]) => {
-        if (cancelled) return;
-        setItems(page.data?.items ?? []);
-        setUnreadCount(unread.unread_count ?? 0);
-        setNotiError(null);
-      })
-      .catch((err: unknown) => {
-        if (cancelled) return;
-        setNotiError(err instanceof ApiError ? err.message : "알림을 불러오지 못했습니다.");
-      })
-      .finally(() => {
-        if (!cancelled) setNotiLoading(false);
+    void Promise.resolve().then(loadFirstPage);
+  }, [loadFirstPage]);
+
+  // 목록이 늦게 채워져 브라우저의 #notifications 이동이 어긋나므로 다 불러온 뒤 맞춘다.
+  useEffect(() => {
+    if (loadState === "loading" || window.location.hash !== "#notifications") return;
+    document.getElementById("notifications")?.scrollIntoView({ block: "start" });
+  }, [loadState]);
+
+  async function handleLoadMore() {
+    setLoadingMore(true);
+    setActionError(null);
+    try {
+      const page = Math.floor(items.length / PAGE_SIZE) + 1;
+      const res = await notificationsApi.list({ page, size: PAGE_SIZE });
+      setTotal(res.data.total);
+      // 그사이 새 알림이 오면 앞 쪽과 겹칠 수 있다.
+      setItems((prev) => {
+        const known = new Set(prev.map((item) => item.notification_id));
+        return [...prev, ...res.data.items.filter((item) => !known.has(item.notification_id))];
       });
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+    } catch (err: unknown) {
+      setActionError(err instanceof ApiError ? err.message : "알림을 더 불러오지 못했습니다.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   async function handleMarkRead(notificationId: number) {
+    setActionError(null);
     try {
-      const updated = await notificationsApi.markRead(notificationId);
+      await notificationsApi.markRead(notificationId);
       setItems((prev) =>
         prev.map((item) =>
-          item.notification_id === notificationId
-            ? { ...item, is_read: true, read_at: updated.read_at }
-            : item,
+          item.notification_id === notificationId ? { ...item, is_read: true } : item,
         ),
       );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
+      notifyDataChanged("notifications");
     } catch (err: unknown) {
-      setNotiError(err instanceof ApiError ? err.message : "알림 읽음 처리에 실패했습니다.");
+      setActionError(err instanceof ApiError ? err.message : "읽음으로 표시하지 못했습니다.");
     }
   }
 
   async function handleMarkAllRead() {
-    if (markingAll || unreadCount === 0) return;
+    if (markingAll) return;
     setMarkingAll(true);
-    setNotiError(null);
+    setActionError(null);
     try {
       await notificationsApi.markAllRead();
-      const now = new Date().toISOString();
-      setItems((prev) => prev.map((item) => ({ ...item, is_read: true, read_at: item.read_at ?? now })));
-      setUnreadCount(0);
+      setItems((prev) => prev.map((item) => ({ ...item, is_read: true })));
+      notifyDataChanged("notifications");
     } catch (err: unknown) {
-      setNotiError(err instanceof ApiError ? err.message : "전체 읽음 처리에 실패했습니다.");
+      setActionError(err instanceof ApiError ? err.message : "모두 읽음으로 표시하지 못했습니다.");
     } finally {
       setMarkingAll(false);
     }
@@ -174,17 +188,13 @@ export function MyPage({ role }: { role: Role }) {
     }
   }
 
-  const chips = useMemo(() => buildChips(role, user), [role, user]);
-  const affiliation = useMemo(() => buildAffiliation(role, user), [role, user]);
-  const displayName = user?.name ?? (isLoading ? "불러오는 중..." : "-");
-  const initials = user?.name ? user.name.slice(0, role === "student" ? 2 : 1) : roleLabelMap[role][0];
+  if (!user) return null;
+  const chips = buildChips(role, user);
+  const affiliation = buildAffiliation(role, user);
 
   return (
     <PageMain>
-      <div className="flex flex-col gap-gutter-sm">
-        <Breadcrumb items={[chips[0], "마이페이지"]} />
-        <PageTitle>마이페이지</PageTitle>
-      </div>
+      <PageTitle>마이페이지</PageTitle>
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md lg:gap-gutter-lg items-start">
         <section
           aria-label="내 계정 정보"
@@ -195,11 +205,11 @@ export function MyPage({ role }: { role: Role }) {
               aria-hidden="true"
               className="w-14 h-14 lg:w-16 lg:h-16 rounded-full bg-primary text-on-primary flex items-center justify-center font-headline text-headline-md shrink-0"
             >
-              {initials}
+              {userInitials(user)}
             </div>
             <div className="flex flex-col gap-gutter-xs min-w-0">
               <h2 className="font-headline text-title-lg lg:text-headline-md text-on-surface">
-                {displayName}
+                {user.name}
               </h2>
               <div className="flex flex-wrap items-center gap-gutter-xs tabular-nums">
                 {chips.map((chip, index) => (
@@ -211,21 +221,22 @@ export function MyPage({ role }: { role: Role }) {
             </div>
           </header>
           <dl className="divide-y divide-outline-variant/40 *:first:pt-0 *:last:pb-0">
-            <Row label="아이디" value={user?.id ?? "-"} />
+            <Row label="아이디" value={user.id} />
             <Row
               label="이메일"
-              value={user?.email ?? "-"}
+              value={user.email || "등록된 이메일 없음"}
               action={{ label: "이메일 변경", dialog: "email-change" }}
             />
             <Row
               label="비밀번호"
-              value="보안 설정 · 주기적 변경 권장"
+              value="변경하면 모든 기기에서 로그아웃됩니다"
               action={{ label: "비밀번호 변경", dialog: "password-change" }}
             />
             {affiliation ? <Row {...affiliation} /> : null}
             <Row label="다크 모드" value="어두운 화면으로 보기" control={<ThemeSwitch />} />
           </dl>
-          <div className="pt-gutter-sm border-t border-outline-variant/40 flex justify-end">
+          {/* 데스크톱은 사이드바에 로그아웃이 있다 */}
+          <div className="pt-gutter-sm border-t border-outline-variant/40 flex justify-end lg:hidden">
             <Button
               type="button"
               variant="dangerText"
@@ -240,8 +251,9 @@ export function MyPage({ role }: { role: Role }) {
           </div>
         </section>
         <section
+          id="notifications"
           aria-labelledby="notices-title"
-          className={cn(card, "lg:col-span-5 gap-gutter-sm lg:gap-gutter-md")}
+          className={cn(card, "scroll-mt-[72px] lg:col-span-5 gap-gutter-sm lg:gap-gutter-md")}
         >
           <header className="flex items-center justify-between gap-gutter-sm pb-gutter-xs lg:pb-gutter-sm border-b border-outline-variant/40">
             <div className="flex items-center gap-gutter-xs">
@@ -249,12 +261,14 @@ export function MyPage({ role }: { role: Role }) {
                 id="notices-title"
                 className="font-title text-title-md lg:text-title-lg text-on-surface"
               >
-                최근 알림
+                알림
               </h2>
-              <span className="inline-flex items-center justify-center min-w-5 h-5 px-gutter-xs rounded-full bg-error text-on-error font-label text-label-md leading-none! tabular-nums">
-                {unreadCount}
-                <span className="sr-only">건 읽지 않음</span>
-              </span>
+              {unreadCount > 0 ? (
+                <span className="inline-flex items-center justify-center min-w-5 h-5 px-gutter-xs rounded-full bg-error text-on-error font-label text-label-md leading-none! tabular-nums">
+                  {unreadCount}
+                  <span className="sr-only">건 읽지 않음</span>
+                </span>
+              ) : null}
             </div>
             {unreadCount > 0 ? (
               <Button
@@ -268,18 +282,32 @@ export function MyPage({ role }: { role: Role }) {
               </Button>
             ) : null}
           </header>
-          {notiError ? (
+          {actionError ? (
             <p role="alert" className="font-body text-body-sm text-error py-gutter-xs">
-              {notiError}
+              {actionError}
             </p>
           ) : null}
-          {notiLoading ? (
-            <p className="font-body text-body-sm text-on-surface-variant py-gutter-md">
-              알림을 불러오는 중입니다...
+          {loadState === "loading" ? (
+            <p role="status" className="font-body text-body-sm text-on-surface-variant py-gutter-md">
+              알림을 불러오고 있습니다.
             </p>
+          ) : loadState === "failed" ? (
+            <div role="alert" className="flex flex-col items-start gap-gutter-sm py-gutter-md">
+              <p className="font-body text-body-sm text-error">알림을 불러오지 못했습니다.</p>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setLoadState("loading");
+                  void loadFirstPage();
+                }}
+              >
+                다시 시도
+              </Button>
+            </div>
           ) : items.length === 0 ? (
             <p className="font-body text-body-sm text-on-surface-variant py-gutter-md">
-              표시할 알림이 없습니다.
+              아직 받은 알림이 없습니다.
             </p>
           ) : (
             <ul className="divide-y divide-outline-variant/40 *:first:pt-0 *:last:pb-0">
@@ -288,22 +316,26 @@ export function MyPage({ role }: { role: Role }) {
                 return (
                   <li
                     key={item.notification_id}
-                    className={cn(
-                      "py-gutter-sm lg:py-gutter-md flex items-start gap-gutter-sm",
-                      item.is_read && "opacity-65",
-                    )}
+                    className="py-gutter-sm lg:py-gutter-md flex items-start gap-gutter-sm"
                   >
                     <div
                       className={cn(
                         "w-9 h-9 rounded-sm lg:rounded-md flex items-center justify-center shrink-0 mt-0.5",
-                        noticeTones[meta.tone],
+                        item.is_read
+                          ? "bg-surface-container text-on-surface-variant"
+                          : noticeTones[meta.tone],
                       )}
                     >
                       <Icon name={meta.icon} className="text-[18px]" />
                     </div>
                     <div className="min-w-0 flex-1 flex flex-col gap-gutter-xs">
                       <div className="flex items-center justify-between gap-gutter-sm">
-                        <span className="font-title text-label-lg lg:text-title-md text-on-surface truncate">
+                        <span
+                          className={cn(
+                            "font-title text-label-lg lg:text-title-md text-pretty",
+                            item.is_read ? "text-on-surface-variant" : "text-on-surface",
+                          )}
+                        >
                           {item.title}
                         </span>
                         <span className="font-label text-label-md text-on-surface-variant tabular-nums shrink-0">
@@ -317,7 +349,7 @@ export function MyPage({ role }: { role: Role }) {
                         <button
                           type="button"
                           onClick={() => void handleMarkRead(item.notification_id)}
-                          className="self-start font-label text-label-md text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+                          className="self-start -ml-gutter-xs px-gutter-xs min-h-8 font-label text-label-md text-primary hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
                         >
                           읽음 처리
                         </button>
@@ -328,6 +360,17 @@ export function MyPage({ role }: { role: Role }) {
               })}
             </ul>
           )}
+          {loadState === "ready" && items.length < total ? (
+            <Button
+              variant="text"
+              size="sm"
+              onClick={() => void handleLoadMore()}
+              disabled={loadingMore}
+              className="self-center"
+            >
+              {loadingMore ? "불러오는 중..." : "이전 알림 더 보기"}
+            </Button>
+          ) : null}
         </section>
       </div>
     </PageMain>
@@ -356,7 +399,7 @@ function Row({
         <dt className="font-label text-label-md text-on-surface-variant lg:w-28 shrink-0">
           {label}
         </dt>
-        <dd className="font-body text-body-md text-on-surface tabular-nums truncate">{value}</dd>
+        <dd className="font-body text-body-md text-on-surface tabular-nums break-words min-w-0">{value}</dd>
       </div>
       {action ? (
         <Button
