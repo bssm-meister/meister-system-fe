@@ -128,7 +128,7 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
         const effectiveClassNo =
           scope === "mine" ? userClassNo : classFilter ? Number(classFilter) : undefined;
         const needsAllSummaries =
-          isAdmin && (scope !== "all" || Boolean(gradeFilter) || Boolean(classFilter));
+          (isAdmin && scope !== "all") || Boolean(gradeFilter) || Boolean(classFilter);
         const [summaryRes, allSummaryRes, recordsRes, approvedRes, plansRes, criteriaRes] =
           await Promise.all([
             volunteerApi.summary({
@@ -142,7 +142,7 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
             needsAllSummaries
               ? volunteerApi.summary({
                   year: year || undefined,
-                  scope: "all",
+                  scope: isAdmin ? "all" : scope,
                   page: 1,
                   size: 100,
                 })
@@ -154,15 +154,13 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
               page: 1,
               size: 100,
             }),
-            isAdmin
-              ? volunteerApi.listRecords({
-                  year: year || undefined,
-                  status: "APPROVED",
-                  scope: "all",
-                  page: approvedPage,
-                  size: APPROVED_PAGE_SIZE,
-                })
-              : Promise.resolve(null),
+            volunteerApi.listRecords({
+              year: year || undefined,
+              status: "APPROVED",
+              scope: isAdmin ? "all" : scope,
+              page: approvedPage,
+              size: APPROVED_PAGE_SIZE,
+            }),
             volunteerApi.listPlans({
               year: year || undefined,
               status: "SUBMITTED",
@@ -367,15 +365,13 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
               items={[
                 { label: "학생별 누적" },
                 { label: "신청 심사", count: String(pendingCount) },
-                ...(isAdmin
-                  ? [{ label: "승인 완료 정정·삭제", count: String(approvedTotal) }]
-                  : []),
+                { label: isAdmin ? "승인 완료 정정·삭제" : "승인 완료 내역", count: String(approvedTotal) },
                 { label: "직접 부여·징계 봉사", dialog: "volunteer-grant" },
               ]}
               onChange={(index) => {
                 if (index === 0) setTab(0);
                 else if (index === 1) setTab(1);
-                else if (isAdmin && index === 2) setTab(2);
+                else if (index === 2) setTab(2);
               }}
             />
           </div>
@@ -839,26 +835,28 @@ export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) 
                         </span>
                       ) : null}
                     </div>
-                    <div className="flex items-center gap-gutter-xs shrink-0">
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        label="md"
-                        disabled={busy}
-                        onClick={() => openEdit(rec, label)}
-                      >
-                        정정
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        size="sm"
-                        label="md"
-                        disabled={busy}
-                        onClick={() => void handleDeleteApprovedRecord(rec, label)}
-                      >
-                        {busy ? "삭제 중..." : "삭제"}
-                      </Button>
-                    </div>
+                    {isAdmin ? (
+                      <div className="flex items-center gap-gutter-xs shrink-0">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          label="md"
+                          disabled={busy}
+                          onClick={() => openEdit(rec, label)}
+                        >
+                          정정
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          label="md"
+                          disabled={busy}
+                          onClick={() => void handleDeleteApprovedRecord(rec, label)}
+                        >
+                          {busy ? "삭제 중..." : "삭제"}
+                        </Button>
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
