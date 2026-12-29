@@ -56,6 +56,9 @@ export function UserDirectory() {
   const [tab, setTab] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [gradeFilter, setGradeFilter] = useState("");
+  const [classFilter, setClassFilter] = useState("");
+  const [sortBy, setSortBy] = useState<"default" | "student_code" | "name" | "created_desc">("default");
   const [page, setPage] = useState(1);
 
   const [users, setUsers] = useState<AdminAccount[]>([]);
@@ -80,31 +83,114 @@ export function UserDirectory() {
 
   const currentTab = tabs[tab] ?? tabs[0];
 
+  const hasClientFilterOrSort = Boolean(gradeFilter || classFilter || sortBy !== "default");
+
   const loadUsers = useCallback(async () => {
     setIsLoading(true);
     setError(null);
     try {
       // 실제 BE 계약(GET /admin/users): role, is_deleted, search, page, size
-      const res = await apiGetEnvelope<AdminUserPage>("/admin/users", {
-        role: currentTab.role,
-        is_deleted: currentTab.isDeleted ?? false,
-        search: search || undefined,
-        page,
-        size: 20,
+      if (!hasClientFilterOrSort) {
+        const res = await apiGetEnvelope<AdminUserPage>("/admin/users", {
+          role: currentTab.role,
+          is_deleted: currentTab.isDeleted ?? false,
+          search: search || undefined,
+          page,
+          size: 20,
+        });
+        const items = Array.isArray(res.data?.items) ? res.data.items : [];
+        setUsers(items);
+        setUserTotal(res.data?.total ?? items.length);
+        setUserMeta((res.metadata as PageMetadata | null) ?? null);
+        setSelectedUuid((prev) =>
+          prev && items.some((item) => item.uuid === prev) ? prev : (items[0]?.uuid ?? null),
+        );
+        return;
+      }
+
+      // 학년·반 필터 또는 정렬 시 전체 페이지를 조회해 클라이언트 필터/정렬/페이지네이션 수행
+      const all: AdminAccount[] = [];
+      let currentPage = 1;
+      let totalPages = 1;
+      while (currentPage <= totalPages && currentPage <= 20) {
+        const res = await apiGetEnvelope<AdminUserPage>("/admin/users", {
+          role: currentTab.role,
+          is_deleted: currentTab.isDeleted ?? false,
+          search: search || undefined,
+          page: currentPage,
+          size: 100,
+        });
+        const chunk = Array.isArray(res.data?.items) ? res.data.items : [];
+        all.push(...chunk);
+        const meta = res.metadata as PageMetadata | null;
+        totalPages = meta?.total_pages ?? 1;
+        if (chunk.length < 100) break;
+        currentPage += 1;
+      }
+
+      const filtered = all.filter((account) => {
+        if (gradeFilter && Number(account.grade) !== Number(gradeFilter)) return false;
+        if (classFilter && Number(account.class_no) !== Number(classFilter)) return false;
+        return true;
       });
-      const items = Array.isArray(res.data?.items) ? res.data.items : [];
-      setUsers(items);
-      setUserTotal(res.data?.total ?? items.length);
-      setUserMeta((res.metadata as PageMetadata | null) ?? null);
+
+      const sorted = [...filtered].sort((a, b) => {
+        if (sortBy === "student_code") {
+          const ga = a.grade ?? 99;
+          const gb = b.grade ?? 99;
+          if (ga !== gb) return ga - gb;
+          const ca = a.class_no ?? 99;
+          const cb = b.class_no ?? 99;
+          if (ca !== cb) return ca - cb;
+          const na = a.number ?? 999;
+          const nb = b.number ?? 999;
+          if (na !== nb) return na - nb;
+          return a.name.localeCompare(b.name, "ko");
+        }
+        if (sortBy === "name") {
+          return a.name.localeCompare(b.name, "ko");
+        }
+        if (sortBy === "created_desc") {
+          return String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""));
+        }
+        return 0;
+      });
+
+      const pageSize = 20;
+      const total = sorted.length;
+      const computedTotalPages = Math.max(1, Math.ceil(total / pageSize));
+      const safePage = Math.min(page, computedTotalPages);
+      const start = (safePage - 1) * pageSize;
+      const slice = sorted.slice(start, start + pageSize);
+
+      setUsers(slice);
+      setUserTotal(total);
+      setUserMeta({
+        page: safePage,
+        size: pageSize,
+        total_elements: total,
+        total_pages: computedTotalPages,
+        has_next: safePage < computedTotalPages,
+        has_prev: safePage > 1,
+      });
       setSelectedUuid((prev) =>
-        prev && items.some((item) => item.uuid === prev) ? prev : (items[0]?.uuid ?? null),
+        prev && slice.some((item) => item.uuid === prev) ? prev : (slice[0]?.uuid ?? null),
       );
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "사용자 목록을 불러오지 못했습니다.");
     } finally {
       setIsLoading(false);
     }
-  }, [currentTab.isDeleted, currentTab.role, page, search]);
+  }, [
+    classFilter,
+    currentTab.isDeleted,
+    currentTab.role,
+    gradeFilter,
+    hasClientFilterOrSort,
+    page,
+    search,
+    sortBy,
+  ]);
 
   const loadInvitations = useCallback(async () => {
     setIsLoading(true);
@@ -401,8 +487,57 @@ export function UserDirectory() {
       ) : (
         <div className="flex max-lg:flex-col items-stretch lg:items-start gap-gutter-md">
           <div className="flex-1 min-w-0 flex flex-col gap-gutter-sm">
-            <div className="font-label text-label-md text-on-surface-variant tabular-nums">
-              총 {userTotal}명
+            <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div className="font-label text-label-md text-on-surface-variant tabular-nums">
+                총 {userTotal}명
+              </div>
+              <div className="flex flex-wrap items-center gap-gutter-xs">
+                <select
+                  aria-label="학년 필터"
+                  value={gradeFilter}
+                  onChange={(e) => {
+                    setGradeFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface"
+                >
+                  <option value="">전체 학년</option>
+                  <option value="1">1학년</option>
+                  <option value="2">2학년</option>
+                  <option value="3">3학년</option>
+                </select>
+                <select
+                  aria-label="반 필터"
+                  value={classFilter}
+                  onChange={(e) => {
+                    setClassFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface"
+                >
+                  <option value="">전체 반</option>
+                  <option value="1">1반</option>
+                  <option value="2">2반</option>
+                  <option value="3">3반</option>
+                  <option value="4">4반</option>
+                </select>
+                <select
+                  aria-label="정렬 기준"
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(
+                      e.target.value as "default" | "student_code" | "name" | "created_desc",
+                    );
+                    setPage(1);
+                  }}
+                  className="min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface"
+                >
+                  <option value="default">기본 정렬</option>
+                  <option value="student_code">학번순</option>
+                  <option value="name">이름순</option>
+                  <option value="created_desc">최신 등록순</option>
+                </select>
+              </div>
             </div>
             <div className="flex flex-col gap-gutter-sm lg:hidden">
               {isLoading ? (

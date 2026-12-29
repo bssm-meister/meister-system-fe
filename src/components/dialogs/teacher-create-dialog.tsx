@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DialogFooter } from "@/components/dialogs/dialog-frame";
+import { PasswordComplexityHint } from "@/components/dialogs/password-complexity-hint";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -365,6 +366,11 @@ export default function TeacherCreateDialog({ onClose, onCreated }: TeacherCreat
               onChange={(e) => setInitialPassword(e.target.value)}
               placeholder="8자 이상 입력 또는 비워 두기"
               className={inputClass}
+            />
+            <PasswordComplexityHint
+              password={initialPassword}
+              username={loginId}
+              email={email}
             />
             <span className="font-body text-body-sm text-on-surface-variant">
               미입력 시 안전한 12자 초기 비밀번호가 자동 발급되며, 생성 직후 1회만 표시됩니다. 첫
