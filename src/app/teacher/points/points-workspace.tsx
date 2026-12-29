@@ -116,28 +116,53 @@ export function PointsWorkspace({ breadcrumbRoot }: { breadcrumbRoot?: string })
     };
   }, [year, kindFilter, thresholdLevel, userRole, userGrade, userClassNo, reloadKey]);
 
-  // 전교생(scope: "all") 조회 — 교과/비담임 교사 및 관리자도 모든 학생에게 상벌점 부여 가능
+  // 전교생(scope: "all") 조회 — 교과/비담임 교사 및 관리자도 모든 학생에게 학번·이름 검색 가능 (전체 페이지 로드)
   useEffect(() => {
     let cancelled = false;
     const trimmed = studentSearch.trim();
+    const isCodePrefix = /^\d{1,4}$/.test(trimmed);
     const timer = window.setTimeout(() => {
       setLoadingStudents(true);
       void (async () => {
         try {
-          const studentsRes = await teacherApi.students({
-            year: year || undefined,
-            scope: "all",
-            ...(trimmed && !/^\d+$/.test(trimmed) ? { search: trimmed } : {}),
-            page: 1,
-            size: 100,
-          });
-          if (!cancelled && Array.isArray(studentsRes.data)) {
-            const incoming = studentsRes.data as TeacherStudentOption[];
+          const all: TeacherStudentOption[] = [];
+          const gradeHint = isCodePrefix && trimmed.length >= 1 ? Number(trimmed[0]) : undefined;
+          const classHint = isCodePrefix && trimmed.length >= 2 ? Number(trimmed[1]) : undefined;
+          const validClassHint =
+            gradeHint !== undefined &&
+            gradeHint >= 1 &&
+            gradeHint <= 3 &&
+            classHint !== undefined &&
+            classHint >= 1 &&
+            classHint <= 9;
+
+          let currentPage = 1;
+          let totalPages = 1;
+          while (currentPage <= totalPages && currentPage <= 10) {
+            const studentsRes = await teacherApi.students({
+              year: year || undefined,
+              scope: "all",
+              ...(validClassHint ? { grade: gradeHint, class_no: classHint } : {}),
+              ...(trimmed && !isCodePrefix ? { search: trimmed } : {}),
+              page: currentPage,
+              size: 100,
+            });
+            const chunk = Array.isArray(studentsRes.data)
+              ? (studentsRes.data as TeacherStudentOption[])
+              : [];
+            all.push(...chunk);
+            const meta = studentsRes.metadata as { total_pages?: number } | null;
+            totalPages = meta?.total_pages ?? 1;
+            if (chunk.length < 100) break;
+            currentPage += 1;
+          }
+
+          if (!cancelled) {
             setStudents((prev) => {
-              if (!trimmed) return incoming;
+              if (!trimmed) return all;
               const merged = new Map<number, TeacherStudentOption>();
               for (const s of prev) merged.set(s.student_id, s);
-              for (const s of incoming) merged.set(s.student_id, s);
+              for (const s of all) merged.set(s.student_id, s);
               return Array.from(merged.values());
             });
           }
@@ -147,7 +172,7 @@ export function PointsWorkspace({ breadcrumbRoot }: { breadcrumbRoot?: string })
           if (!cancelled) setLoadingStudents(false);
         }
       })();
-    }, trimmed ? 250 : 0);
+    }, trimmed ? 200 : 0);
 
     return () => {
       cancelled = true;
