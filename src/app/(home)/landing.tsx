@@ -8,6 +8,7 @@ import { commonAnswers } from "@/components/help/common-answers";
 import { useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
 import { AreaList } from "./area-list";
+import { GradeCriteriaButtons } from "./grade-criteria";
 import { HomeLogin } from "./home-login";
 import { LogoParticles } from "./logo-particles";
 import { MainNav } from "./main-nav";
@@ -144,6 +145,9 @@ export function Landing() {
               <p className="mt-gutter-md max-w-[38em] font-body text-[1rem] leading-relaxed text-on-surface-variant text-pretty break-keep">
                 평가 항목과 세부 배점은 학년마다 다릅니다. 로그인하면 내 영역별 점수와 등급을 볼 수 있습니다.
               </p>
+              <div className="mt-gutter-lg">
+                <GradeCriteriaButtons />
+              </div>
             </div>
           </section>
 
