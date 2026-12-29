@@ -92,6 +92,11 @@ export function getAvailableScoringTypes(
   return allowed;
 }
 
+export function isStudentSubmittableArea(areaName?: string | null): boolean {
+  const normalized = (areaName ?? "").replace(/\s+/g, "");
+  return normalized !== "직업기초능력";
+}
+
 export function isVolunteerSubmissionItem(
   areaName?: string | null,
   item?: { name?: string | null; scoring_type?: number | string | null } | null,
