@@ -1,22 +1,12 @@
-export type PointKind = "상점" | "벌점";
+import type { PointType } from "@/lib/api/endpoints/points";
 
-export type PointRecord = {
-  id: string;
-  /** 발생일 (YYYY.MM.DD) */
-  date: string;
-  name: string;
-  studentId: string;
-  kind: PointKind;
-  item: string;
-  /** 부호 없는 점수. 벌점인지는 kind로 구분한다. */
-  points: number;
-  grantedBy: string;
-};
-
-export function formatPoints(kind: PointKind, points: number) {
-  return `${kind === "상점" ? "+" : "−"}${points}`;
+/** 상점은 +, 벌점은 −로 적는다. 서버가 벌점을 양수로 주든 음수로 주든 같게 보인다. */
+export function formatPoints(type: PointType, points: number) {
+  return `${type === "MERIT" ? "+" : "−"}${Math.abs(points)}`;
 }
 
-export const kindTone = { 상점: "primary", 벌점: "error" } as const;
+export const pointLabel = { MERIT: "상점", DEMERIT: "벌점" } as const;
 
-export const kindTextClass = { 상점: "text-primary", 벌점: "text-error" } as const;
+export const pointTone = { MERIT: "primary", DEMERIT: "error" } as const;
+
+export const pointTextClass = { MERIT: "text-primary", DEMERIT: "text-error" } as const;

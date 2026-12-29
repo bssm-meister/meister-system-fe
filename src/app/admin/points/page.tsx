@@ -13,7 +13,7 @@ export default function AdminPointsPage() {
         </div>
       }
     >
-      <PointsWorkspace breadcrumbRoot="관리자" />
+      <PointsWorkspace />
     </Suspense>
   );
 }
