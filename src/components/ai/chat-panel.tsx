@@ -21,7 +21,7 @@ export function formatAnalysisSourceLabel(
   if (fallbackUsed || upper.includes("FALLBACK") || upper.includes("RULE")) {
     return { label: "규칙 기반 요약", tone: "warning" };
   }
-  return { label: source || "AI 분석", tone: "serenity" };
+  return { label: "AI 분석", tone: "serenity" };
 }
 
 export type ChatReplyPayload = {
@@ -48,7 +48,7 @@ type ChatPanelProps = {
   /** 처음부터 보이는 환영/예시 대화 */
   children?: React.ReactNode;
   /** 실제 AI API 호출 핸들러 */
-  onSend?: (message: string, conversationId: string | null) => Promise<ChatReplyPayload>;
+  onSend: (message: string, conversationId: string | null) => Promise<ChatReplyPayload>;
   disabled?: boolean;
   disabledReason?: string;
 };
@@ -110,11 +110,14 @@ export function ChatPanel({
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** 답을 받지 못한 질문. 다시 시도할 때 그대로 다시 보낸다. */
+  const [failed, setFailed] = useState<{ text: string; message: string } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // 화면을 처음 열 때는 대화 끝으로 내리지 않는다.
+    if (messages.length === 0) return;
     endRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [messages, isSending]);
 
@@ -123,22 +126,21 @@ export function ChatPanel({
     inputRef.current?.focus();
   }
 
-  async function sendMessage(event: React.FormEvent) {
+  function sendMessage(event: React.FormEvent) {
     event.preventDefault();
     const text = draft.trim();
     if (!text || isSending || disabled) return;
 
-    setError(null);
-    const userEntry: ChatMessageEntry = {
-      id: `u-${Date.now()}`,
-      role: "user",
-      content: text,
-    };
-    setMessages((current) => [...current, userEntry]);
+    setMessages((current) => [
+      ...current,
+      { id: `u-${Date.now()}`, role: "user", content: text },
+    ]);
     setDraft("");
+    void requestReply(text);
+  }
 
-    if (!onSend) return;
-
+  async function requestReply(text: string) {
+    setFailed(null);
     setIsSending(true);
     try {
       const response = await onSend(text, conversationId);
@@ -163,9 +165,10 @@ export function ChatPanel({
         },
       ]);
     } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "AI 답변을 생성하는 중 오류가 발생했습니다.",
-      );
+      setFailed({
+        text,
+        message: err instanceof ApiError ? err.message : "AI 답변을 받지 못했습니다.",
+      });
     } finally {
       setIsSending(false);
     }
@@ -199,12 +202,15 @@ export function ChatPanel({
             </p>
           </AssistantMessage>
         ) : null}
-        {error ? (
+        {failed ? (
           <div
             role="alert"
-            className="rounded-md bg-error-container px-gutter-md py-gutter-sm font-body text-body-sm text-error"
+            className="rounded-md bg-error-container px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm font-body text-body-sm text-error"
           >
-            {error}
+            {failed.message}
+            <Button variant="dangerText" size="sm" onClick={() => void requestReply(failed.text)}>
+              다시 시도
+            </Button>
           </div>
         ) : null}
         <div ref={endRef} />
@@ -224,14 +230,14 @@ export function ChatPanel({
               type="button"
               disabled={disabled || isSending}
               onClick={() => fillDraft(suggestion)}
-              className="inline-flex items-center px-gutter-sm lg:px-gutter-md py-gutter-xs rounded-full lg:rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high font-label text-label-md transition-colors disabled:opacity-50"
+              className="inline-flex items-center max-lg:min-h-10 px-gutter-sm lg:px-gutter-md py-gutter-xs rounded-full lg:rounded-sm bg-surface-container text-on-surface hover:bg-surface-container-high font-label text-label-md transition-colors disabled:opacity-50"
             >
               {suggestion}
             </button>
           ))}
         </div>
         <form
-          onSubmit={(e) => void sendMessage(e)}
+          onSubmit={sendMessage}
           className="flex items-center gap-gutter-sm max-lg:fixed max-lg:bottom-16 max-lg:inset-x-0 max-lg:z-20 max-lg:px-mobile-margin max-lg:py-gutter-sm max-lg:bg-surface-container-lowest max-lg:border-t border-outline-variant/60"
         >
           <input
