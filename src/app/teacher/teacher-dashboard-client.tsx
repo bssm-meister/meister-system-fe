@@ -89,7 +89,7 @@ export function TeacherDashboardClient() {
   return (
     <>
       <PageTitle>대시보드</PageTitle>
-      {notice ? <DoneNotice message={notice} /> : null}
+      {notice ? <DoneNotice message={notice} onClose={() => setNotice(null)} /> : null}
       {metrics.error ? <ErrorNotice onRetry={metrics.reload}>{metrics.error}</ErrorNotice> : null}
       {queue.error ? (
         <ErrorNotice onRetry={queue.reload}>{`심사할 증빙을 불러오지 못했습니다. ${queue.error}`}</ErrorNotice>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   formatKstDate,
   formatScore,
@@ -23,9 +23,15 @@ import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
 import { useAcademicYear } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useDataChanged } from "@/lib/data-events";
+import { useUnloadWarning } from "@/lib/hooks/use-unload-warning";
 import { DoneNotice } from "../form-parts";
 import { useMaxScores } from "./scores";
-import { SubmissionReview } from "./submission-review";
+import {
+  emptyReviewDraft,
+  hasReviewInput,
+  SubmissionReview,
+  type ReviewDraft,
+} from "./submission-review";
 import {
   loadReviewed,
   loadReviewQueue,
@@ -59,6 +65,9 @@ export function EvidenceReview() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [checkedIds, setCheckedIds] = useState<number[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
+  /** 심사하다 만 내용. 다른 증빙을 보고 돌아와도 남아 있다. */
+  const [drafts, setDrafts] = useState<Record<number, ReviewDraft>>({});
+  const panelTitleRef = useRef<HTMLHeadingElement>(null);
 
   const queue = useKeyedLoad(`review-queue:${year}`, () => loadReviewQueue(year));
   // 심사를 마친 증빙은 계속 쌓이므로 그 탭을 열었을 때만 불러온다.
@@ -93,6 +102,11 @@ export function EvidenceReview() {
   const selected = visible.find((row) => row.submission_id === selectedId) ?? visible[0] ?? null;
   const checked =
     tab === PENDING ? visible.filter((row) => checkedIds.includes(row.submission_id)) : [];
+  const isDrafting = (row: SubmissionItem) =>
+    tab === PENDING && hasReviewInput(drafts[row.submission_id]);
+  useUnloadWarning(
+    (queue.data?.pending ?? []).some((row) => hasReviewInput(drafts[row.submission_id])),
+  );
   const allChecked = visible.length > 0 && checked.length === visible.length;
 
   function openBatchConfirm() {
@@ -104,6 +118,24 @@ export function EvidenceReview() {
       },
     };
     open("committee-confirm", { data });
+  }
+
+  /** 처리한 증빙은 곧 목록에서 빠지므로 다음 증빙으로 넘어간다. */
+  function handleDone(submission: SubmissionItem, message: string, stays = false) {
+    const id = submission.submission_id;
+    setNotice(message);
+    setDrafts((prev) => ({ ...prev, [id]: emptyReviewDraft }));
+    if (stays) return;
+
+    const index = visible.findIndex((row) => row.submission_id === id);
+    const next = visible[index + 1] ?? visible[index - 1] ?? null;
+    // 저장하는 사이 다른 증빙을 골랐으면 그대로 둔다.
+    setSelectedId((current) =>
+      current === null || current === id ? (next?.submission_id ?? null) : current,
+    );
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) panelTitleRef.current?.focus();
+    });
   }
 
   function openReview(submission: SubmissionItem) {
@@ -139,7 +171,7 @@ export function EvidenceReview() {
           onChange={setTab}
         />
 
-        {notice ? <DoneNotice message={notice} /> : null}
+        {notice ? <DoneNotice message={notice} onClose={() => setNotice(null)} /> : null}
         {list.error ? <ErrorNotice onRetry={list.reload}>{list.error}</ErrorNotice> : null}
         {list.data?.truncated ? (
           <p role="note" className="font-body text-body-sm text-on-surface-variant">
@@ -297,6 +329,9 @@ export function EvidenceReview() {
                       <Badge tone={submissionStatusTone(submission.status_code, submission.status)}>
                         {submissionStatusText(submission.status_code, submission.status)}
                       </Badge>
+                      {isDrafting(submission) ? (
+                        <div className="mt-1 font-label text-label-md text-primary">심사 작성 중</div>
+                      ) : null}
                     </td>
                   </SelectableRow>
                 ))}
@@ -322,21 +357,38 @@ export function EvidenceReview() {
       </PageMain>
 
       {selected ? (
-        <SidePanel label="선택한 증빙" className="lg:w-[380px] max-lg:hidden">
+        <SidePanel
+          key={selected.submission_id}
+          label="선택한 증빙"
+          className="lg:w-[312px] xl:w-[380px] max-lg:hidden"
+        >
           <div className="flex flex-col gap-gutter-md">
             <div className="flex flex-col gap-gutter-xs">
               <span className="font-label text-label-md text-on-surface-variant tabular-nums">
                 {selected.student_name} {selected.student_number}
               </span>
-              <h2 className="font-headline text-headline-md text-on-surface text-balance">
+              <h2
+                ref={panelTitleRef}
+                tabIndex={-1}
+                className="font-headline text-headline-md text-on-surface text-balance outline-hidden"
+              >
                 {submissionTitle(selected)}
               </h2>
             </div>
             <SubmissionReview
-              key={selected.submission_id}
               submission={selected}
               maxScores={maxScores}
-              onDone={setNotice}
+              draft={drafts[selected.submission_id] ?? emptyReviewDraft}
+              onDraftChange={(patch) =>
+                setDrafts((prev) => ({
+                  ...prev,
+                  [selected.submission_id]: {
+                    ...(prev[selected.submission_id] ?? emptyReviewDraft),
+                    ...patch,
+                  },
+                }))
+              }
+              onDone={(message, stays) => handleDone(selected, message, stays)}
             />
           </div>
         </SidePanel>

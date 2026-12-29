@@ -28,7 +28,7 @@ export function GrantForm({ directory }: { directory: StudentDirectory }) {
       <h2 id="grant-form-title" className="font-headline text-headline-md text-on-surface">
         상벌점 부여
       </h2>
-      {notice ? <DoneNotice message={notice} /> : null}
+      {notice ? <DoneNotice message={notice} onClose={() => setNotice(null)} /> : null}
       <PointsGrantFields grant={grant} directory={directory} />
       <Button
         type="submit"

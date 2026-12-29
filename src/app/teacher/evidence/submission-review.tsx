@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   formatKstDate,
   formatScore,
@@ -9,6 +9,7 @@ import {
 } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
+import { useRevealAlerts } from "@/lib/hooks/use-reveal-alerts";
 import type { AppealReviewData } from "@/components/dialogs/appeal-review-dialog";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Badge } from "@/components/ui/badge";
@@ -44,11 +45,32 @@ const decisions = [
 
 type Decision = (typeof decisions)[number]["value"];
 
+/** 아직 저장하지 않은 심사 내용. 다른 증빙을 보고 와도 남도록 여는 화면이 갖고 있는다. */
+export type ReviewDraft = {
+  decision: Decision;
+  score: string;
+  comment: string;
+  aiDraft: ReviewDraftResult | null;
+};
+
+export const emptyReviewDraft: ReviewDraft = {
+  decision: "approve",
+  score: "",
+  comment: "",
+  aiDraft: null,
+};
+
+/** 교사가 직접 적은 내용이 있는지 */
+export const hasReviewInput = (draft: ReviewDraft | undefined) =>
+  Boolean(draft && (draft.score || draft.comment.trim()));
+
 type SubmissionReviewProps = {
   submission: SubmissionItem;
   maxScores: ReturnType<typeof useMaxScores>;
-  /** 심사를 마쳤을 때 화면에 알릴 말을 넘긴다. */
-  onDone: (message: string) => void;
+  draft: ReviewDraft;
+  onDraftChange: (patch: Partial<ReviewDraft>) => void;
+  /** 처리를 마쳤을 때 화면에 알릴 말을 넘긴다. 점수만 고쳐 목록에 그대로 남으면 stays가 참이다. */
+  onDone: (message: string, stays?: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
 };
 
@@ -59,10 +81,14 @@ type SubmissionReviewProps = {
 export function SubmissionReview({
   submission,
   maxScores,
+  draft,
+  onDraftChange,
   onDone,
   onBusyChange,
 }: SubmissionReviewProps) {
   const { open } = useDialog();
+  const rootRef = useRef<HTMLDivElement>(null);
+  useRevealAlerts(rootRef);
   const { data: detail, error: loadError, isLoading, reload } = useKeyedLoad(
     `submission:${submission.submission_id}:${submission.version}`,
     () => submissionsApi.detail(submission.submission_id),
@@ -82,7 +108,7 @@ export function SubmissionReview({
   }
 
   return (
-    <div className="flex flex-col gap-gutter-md">
+    <div ref={rootRef} className="flex flex-col gap-gutter-md">
       <div className="flex flex-wrap items-center gap-gutter-xs">
         <Badge tone={submissionStatusTone(statusCode, status)}>
           {submissionStatusText(statusCode, status)}
@@ -132,6 +158,8 @@ export function SubmissionReview({
           submission={submission}
           detail={detail}
           maxScore={maxScore}
+          draft={draft}
+          onDraftChange={onDraftChange}
           onBusyChange={onBusyChange}
           onDone={onDone}
           onConflict={(message) => {
@@ -182,7 +210,7 @@ function ApprovedRecordActions({
   detail: SubmissionDetailView;
   maxScore: number | null;
   onBusyChange?: (busy: boolean) => void;
-  onDone: (message: string) => void;
+  onDone: (message: string, stays?: boolean) => void;
   onConflict: (message: string) => void;
 }) {
   const id = useId();
@@ -222,7 +250,7 @@ function ApprovedRecordActions({
       notifyDataChanged("submissions");
       setEditing(false);
       setReason("");
-      onDone(`${target} 인정 점수를 ${value}점으로 정정했습니다.`);
+      onDone(`${target} 인정 점수를 ${value}점으로 정정했습니다.`, true);
     } catch (err) {
       if (isOptimisticLockConflict(err)) {
         onConflict(
@@ -379,6 +407,8 @@ type DecisionFormProps = {
   submission: SubmissionItem;
   detail: SubmissionDetailView | null;
   maxScore: number | null;
+  draft: ReviewDraft;
+  onDraftChange: (patch: Partial<ReviewDraft>) => void;
   onBusyChange?: (busy: boolean) => void;
   onDone: (message: string) => void;
   onConflict: (message: string) => void;
@@ -388,15 +418,14 @@ function DecisionForm({
   submission,
   detail,
   maxScore,
+  draft,
+  onDraftChange,
   onBusyChange,
   onDone,
   onConflict,
 }: DecisionFormProps) {
   const id = useId();
-  const [decision, setDecision] = useState<Decision>("approve");
-  const [score, setScore] = useState("");
-  const [comment, setComment] = useState("");
-  const [draft, setDraft] = useState<ReviewDraftResult | null>(null);
+  const { decision, score, comment, aiDraft } = draft;
   const [isDrafting, setIsDrafting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -409,7 +438,9 @@ function DecisionForm({
     setIsDrafting(true);
     setError(null);
     try {
-      setDraft(await aiApi.teacherReviewDraft({ submission_id: submission.submission_id }));
+      onDraftChange({
+        aiDraft: await aiApi.teacherReviewDraft({ submission_id: submission.submission_id }),
+      });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "AI 심사 의견 초안을 만들지 못했습니다.");
     } finally {
@@ -491,7 +522,7 @@ function DecisionForm({
                 size="sm"
                 checked={item.value === decision}
                 onChange={() => {
-                  setDecision(item.value);
+                  onDraftChange({ decision: item.value });
                   setError(null);
                 }}
               />
@@ -512,7 +543,7 @@ function DecisionForm({
               step="0.01"
               required
               value={score}
-              onChange={(event) => setScore(event.target.value)}
+              onChange={(event) => onDraftChange({ score: event.target.value })}
               className={fieldClass}
             />
           </Field>
@@ -527,30 +558,30 @@ function DecisionForm({
             required={needsComment}
             maxLength={5000}
             value={comment}
-            onChange={(event) => setComment(event.target.value)}
+            onChange={(event) => onDraftChange({ comment: event.target.value })}
             placeholder={
               needsComment ? "무엇이 부족한지 학생에게 알려 주세요." : "학생에게 전할 말을 적어 주세요."
             }
             className={fieldClass}
           />
         </Field>
-        {draft ? (
+        {aiDraft ? (
           <div
             role="note"
             className="rounded-md bg-info-container/70 text-on-info-container px-gutter-md py-gutter-sm flex flex-col items-start gap-gutter-xs font-body text-body-sm"
           >
             <span className="font-label text-label-md tabular-nums">
-              AI 초안 · 제안 점수 {formatScore(draft.recommended_score)}
+              AI 초안 · 제안 점수 {formatScore(aiDraft.recommended_score)}
             </span>
-            {draft.guideline_summary ? <p>{draft.guideline_summary}</p> : null}
-            {draft.teacher_comment_draft ? (
+            {aiDraft.guideline_summary ? <p>{aiDraft.guideline_summary}</p> : null}
+            {aiDraft.teacher_comment_draft ? (
               <>
-                <p className="whitespace-pre-wrap">“{draft.teacher_comment_draft}”</p>
+                <p className="whitespace-pre-wrap">“{aiDraft.teacher_comment_draft}”</p>
                 <Button
                   variant="text"
                   size="sm"
                   label="md"
-                  onClick={() => setComment(draft.teacher_comment_draft)}
+                  onClick={() => onDraftChange({ comment: aiDraft.teacher_comment_draft })}
                   className="-ml-gutter-sm"
                 >
                   이 문장을 심사 의견에 넣기
@@ -571,18 +602,21 @@ function DecisionForm({
             {isDrafting ? "AI가 초안을 쓰는 중..." : "AI 심사 의견 초안 보기"}
           </Button>
         )}
-        <Button type="submit" size="compact" className="w-full gap-gutter-xs">
-          <Icon name="check" className="text-[18px]" />
-          {isSubmitting
-            ? "저장 중..."
-            : decision === "approve"
-              ? scoreProblem
-                ? "승인"
-                : `${parseNormalizedNumber(score)}점으로 승인`
-              : decision === "reject"
-                ? "반려"
-                : "보완 요청 보내기"}
-        </Button>
+        {/* 내용이 길어도 버튼이 밀리지 않게 아래에 붙인다. 패널과 창의 아래 여백까지 덮어 뒤 내용이 비치지 않는다. */}
+        <div className="sticky -bottom-gutter-lg max-md:bottom-0 z-10 -mb-gutter-lg max-md:mb-0 pt-gutter-sm pb-gutter-lg max-md:pb-5 bg-surface-container-lowest in-[dialog]:bg-surface-container-high in-[dialog]:max-md:bg-surface-container-low">
+          <Button type="submit" size="compact" className="w-full gap-gutter-xs">
+            <Icon name="check" className="text-[18px]" />
+            {isSubmitting
+              ? "저장 중..."
+              : decision === "approve"
+                ? scoreProblem
+                  ? "승인"
+                  : `${parseNormalizedNumber(score)}점으로 승인`
+                : decision === "reject"
+                  ? "반려"
+                  : "보완 요청 보내기"}
+          </Button>
+        </div>
       </fieldset>
     </form>
   );

@@ -190,7 +190,7 @@ export function VolunteerHours() {
         onChange={setTab}
       />
 
-      {notice ? <DoneNotice message={notice} /> : null}
+      {notice ? <DoneNotice message={notice} onClose={() => setNotice(null)} /> : null}
       {pending.error ? (
         <ErrorNotice onRetry={pending.reload}>{`심사를 기다리는 신청을 불러오지 못했습니다. ${pending.error}`}</ErrorNotice>
       ) : null}
