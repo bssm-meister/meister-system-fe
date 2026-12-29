@@ -1,4 +1,4 @@
-import { mapCriteriaAreas } from "@/app/admin/criteria/areas";
+import { mapCriteriaAreas, type ScoringTypeCode } from "@/app/admin/criteria/areas";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { criteriaApi, parseNormalizedNumber, useAcademicYear } from "@/lib/api";
 
@@ -7,8 +7,14 @@ export const SCORE_LIMIT = 999.99;
 
 const nameKey = (area: string, item: string) => `${area}\n${item}`;
 
+export type CriteriaItemScoreMeta = {
+  maxScore: number | null;
+  scoringType: ScoringTypeCode;
+  ruleConfig: Record<string, unknown> | null;
+};
+
 /**
- * 인증 기준에 적힌 항목별 만점. 기준을 불러오지 못했거나 기준에 없는 항목이면 null을 돌려주며,
+ * 인증 기준에 적힌 항목별 만점 및 배점 규칙. 기준을 불러오지 못했거나 기준에 없는 항목이면 null을 돌려주며,
  * 이때는 만점을 지어내지 않고 안내하지 않는다.
  */
 export function useMaxScores() {
@@ -17,8 +23,15 @@ export function useMaxScores() {
     const tree = await criteriaApi.getTree({ year, include_inactive: true });
     const byId = new Map<number, number>();
     const byName = new Map<string, number | null>();
+    const metaById = new Map<number, CriteriaItemScoreMeta>();
     for (const area of mapCriteriaAreas(tree.areas)) {
       for (const item of area.items) {
+        const itemMax = item.max_score > 0 ? item.max_score : null;
+        metaById.set(item.item_id, {
+          maxScore: itemMax,
+          scoringType: item.scoring_type,
+          ruleConfig: item.rule_config,
+        });
         if (!(item.max_score > 0)) continue;
         byId.set(item.item_id, item.max_score);
         const key = nameKey(area.name, item.name);
@@ -27,13 +40,15 @@ export function useMaxScores() {
         byName.set(key, known === undefined || known === item.max_score ? item.max_score : null);
       }
     }
-    return { byId, byName };
+    return { byId, byName, metaById };
   });
 
   return {
     ofItem: (itemId: number): number | null => data?.byId.get(itemId) ?? null,
     ofName: (area: string, item: string | null): number | null =>
       (item && data?.byName.get(nameKey(area, item))) || null,
+    ofItemMeta: (itemId: number): CriteriaItemScoreMeta | null =>
+      data?.metaById.get(itemId) ?? null,
   };
 }
 

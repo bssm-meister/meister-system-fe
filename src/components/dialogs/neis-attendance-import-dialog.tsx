@@ -80,9 +80,9 @@ export default function NeisAttendanceImportDialog({
   const itemSource = useImportItems(year, preview?.grade ?? null);
   const [givesScore, setGivesScore] = useState(false);
   const [selectedItem, setSelectedItem] = useState<ImportItem | null>(null);
-  const [perfectInput, setPerfectInput] = useState("");
-  const [absenceInput, setAbsenceInput] = useState("");
-  const [lateInput, setLateInput] = useState("");
+  const [perfectInput, setPerfectInput] = useState("10");
+  const [absenceInput, setAbsenceInput] = useState("1");
+  const [lateInput, setLateInput] = useState("0.2");
 
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -458,7 +458,11 @@ export default function NeisAttendanceImportDialog({
                     항목과 점수, 감점을 모두 입력하면 학생별 예상 점수가 위 표에 나타납니다. 감점이
                     없으면 0을 입력하세요.
                   </p>
-                ) : null}
+                ) : (
+                  <p className="font-body text-body-sm text-on-surface-variant">
+                    2026 운영계획 기본 기준: 만점 10점 · 미인정 결석 1회 -1점 · 미인정 지각·조퇴·결과 1회 -0.2점 (하한 0점)
+                  </p>
+                )}
               </>
             ) : null}
           </fieldset>

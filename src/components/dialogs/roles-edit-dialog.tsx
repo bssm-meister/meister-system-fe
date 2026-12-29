@@ -16,7 +16,7 @@ import {
   type TeacherPosition,
 } from "@/lib/api";
 
-const delegationCodes = Object.keys(DELEGATION_LABELS) as DelegatedPermission[];
+const AUTO_HOMEROOM_PERMISSIONS = Object.keys(DELEGATION_LABELS) as DelegatedPermission[];
 const positions: TeacherPosition[] = ["정담임", "부담임", "일반교사"];
 
 export type RolesEditDialogData = {
@@ -27,7 +27,7 @@ export type RolesEditDialogData = {
   position: TeacherPosition;
   grade: number | null;
   class_no: number | null;
-  delegated_permissions: DelegatedPermission[];
+  delegated_permissions?: DelegatedPermission[];
   onSaved?: () => void;
 };
 
@@ -40,7 +40,6 @@ export default function RolesEditDialog() {
     position: "일반교사",
     grade: null,
     class_no: null,
-    delegated_permissions: [],
   });
   const { close } = useDialog();
   const { year } = useAcademicYear();
@@ -48,7 +47,6 @@ export default function RolesEditDialog() {
   const [position, setPosition] = useState<TeacherPosition>(data.position);
   const [grade, setGrade] = useState(data.grade === null ? "" : String(data.grade));
   const [classNo, setClassNo] = useState(data.class_no === null ? "" : String(data.class_no));
-  const [selectedPermissions, setSelectedPermissions] = useState(data.delegated_permissions);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,12 +60,6 @@ export default function RolesEditDialog() {
       setGrade("");
       setClassNo("");
     }
-  }
-
-  function togglePermission(code: DelegatedPermission) {
-    setSelectedPermissions((prev) =>
-      prev.includes(code) ? prev.filter((item) => item !== code) : [...prev, code],
-    );
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -98,7 +90,6 @@ export default function RolesEditDialog() {
         position,
         grade: isRegularTeacher ? null : gradeNum,
         class_no: isRegularTeacher ? null : classNum,
-        delegated_permissions: selectedPermissions,
       });
       data.onSaved?.();
       close();
@@ -106,7 +97,7 @@ export default function RolesEditDialog() {
       setError(
         err instanceof ApiError
           ? err.message
-          : "직책과 권한을 저장하지 못했습니다.",
+          : "직책과 담임 학급을 저장하지 못했습니다.",
       );
     } finally {
       setIsSaving(false);
@@ -122,9 +113,9 @@ export default function RolesEditDialog() {
     >
       <DialogHeader
         titleId="teacher-role-title"
-        title="직책과 맡은 권한"
+        title="교사 직책 설정"
         descriptionId="teacher-role-desc"
-        description={`${year}학년도의 담임 직책과 권한으로 저장합니다`}
+        description={`${year}학년도 직책과 담임 학급을 정합니다. 담임·부담임 권한은 직책에 따라 자동 적용됩니다.`}
       />
       <form
         aria-busy={isSaving}
@@ -203,27 +194,33 @@ export default function RolesEditDialog() {
               </div>
             </div>
           )}
-          <fieldset className="flex flex-col gap-gutter-xs">
-            <legend className="font-label text-label-md text-on-surface mb-1">맡은 권한</legend>
-            <div className="divide-y divide-outline-variant/40 border-t border-outline-variant/40">
-              {delegationCodes.map((code) => (
-                <label
-                  key={code}
-                  className="min-h-11 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={selectedPermissions.includes(code)}
-                    onChange={() => togglePermission(code)}
-                    className="rounded-xs border-outline-variant text-primary focus:ring-primary"
-                  />
-                  <span className="font-body text-body-md text-on-surface">
-                    {DELEGATION_LABELS[code]}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <section
+            aria-label="자동 적용 권한 안내"
+            className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-xs"
+          >
+            <span className="font-label text-label-md text-on-surface">
+              자동 적용 권한 (읽기 전용)
+            </span>
+            {isRegularTeacher ? (
+              <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+                일반교사는 담임 위임 권한이 자동 적용되지 않습니다.
+              </p>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-gutter-xs">
+                  {AUTO_HOMEROOM_PERMISSIONS.map((code) => (
+                    <Badge key={code} tone="primary" size="sm">
+                      {DELEGATION_LABELS[code]}
+                    </Badge>
+                  ))}
+                </div>
+                <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+                  정담임·부담임은 실적 엑셀 등록, 심사 일괄 확정, 인증위원회 심의, 벌점 알림 수신
+                  권한이 자동 적용됩니다. 별도로 설정할 수 없습니다.
+                </p>
+              </>
+            )}
+          </section>
           <DialogFooter>
             <Button variant="text" size="compact" pill closesDialog>
               취소

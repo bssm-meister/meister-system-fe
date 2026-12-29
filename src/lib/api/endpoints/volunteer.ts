@@ -202,6 +202,24 @@ export type VolunteerSummaryPage = {
   items: VolunteerSummaryRow[];
 };
 
+export type VolunteerSimulateInput = {
+  additional_hours: number;
+};
+
+export type VolunteerSimulateResult = {
+  current_hours: number;
+  additional_hours: number;
+  projected_hours: number;
+  recognized_hours_cap: number;
+  current_recognized_hours: number;
+  projected_recognized_hours: number;
+  current_score: number;
+  projected_score: number;
+  score_delta: number;
+  max_cert_score: number;
+  is_saved: false;
+};
+
 export const volunteerApi = {
   // 사전 계획서
   listPlans: (
@@ -266,6 +284,8 @@ export const volunteerApi = {
 
   // 통계 & 기준
   myStats: (query?: { year?: number }) => apiGet<VolunteerStats>("/volunteer/stats/me", query),
+  simulate: (body: VolunteerSimulateInput) =>
+    apiPost<VolunteerSimulateResult>("/volunteer/simulate", body),
   studentStats: (studentId: number, query?: { year?: number }) =>
     apiGet<VolunteerStats>(`/volunteer/stats/students/${studentId}`, query),
   summary: (
