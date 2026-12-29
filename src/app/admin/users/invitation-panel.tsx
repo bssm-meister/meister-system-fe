@@ -127,7 +127,7 @@ export function InvitationPanel() {
       variant="dangerText"
       size="compact"
       label="md"
-      aria-label={`초대 코드 ${invitation.code} 삭제`}
+      aria-label={`삭제, 초대 코드 ${invitation.code}`}
       onClick={() => revoke(invitation)}
     >
       삭제

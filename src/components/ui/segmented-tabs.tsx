@@ -36,12 +36,12 @@ const mobileLists = {
 };
 
 const mobileTabs = {
-  scroll: "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0",
-  fill: "max-lg:min-h-10 max-lg:px-gutter-sm max-lg:flex-1",
+  scroll: "max-lg:min-h-11 max-lg:px-gutter-sm max-lg:shrink-0",
+  fill: "max-lg:min-h-11 max-lg:px-gutter-sm max-lg:flex-1",
   chips:
-    "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0 max-lg:rounded-full max-lg:bg-surface-container max-lg:aria-selected:bg-secondary-container max-lg:aria-selected:text-on-secondary-container",
+    "max-lg:min-h-11 max-lg:px-gutter-sm max-lg:shrink-0 max-lg:rounded-full max-lg:bg-surface-container max-lg:aria-selected:bg-secondary-container max-lg:aria-selected:text-on-secondary-container",
   "chips-primary":
-    "max-lg:min-h-9 max-lg:px-gutter-sm max-lg:shrink-0 max-lg:rounded-full max-lg:bg-surface-container max-lg:aria-selected:bg-primary max-lg:aria-selected:text-on-primary",
+    "max-lg:min-h-11 max-lg:px-gutter-sm max-lg:shrink-0 max-lg:rounded-full max-lg:bg-surface-container max-lg:aria-selected:bg-primary max-lg:aria-selected:text-on-primary",
 };
 
 export function SegmentedTabs({

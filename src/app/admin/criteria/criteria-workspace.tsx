@@ -44,8 +44,8 @@ function summarizeItemScoring(item: CriteriaItemModel): string {
 }
 
 const headClass =
-  "px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap";
-const cellClass = "px-gutter-sm py-gutter-sm";
+  "px-gutter-xs xl:px-gutter-sm py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap";
+const cellClass = "px-gutter-xs xl:px-gutter-sm py-gutter-sm";
 
 export function CriteriaWorkspace() {
   const { year, yearItems, isLoading: loadingYears, refreshYears } = useAcademicYear();
@@ -548,7 +548,7 @@ export function CriteriaWorkspace() {
                                 variant="text"
                                 size="sm"
                                 label="md"
-                                aria-label={`${item.name} ${readOnly ? "보기" : "수정"}`}
+                                aria-label={`${readOnly ? "보기" : "수정"}, ${item.name}`}
                                 onClick={() => openItem(area, item)}
                               >
                                 {readOnly ? "보기" : "수정"}

@@ -247,7 +247,7 @@ export default function AdminDashboardPage() {
           <CardHeader title="학년별 학급 현황" divided={false}>
             <Link
               href="/admin/import"
-              className="font-label text-label-md text-primary hover:underline"
+              className="min-h-10 inline-flex items-center font-label text-label-md text-primary hover:underline"
             >
               일괄 등록
             </Link>
@@ -280,7 +280,7 @@ export default function AdminDashboardPage() {
         <CardHeader title="최근 시스템 활동">
           <Link
             href="/admin/audit"
-            className="font-label text-label-md text-primary hover:underline"
+            className="min-h-10 inline-flex items-center font-label text-label-md text-primary hover:underline"
           >
             전체 감사 로그
           </Link>

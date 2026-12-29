@@ -410,14 +410,14 @@ function PendingActions({
 }) {
   return (
     <>
-      <Button variant="text" size="compact" label="md" aria-label={`${title} 수정`} onClick={onEdit}>
+      <Button variant="text" size="compact" label="md" aria-label={`수정, ${title}`} onClick={onEdit}>
         수정
       </Button>
       <Button
         variant="dangerText"
         size="compact"
         label="md"
-        aria-label={`${title} 삭제`}
+        aria-label={`삭제, ${title}`}
         onClick={onRemove}
       >
         삭제
@@ -477,7 +477,7 @@ function CertificateDownload({ record }: { record: VolunteerRecordView }) {
         variant="text"
         size="compact"
         label="md"
-        aria-label={`${record.title} 확인서 받기`}
+        aria-label={`확인서 받기, ${record.title}`}
         disabled={isDownloading}
         onClick={() => void handleDownload()}
       >

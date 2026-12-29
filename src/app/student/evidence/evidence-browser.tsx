@@ -245,7 +245,7 @@ function RowAction({ evidence }: { evidence: StudentSubmissionRow }) {
       variant={action.run === remove ? "dangerText" : "text"}
       label="md"
       size="sm"
-      aria-label={`${evidenceTitle(evidence)} ${action.label}`}
+      aria-label={`${action.label}, ${evidenceTitle(evidence)}`}
       onClick={(event) => {
         event.stopPropagation();
         action.run(evidence);

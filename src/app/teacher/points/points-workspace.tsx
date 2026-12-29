@@ -27,7 +27,7 @@ import { GrantForm } from "./grant-form";
 /** 휴대폰에서는 내역 하나가 카드 한 장이라 한 화면에 너무 많이 두지 않는다. */
 const PAGE_SIZE = 20;
 
-const cellClass = "px-gutter-sm py-gutter-sm";
+const cellClass = "px-gutter-xs xl:px-gutter-sm py-gutter-sm";
 const headClass = cn(cellClass, "font-label text-label-md text-on-surface-variant whitespace-nowrap");
 
 /** 한 학년도의 상벌점. 최근에 있었던 일부터 */
@@ -386,15 +386,22 @@ function RecordActions({
   onRemove: () => void;
 }) {
   return (
-    <span className="inline-flex items-center">
-      <Button variant="text" size="compact" label="md" aria-label={`${label} 수정`} onClick={onEdit} className="px-gutter-sm">
+    <span className="inline-flex items-center gap-gutter-sm">
+      <Button
+        variant="text"
+        size="compact"
+        label="md"
+        aria-label={`수정, ${label}`}
+        onClick={onEdit}
+        className="px-gutter-sm"
+      >
         수정
       </Button>
       <Button
         variant="dangerText"
         size="compact"
         label="md"
-        aria-label={`${label} 삭제`}
+        aria-label={`삭제, ${label}`}
         onClick={onRemove}
         className="px-gutter-sm"
       >

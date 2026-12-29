@@ -140,7 +140,7 @@ export function VolunteerHours() {
         variant={isReview ? "tonal" : "secondary"}
         size="compact"
         label="md"
-        aria-label={`${row.name} ${isReview ? "신청 심사" : "봉사시간 부여"}`}
+        aria-label={`${isReview ? "신청 심사" : "시간 부여"}, ${row.name}`}
         onClick={() =>
           isReview
             ? openReview(targets[0])
@@ -418,7 +418,7 @@ function PendingSection({ title, emptyText, items }: PendingSectionProps) {
                 variant="tonal"
                 size="compact"
                 label="md"
-                aria-label={`${item.title} 심사`}
+                aria-label={`심사, ${item.title}`}
                 onClick={item.onReview}
                 className="shrink-0"
               >

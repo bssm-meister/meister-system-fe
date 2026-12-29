@@ -115,7 +115,7 @@ export function TeacherDashboardClient() {
         ))}
       </section>
 
-      <div className="grid lg:grid-cols-2 gap-gutter-md items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-start">
         <QueueCard
           title="심사 대기"
           href="/teacher/evidence"
@@ -134,7 +134,7 @@ export function TeacherDashboardClient() {
         />
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-gutter-md items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter-md items-start">
         <Card className="gap-gutter-md">
           <CardHeader title={className ? `${className} 인증 달성률` : "학급 인증 달성률"}>
             <Link

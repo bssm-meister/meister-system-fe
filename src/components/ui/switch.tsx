@@ -17,6 +17,8 @@ export function Switch({ checked, onCheckedChange, ...props }: SwitchProps) {
       onClick={() => onCheckedChange(!checked)}
       className={cn(
         "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-state-change",
+        // 보이는 크기는 그대로 두고 누를 수 있는 자리만 넓힌다.
+        "before:absolute before:-inset-x-1.5 before:-inset-y-3 before:content-['']",
         "focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2",
         "disabled:opacity-50 disabled:cursor-not-allowed",
         checked ? "bg-primary" : "bg-surface-container-highest",

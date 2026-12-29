@@ -96,7 +96,7 @@ export function AuthPage({
 
 function MobileHero({ compact }: { compact: boolean }) {
   return (
-    <div
+    <header
       className={cn(
         "relative w-full bg-primary text-on-primary rounded-b-[48px] overflow-hidden flex flex-col justify-end px-mobile-margin shrink-0 md:hidden",
         compact ? "h-[200px] pb-gutter-lg" : "h-[300px] pb-gutter-xl",
@@ -125,7 +125,7 @@ function MobileHero({ compact }: { compact: boolean }) {
           <Wordmark className="text-[3rem]" />
         </Link>
       </div>
-    </div>
+    </header>
   );
 }
 

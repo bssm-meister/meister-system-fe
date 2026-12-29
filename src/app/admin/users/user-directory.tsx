@@ -73,7 +73,7 @@ type LoadedUsers = {
 const columns = ["아이디", "이름", "역할·직책", "학급", "이메일", "상태"];
 const selectClass =
   "min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface";
-const cellClass = "px-gutter-sm py-gutter-sm whitespace-nowrap";
+const cellClass = "px-gutter-xs xl:px-gutter-sm py-gutter-sm whitespace-nowrap";
 
 export function UserDirectory() {
   const { open } = useDialog();
