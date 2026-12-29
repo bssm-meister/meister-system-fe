@@ -36,8 +36,8 @@ export function StudentPicker({
   const [query, setQuery] = useState("");
 
   const shown = filterStudentOptions(directory.students, {
-    grade: classFilter.grade,
-    classNo: classFilter.classNo,
+    grades: classFilter.grades,
+    classNos: classFilter.classNos,
     minDemerit,
     query,
   });
@@ -66,7 +66,8 @@ export function StudentPicker({
   }
 
   function clearFilters() {
-    classFilter.setGrade(null);
+    classFilter.clearGrades();
+    classFilter.clearClassNos();
     setMinDemerit(0);
     setQuery("");
   }

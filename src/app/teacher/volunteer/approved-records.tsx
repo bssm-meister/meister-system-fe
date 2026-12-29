@@ -17,7 +17,7 @@ import { formatKstDate } from "@/lib/certification";
 import { notifyDataChanged, useDataChanged } from "@/lib/data-events";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { usePagedList } from "@/lib/hooks/use-paged-list";
-import { ClassSelect, type useClassFilter } from "../students/class-filter";
+import { GradeClassFilter, type useGradeClassFilter } from "../students/class-filter";
 import type { StudentDirectory } from "../students/use-student-directory";
 
 /** 승인된 봉사 실적. 최근에 활동한 것부터 */
@@ -35,7 +35,7 @@ async function loadApproved(year: number) {
 
 type ApprovedRecordsProps = {
   directory: StudentDirectory;
-  classFilter: ReturnType<typeof useClassFilter>;
+  classFilter: ReturnType<typeof useGradeClassFilter>;
   /** 정정하거나 삭제했을 때 화면에 알릴 말을 넘긴다. */
   onDone: (message: string) => void;
 };
@@ -102,7 +102,7 @@ export function ApprovedRecords({ directory, classFilter, onDone }: ApprovedReco
   return (
     <section aria-label="승인된 봉사 실적" className="flex flex-col gap-gutter-sm">
       <div className="flex flex-wrap items-center gap-gutter-sm">
-        <ClassSelect filter={classFilter} />
+        <GradeClassFilter filter={classFilter} />
         <div className="relative max-lg:w-full lg:w-72">
           <Icon
             name="search"

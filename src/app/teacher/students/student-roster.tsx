@@ -56,8 +56,8 @@ export function StudentRoster() {
   const activeStatus = statusOptions.includes(status) ? status : "";
   const keyword = query.trim().toLowerCase();
   const students = filterAndSortRoster(all, {
-    grade: gradeClassFilter.grade,
-    classNo: gradeClassFilter.classNo,
+    grades: gradeClassFilter.grades,
+    classNos: gradeClassFilter.classNos,
     certStatus: activeStatus,
     query: keyword,
     sortBy,
