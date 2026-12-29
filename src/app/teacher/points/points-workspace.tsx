@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { formatKstDate } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
@@ -12,14 +13,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard } from "@/components/ui/list-card";
+import { Pagination } from "@/components/ui/pagination";
 import { EmptyRow } from "@/components/ui/table-rows";
 import { fetchAllPages, pointsApi, useAcademicYear, useAuth } from "@/lib/api";
 import type { PointType, PointView } from "@/lib/api/endpoints/points";
 import { cn } from "@/lib/cn";
 import { notifyDataChanged, useDataChanged } from "@/lib/data-events";
+import { usePagedList } from "@/lib/hooks/use-paged-list";
 import { formatPoints, pointLabel, pointTextClass, pointTone } from "@/lib/points";
 import { useStudentDirectory } from "../students/use-student-directory";
 import { GrantForm } from "./grant-form";
+
+/** 휴대폰에서는 내역 하나가 카드 한 장이라 한 화면에 너무 많이 두지 않는다. */
+const PAGE_SIZE = 20;
 
 const cellClass = "px-gutter-sm py-gutter-sm";
 const headClass = cn(cellClass, "font-label text-label-md text-on-surface-variant whitespace-nowrap");
@@ -71,6 +77,11 @@ export function PointsWorkspace() {
         `${directory.labelOf(record.student_id)} ${record.rule_name ?? ""} ${record.reason ?? ""}`
           .toLowerCase()
           .includes(keyword)),
+  );
+  const { rows, page, totalPages, setPage, range } = usePagedList(
+    visible,
+    [year, mineOnly, kindFilter, keyword].join("|"),
+    PAGE_SIZE,
   );
   const emptyText = records.isLoading
     ? "상벌점 내역을 불러오는 중..."
@@ -153,6 +164,11 @@ export function PointsWorkspace() {
               내역이 너무 많아 일부만 불러왔습니다. 보이지 않는 내역이 있을 수 있습니다.
             </p>
           ) : null}
+          {records.data ? (
+            <p role="status" className="font-body text-body-sm text-on-surface-variant tabular-nums">
+              {visible.length}건{range ? ` 중 ${range}` : ""}
+            </p>
+          ) : null}
           <section aria-label="상벌점 내역">
             <ul className="flex flex-col gap-gutter-sm lg:hidden">
               {visible.length === 0 ? (
@@ -160,7 +176,7 @@ export function PointsWorkspace() {
                   <EmptyCard>{emptyText}</EmptyCard>
                 </li>
               ) : null}
-              {visible.map((record) => {
+              {rows.map((record) => {
                 const student = directory.labelOf(record.student_id);
                 return (
                   <li
@@ -232,7 +248,7 @@ export function PointsWorkspace() {
                 </thead>
                 <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant">
                   {visible.length === 0 ? <EmptyRow colSpan={6}>{emptyText}</EmptyRow> : null}
-                  {visible.map((record) => {
+                  {rows.map((record) => {
                     const student = directory.labelOf(record.student_id);
                     return (
                       <tr key={record.point_id}>
@@ -279,6 +295,7 @@ export function PointsWorkspace() {
               </table>
             </div>
           </section>
+          <Pagination page={page} totalPages={totalPages} onChange={setPage} />
           {isAdmin ? null : (
             <p className="font-body text-body-sm text-on-surface-variant text-pretty">
               내가 부여한 내역만 수정하거나 삭제할 수 있습니다.
@@ -313,6 +330,9 @@ function ThresholdAlerts({ grade, classNo }: { grade: number; classNo: number })
       <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
         <h2 id="threshold-title" className="font-title text-title-md text-on-surface tabular-nums">
           우리 반 순벌점 {level}점 이상{alerts.data ? ` ${alerts.data.length}명` : ""}
+          <span className="block font-body text-body-sm text-on-surface-variant">
+            순벌점은 벌점에서 상점을 뺀 점수입니다.
+          </span>
         </h2>
         <div role="group" aria-label="순벌점 기준" className="flex items-center gap-gutter-xs">
           {([10, 20] as const).map((value) => (
@@ -338,12 +358,16 @@ function ThresholdAlerts({ grade, classNo }: { grade: number; classNo: number })
       ) : alerts.data?.length === 0 ? (
         <p className="font-body text-body-sm text-on-surface-variant">해당하는 학생이 없습니다.</p>
       ) : alerts.data ? (
-        <ul className="flex flex-wrap items-center gap-gutter-xs">
+        <ul className="flex flex-wrap items-center gap-gutter-sm">
           {alerts.data.map((student) => (
             <li key={student.student_id}>
-              <Badge tone="warning" className="tabular-nums">
+              <Link
+                href={`/teacher/students/${student.student_id}`}
+                className="min-h-10 inline-flex items-center gap-gutter-xs pl-gutter-sm pr-gutter-xs rounded-sm bg-warning-container text-on-warning-container font-label text-label-md tabular-nums hover:underline focus-visible:outline-2 outline-primary"
+              >
                 {student.name} {student.student_number} · 순벌점 {student.net_demerit}점
-              </Badge>
+                <Icon name="chevron_right" className="text-[16px]" />
+              </Link>
             </li>
           ))}
         </ul>
