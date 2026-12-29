@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePanelScroll } from "@/components/shell/use-panel-scroll";
 import { Badge } from "@/components/ui/badge";
-import { buttonClass } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
-import { ApiError, teacherApi, useAcademicYear, useAuth } from "@/lib/api";
+import { ApiError, teacherApi, useAcademicYear, useAuth, type PageMetadata } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { certStatusTone, formatStudentCode, type ClassStudentRow } from "./students";
 
@@ -22,6 +22,8 @@ const columns = [
   { caption: "인증 상태" },
 ];
 
+const PAGE_SIZE = 50;
+
 const selectClass =
   "shrink-0 min-h-10 pl-gutter-sm lg:pl-gutter-md pr-gutter-xl py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest font-label text-label-md lg:text-label-lg text-on-surface";
 
@@ -34,6 +36,8 @@ export function StudentRoster() {
   const [classNo, setClassNo] = useState<string>("");
   const [status, setStatus] = useState("");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [meta, setMeta] = useState<PageMetadata | null>(null);
   const [students, setStudents] = useState<ClassStudentRow[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
@@ -52,10 +56,11 @@ export function StudentRoster() {
         ...(scope === "all" && classNo ? { class_no: Number(classNo) } : {}),
         ...(status ? { cert_status: status } : {}),
         ...(query.trim() ? { search: query.trim() } : {}),
-        page: 1,
-        size: 100,
+        page,
+        size: PAGE_SIZE,
       });
       const rows = Array.isArray(res.data) ? (res.data as ClassStudentRow[]) : [];
+      const nextMeta = (res.metadata as PageMetadata | null) ?? null;
       // 비담임 교사가 담당 반(mine)에서 빈 결과를 받으면 전체 학생(all)으로 자동 전환
       if (
         scope === "mine" &&
@@ -67,9 +72,11 @@ export function StudentRoster() {
       ) {
         fallbackAttemptedRef.current = true;
         setScope("all");
+        setPage(1);
         return;
       }
       setStudents(rows);
+      setMeta(nextMeta);
       setSelectedId((prev) =>
         prev && rows.some((row) => row.student_id === prev) ? prev : rows[0]?.student_id ?? null,
       );
@@ -82,13 +89,14 @@ export function StudentRoster() {
       ) {
         fallbackAttemptedRef.current = true;
         setScope("all");
+        setPage(1);
         return;
       }
       setError(err instanceof Error ? err.message : "학생 목록을 불러오지 못했습니다.");
     } finally {
       setLoading(false);
     }
-  }, [year, scope, isHomeroom, grade, classNo, status, query]);
+  }, [year, scope, isHomeroom, grade, classNo, status, query, page]);
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -122,6 +130,7 @@ export function StudentRoster() {
                     onClick={() => {
                       fallbackAttemptedRef.current = true;
                       setScope(option.value);
+                      setPage(1);
                       if (option.value === "mine") {
                         setGrade("");
                         setClassNo("");
@@ -145,7 +154,10 @@ export function StudentRoster() {
                   aria-label="학년 필터"
                   className={selectClass}
                   value={grade}
-                  onChange={(event) => setGrade(event.target.value)}
+                  onChange={(event) => {
+                    setGrade(event.target.value);
+                    setPage(1);
+                  }}
                 >
                   <option value="">전체 학년</option>
                   <option value="1">1학년</option>
@@ -156,7 +168,10 @@ export function StudentRoster() {
                   aria-label="반 필터"
                   className={selectClass}
                   value={classNo}
-                  onChange={(event) => setClassNo(event.target.value)}
+                  onChange={(event) => {
+                    setClassNo(event.target.value);
+                    setPage(1);
+                  }}
                 >
                   <option value="">전체 반</option>
                   {[1, 2, 3, 4].map((no) => (
@@ -171,7 +186,10 @@ export function StudentRoster() {
               aria-label="인증 상태 필터"
               className={selectClass}
               value={status}
-              onChange={(event) => setStatus(event.target.value)}
+              onChange={(event) => {
+                setStatus(event.target.value);
+                setPage(1);
+              }}
             >
               <option value="">인증 상태 전체</option>
               <option value="달성">달성</option>
@@ -189,7 +207,10 @@ export function StudentRoster() {
                 placeholder="학생 이름 검색"
                 aria-label="학생 이름 검색"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(1);
+                }}
                 className="w-full min-h-10 pl-9 pr-gutter-sm py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest font-body text-body-md text-on-surface placeholder:text-on-surface-variant"
               />
             </div>
@@ -198,7 +219,10 @@ export function StudentRoster() {
             aria-live="polite"
             className="font-label text-label-md text-on-surface-variant tabular-nums max-lg:sr-only"
           >
-            {students.length}명 표시
+            총 {meta?.total_elements ?? students.length}명
+            {students.length > 0
+              ? ` · ${(page - 1) * PAGE_SIZE + 1}–${(page - 1) * PAGE_SIZE + students.length}명`
+              : ""}
           </span>
         </div>
 
@@ -299,6 +323,35 @@ export function StudentRoster() {
             </tbody>
           </table>
         </div>
+
+        {(meta?.total_pages ?? 1) > 1 ? (
+          <nav
+            aria-label="학생 목록 페이지 이동"
+            className="flex items-center justify-between gap-gutter-sm pt-gutter-xs"
+          >
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              disabled={!meta?.has_prev || loading}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              이전
+            </Button>
+            <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+              {meta?.page ?? page} / {meta?.total_pages ?? 1} 페이지 (50명 단위)
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="compact"
+              disabled={!meta?.has_next || loading}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              다음
+            </Button>
+          </nav>
+        ) : null}
       </div>
 
       {selected ? (
