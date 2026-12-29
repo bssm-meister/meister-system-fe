@@ -158,6 +158,21 @@ export function RuleConfigEditor({
             </button>
           </div>
           <div className="flex flex-col gap-1.5">
+            {!compact ? (
+              <div className="grid grid-cols-[1.2fr_0.9fr_0.9fr_0.9fr_auto] gap-1 px-0.5 font-label text-label-sm text-on-surface-variant">
+                <span>구간명(선택)</span>
+                <span className="text-right">최소(이상)</span>
+                <span className="text-right">최대(이하)</span>
+                <span className="text-right">배점</span>
+                <span className="w-6" aria-hidden="true" />
+              </div>
+            ) : (
+              <div className="grid grid-cols-12 gap-1 px-0.5 font-label text-label-sm text-on-surface-variant">
+                <span className="col-span-4 text-right">최소</span>
+                <span className="col-span-4 text-right">최대</span>
+                <span className="col-span-4 text-right">배점</span>
+              </div>
+            )}
             {draft.lookupRows.map((row: LookupRowDraft, idx) => (
               <div
                 key={idx}
@@ -374,6 +389,11 @@ export function RuleConfigEditor({
               </button>
             </div>
             <div className="flex flex-col gap-1.5">
+              <div className="flex items-center gap-gutter-xs px-0.5 font-label text-label-sm text-on-surface-variant">
+                <span className="flex-1">항목명(선택)</span>
+                <span className="w-20 text-right">가중치</span>
+                <span className="w-6" aria-hidden="true" />
+              </div>
               {draft.weightRows.map((row: WeightRowDraft, idx) => (
                 <div key={idx} className="flex items-center gap-gutter-xs">
                   <input
@@ -563,6 +583,11 @@ export function RuleConfigEditor({
             </button>
           </div>
           <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-gutter-xs px-0.5 font-label text-label-sm text-on-surface-variant">
+              <span className="flex-1">등급명</span>
+              <span className="w-20 text-right">부여 점수</span>
+              <span className="w-6" aria-hidden="true" />
+            </div>
             {draft.rubricRows.map((row: RubricRowDraft, idx) => (
               <div key={idx} className="flex items-center gap-gutter-xs">
                 <input
