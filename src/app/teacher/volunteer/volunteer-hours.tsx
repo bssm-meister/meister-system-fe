@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDialog } from "@/components/dialogs/dialog-provider";
+import type { VolunteerEditData } from "@/components/dialogs/volunteer-edit-dialog";
 import type { VolunteerReviewData } from "@/components/dialogs/volunteer-review-dialog";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle } from "@/components/shell/page-layout";
@@ -39,27 +40,55 @@ function getRecordHours(record: VolunteerRecordView): number {
   return Number(raw.applied_hours ?? record.requested_hours ?? 0);
 }
 
+function getApprovedHours(record: VolunteerRecordView): number {
+  if (record.approved_hours !== null && record.approved_hours !== undefined) {
+    return Number(record.approved_hours);
+  }
+  return getRecordHours(record);
+}
+
+function getSourceLabel(source: unknown): string {
+  switch (source) {
+    case "STUDENT":
+      return "학생 신청";
+    case "TEACHER":
+      return "교사 부여";
+    case "EXCEL_1365":
+      return "1365";
+    case "EXCEL_NEIS":
+      return "NEIS";
+    default:
+      return String(source ?? "");
+  }
+}
+
 function getPlanHours(plan: VolunteerPlanView): number {
   const raw = plan as Record<string, unknown>;
   return Number(raw.estimated_hours ?? plan.planned_hours ?? 0);
 }
 
-export function VolunteerHours() {
+export function VolunteerHours({ breadcrumbRoot }: { breadcrumbRoot?: string }) {
   const { user } = useAuth();
   const { year } = useAcademicYear();
   const { open } = useDialog();
 
-  const [tab, setTab] = useState<0 | 1>(0);
+  const isAdmin = user?.role === "admin";
+  const rootLabel = breadcrumbRoot ?? (isAdmin ? "관리자" : "교사");
+
+  const [tab, setTab] = useState<0 | 1 | 2>(0);
   const [underGoalOnly, setUnderGoalOnly] = useState(false);
   const [gradeFilter, setGradeFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");
+  const [approvedSearch, setApprovedSearch] = useState("");
   const [goalHours, setGoalHours] = useState(85);
   const [summaries, setSummaries] = useState<VolunteerSummaryRow[]>([]);
   const [pendingRecords, setPendingRecords] = useState<VolunteerRecordView[]>([]);
+  const [approvedRecords, setApprovedRecords] = useState<VolunteerRecordView[]>([]);
   const [pendingPlans, setPendingPlans] = useState<VolunteerPlanView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyPlanId, setBusyPlanId] = useState<number | null>(null);
+  const [busyRecordId, setBusyRecordId] = useState<number | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   const isHomeroom = user?.position === "정담임" || user?.position === "부담임";
@@ -81,7 +110,7 @@ export function VolunteerHours() {
           scope === "mine" ? userGrade : gradeFilter ? Number(gradeFilter) : undefined;
         const effectiveClassNo =
           scope === "mine" ? userClassNo : classFilter ? Number(classFilter) : undefined;
-        const [summaryRes, recordsRes, plansRes, criteriaRes] = await Promise.all([
+        const [summaryRes, recordsRes, approvedRes, plansRes, criteriaRes] = await Promise.all([
           volunteerApi.summary({
             year: year || undefined,
             grade: effectiveGrade,
@@ -97,6 +126,15 @@ export function VolunteerHours() {
             page: 1,
             size: 100,
           }),
+          isAdmin
+            ? volunteerApi.listRecords({
+                year: year || undefined,
+                status: "APPROVED",
+                scope: "all",
+                page: 1,
+                size: 100,
+              })
+            : Promise.resolve(null),
           volunteerApi.listPlans({
             year: year || undefined,
             status: "SUBMITTED",
@@ -109,6 +147,9 @@ export function VolunteerHours() {
         if (cancelled) return;
         setSummaries(Array.isArray(summaryRes.data?.items) ? summaryRes.data.items : []);
         setPendingRecords(Array.isArray(recordsRes.data?.items) ? recordsRes.data.items : []);
+        setApprovedRecords(
+          approvedRes && Array.isArray(approvedRes.data?.items) ? approvedRes.data.items : [],
+        );
         setPendingPlans(Array.isArray(plansRes.data?.items) ? plansRes.data.items : []);
         if (criteriaRes?.graduation_goal_hours) {
           setGoalHours(criteriaRes.graduation_goal_hours);
@@ -129,7 +170,7 @@ export function VolunteerHours() {
     return () => {
       cancelled = true;
     };
-  }, [year, scope, gradeFilter, classFilter, userGrade, userClassNo, reloadKey]);
+  }, [year, scope, gradeFilter, classFilter, userGrade, userClassNo, isAdmin, reloadKey]);
 
   const pendingByStudent = useMemo(() => {
     const map = new Map<number, VolunteerRecordView[]>();
@@ -154,6 +195,20 @@ export function VolunteerHours() {
     return true;
   });
 
+  const visibleApprovedRecords = useMemo(() => {
+    const q = approvedSearch.trim().toLowerCase();
+    return approvedRecords.filter((rec) => {
+      if (!q) return true;
+      const studentLabel = (studentNameById.get(rec.student_id) ?? "").toLowerCase();
+      return (
+        studentLabel.includes(q) ||
+        rec.title.toLowerCase().includes(q) ||
+        (rec.organization ?? "").toLowerCase().includes(q) ||
+        (rec.activity_date ?? "").includes(q)
+      );
+    });
+  }, [approvedRecords, approvedSearch, studentNameById]);
+
   function openGrant(studentIds?: number[]) {
     open("volunteer-grant", {
       data: {
@@ -161,6 +216,50 @@ export function VolunteerHours() {
         onSaved: () => void load(),
       },
     });
+  }
+
+  function openEdit(record: VolunteerRecordView, studentLabel: string) {
+    const recordId = getRecordId(record);
+    const data: VolunteerEditData = {
+      recordId,
+      version: record.version,
+      student: studentLabel,
+      title: record.title,
+      organization: record.organization ?? "",
+      date: record.activity_date,
+      appliedHours: getRecordHours(record),
+      approvedHours: getApprovedHours(record),
+      activityContent: typeof record.activity_content === "string" ? record.activity_content : "",
+      reviewComment: record.review_comment ?? "",
+      isDisciplinary: Boolean(record.is_disciplinary),
+      onSaved: () => void load(),
+      onConflict: () => void load(),
+    };
+    open("volunteer-edit", { data });
+  }
+
+  async function handleDeleteApprovedRecord(record: VolunteerRecordView, studentLabel: string) {
+    const recordId = getRecordId(record);
+    if (!recordId) return;
+    const ok = window.confirm(
+      `${studentLabel} 학생의 「${record.title}」(${getApprovedHours(record)}h) 승인 봉사 실적을 삭제할까요?\n삭제 시 누적 봉사시간에서 제외되며 감사 로그에 기록됩니다.`,
+    );
+    if (!ok) return;
+    setError(null);
+    setBusyRecordId(recordId);
+    try {
+      await volunteerApi.deleteRecord(recordId, record.version);
+      await load();
+    } catch (err) {
+      if (isOptimisticLockConflict(err)) {
+        setError("다른 사용자가 먼저 변경했습니다. 목록을 새로고침합니다.");
+        await load();
+      } else {
+        setError(err instanceof ApiError ? err.message : "봉사 실적 삭제 중 오류가 발생했습니다.");
+      }
+    } finally {
+      setBusyRecordId(null);
+    }
   }
 
   function openReview(record: VolunteerRecordView, accumulated: number, studentLabel: string) {
@@ -214,7 +313,7 @@ export function VolunteerHours() {
   return (
     <>
       <div className="flex flex-col gap-gutter-sm">
-        <Breadcrumb items={["교사", "봉사시간"]} />
+        <Breadcrumb items={[rootLabel, "봉사시간"]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-md max-lg:w-full">
             <PageTitle mobileTitle="봉사시간 관리" mobileCaption={caption}>
@@ -226,9 +325,16 @@ export function VolunteerHours() {
               items={[
                 { label: "학생별 누적" },
                 { label: "신청 심사", count: String(pendingCount) },
+                ...(isAdmin
+                  ? [{ label: "승인 완료 정정·삭제", count: String(approvedRecords.length) }]
+                  : []),
                 { label: "직접 부여·징계 봉사", dialog: "volunteer-grant" },
               ]}
-              onChange={(index) => setTab(index === 1 ? 1 : 0)}
+              onChange={(index) => {
+                if (index === 0) setTab(0);
+                else if (index === 1) setTab(1);
+                else if (isAdmin && index === 2) setTab(2);
+              }}
             />
           </div>
           <Button
@@ -533,7 +639,7 @@ export function VolunteerHours() {
             </div>
           </section>
         </>
-      ) : (
+      ) : tab === 1 ? (
         <div className="flex flex-col gap-gutter-md">
           <section aria-label="대기 중 봉사 실적" className="flex flex-col gap-gutter-sm">
             <h2 className="font-title text-title-md text-on-surface">
@@ -628,6 +734,94 @@ export function VolunteerHours() {
             )}
           </section>
         </div>
+      ) : (
+        <section aria-label="승인 완료 봉사 실적 관리" className="flex flex-col gap-gutter-sm">
+          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <h2 className="font-title text-title-md text-on-surface">
+              승인 완료 봉사 실적 ({visibleApprovedRecords.length}건)
+            </h2>
+            <input
+              type="search"
+              aria-label="승인 완료 실적 검색"
+              value={approvedSearch}
+              onChange={(event) => setApprovedSearch(event.target.value)}
+              placeholder="학생, 활동명, 기관, 날짜 검색"
+              className="w-full sm:w-72 min-h-9 px-gutter-md py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+            />
+          </div>
+          {loading ? (
+            <EmptyCard>승인 완료 봉사 실적을 불러오는 중입니다...</EmptyCard>
+          ) : visibleApprovedRecords.length === 0 ? (
+            <EmptyCard>조건에 맞는 승인 완료 봉사 실적이 없습니다.</EmptyCard>
+          ) : (
+            <div className="flex flex-col gap-gutter-sm">
+              {visibleApprovedRecords.map((rec) => {
+                const id = getRecordId(rec);
+                const label = studentNameById.get(rec.student_id) ?? `학생 #${rec.student_id}`;
+                const applied = getRecordHours(rec);
+                const approved = getApprovedHours(rec);
+                const busy = busyRecordId === id;
+                const sourceLabel = getSourceLabel(rec.source);
+                return (
+                  <div
+                    key={id}
+                    className="rounded-md bg-surface-container-lowest border border-outline-variant/60 p-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm"
+                  >
+                    <div className="flex flex-col gap-gutter-xs min-w-0">
+                      <div className="flex flex-wrap items-center gap-gutter-xs">
+                        <span className="font-title text-title-md text-on-surface">
+                          {rec.title}
+                        </span>
+                        <Badge tone="success" size="sm">
+                          승인 완료 · {approved}h
+                        </Badge>
+                        {sourceLabel ? (
+                          <Badge tone="info" size="sm">
+                            {sourceLabel}
+                          </Badge>
+                        ) : null}
+                        {rec.is_disciplinary ? (
+                          <Badge tone="warning" size="sm">
+                            징계 봉사
+                          </Badge>
+                        ) : null}
+                      </div>
+                      <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                        {label} · {rec.activity_date} · {rec.organization} · 신청 {applied}h / 인정{" "}
+                        {approved}h
+                      </span>
+                      {rec.review_comment ? (
+                        <span className="font-body text-body-sm text-on-surface-variant">
+                          사유: {rec.review_comment}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-gutter-xs shrink-0">
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        label="md"
+                        disabled={busy}
+                        onClick={() => openEdit(rec, label)}
+                      >
+                        정정
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        label="md"
+                        disabled={busy}
+                        onClick={() => void handleDeleteApprovedRecord(rec, label)}
+                      >
+                        {busy ? "삭제 중..." : "삭제"}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
       )}
     </>
   );
