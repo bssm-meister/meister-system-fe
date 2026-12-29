@@ -18,6 +18,7 @@ import {
   ApiError,
   apiGetEnvelope,
   apiPost,
+  useAuth,
   type AuthRole,
   type PageMetadata,
 } from "@/lib/api";
@@ -53,12 +54,15 @@ const columns = ["아이디", "이름", "역할·직책", "학급", "이메일",
 const cellClass = "px-gutter-sm py-gutter-sm whitespace-nowrap";
 
 export function UserDirectory() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const [tab, setTab] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [sortBy, setSortBy] = useState<"default" | "student_code" | "name" | "created_desc">("default");
+  const [unmask, setUnmask] = useState(false);
   const [page, setPage] = useState(1);
 
   const [users, setUsers] = useState<AdminAccount[]>([]);
@@ -95,6 +99,7 @@ export function UserDirectory() {
           role: currentTab.role,
           is_deleted: currentTab.isDeleted ?? false,
           search: search || undefined,
+          ...(isAdmin && unmask ? { unmask: true } : {}),
           page,
           size: 20,
         });
@@ -117,6 +122,7 @@ export function UserDirectory() {
           role: currentTab.role,
           is_deleted: currentTab.isDeleted ?? false,
           search: search || undefined,
+          ...(isAdmin && unmask ? { unmask: true } : {}),
           page: currentPage,
           size: 100,
         });
@@ -187,9 +193,11 @@ export function UserDirectory() {
     currentTab.role,
     gradeFilter,
     hasClientFilterOrSort,
+    isAdmin,
     page,
     search,
     sortBy,
+    unmask,
   ]);
 
   const loadInvitations = useCallback(async () => {
@@ -537,6 +545,22 @@ export function UserDirectory() {
                   <option value="name">이름순</option>
                   <option value="created_desc">최신 등록순</option>
                 </select>
+                {isAdmin ? (
+                  <button
+                    type="button"
+                    aria-pressed={unmask}
+                    onClick={() => setUnmask((prev) => !prev)}
+                    className={cn(
+                      "inline-flex items-center gap-1 min-h-9 px-gutter-sm rounded-md border font-label text-label-sm whitespace-nowrap transition-colors duration-state-change",
+                      unmask
+                        ? "border-primary/40 bg-primary-soft text-primary"
+                        : "border-outline-variant/60 bg-surface-container-lowest text-on-surface-variant hover:text-on-surface",
+                    )}
+                  >
+                    <Icon name={unmask ? "visibility_off" : "visibility"} className="text-[16px]" />
+                    {unmask ? "마스킹 켜기" : "마스킹 해제"}
+                  </button>
+                ) : null}
               </div>
             </div>
             <div className="flex flex-col gap-gutter-sm lg:hidden">
