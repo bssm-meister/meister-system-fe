@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   getFixedScoreValue,
   getLookupTableOptions,
+  isStudentSubmittableArea,
   isVolunteerSubmissionItem,
   mapCriteriaAreas,
   summarizeRuleConfig,
@@ -51,6 +52,7 @@ export default function EvidenceSubmitDialog() {
   const criteria = useKeyedLoad(`${year}:${grade ?? ""}`, async () => {
     const tree = await criteriaApi.getTree({ year, grade });
     return mapCriteriaAreas(tree.areas as Array<Record<string, unknown>>)
+      .filter((area) => isStudentSubmittableArea(area.name))
       .map((area) => ({
         ...area,
         items: area.items.filter((entry) => !isVolunteerSubmissionItem(area.name, entry)),
