@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiGetEnvelope, apiPatch, apiPost } from "../client";
+import { apiDelete, apiDownloadBlob, apiGet, apiGetEnvelope, apiPatch, apiPost } from "../client";
 import type {
   AuthRole,
   DelegatedPermission,
@@ -81,6 +81,8 @@ export type AdminUsersQuery = PageQuery & {
   search?: string;
   grade?: number;
   class_no?: number;
+  /** 이름·아이디·이메일을 가리지 않고 받는다. 관리자만 쓸 수 있다. */
+  unmask?: boolean;
 };
 
 export type TeacherRoleUpdateInput = {
@@ -298,6 +300,8 @@ export const adminApi = {
     apiGet<SchoolClass[]>("/admin/neis/classes", query),
 
   // 진급 · 졸업
+  downloadPromotionRosterTemplate: () =>
+    apiDownloadBlob("/admin/promotions/roster-template"),
   uploadPromotionAssignments: (file: File, targetYear: number) => {
     const form = new FormData();
     form.append("file", file);

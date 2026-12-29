@@ -10,7 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
-import { adminApi, ApiError, fetchAllPages, type AuthRole, type PageMetadata } from "@/lib/api";
+import { adminApi, ApiError, fetchAllPages, useAuth, type AuthRole, type PageMetadata } from "@/lib/api";
 import type { AdminAccount } from "@/lib/api/endpoints/admin";
 import { cn } from "@/lib/cn";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
@@ -77,6 +77,8 @@ const cellClass = "px-gutter-sm py-gutter-sm whitespace-nowrap";
 
 export function UserDirectory() {
   const { open } = useDialog();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
   const begin = useLatestRequest();
   const { panelRef, scrollToPanel } = usePanelScroll();
 
@@ -88,6 +90,8 @@ export function UserDirectory() {
   const [gradeFilter, setGradeFilter] = useState("");
   const [classFilter, setClassFilter] = useState("");
   const [sortBy, setSortBy] = useState<SortBy>("default");
+  /** 서버는 이름·아이디·이메일의 일부를 가려서 준다. 관리자는 가리지 않은 값을 볼 수 있다. */
+  const [unmask, setUnmask] = useState(false);
   const [page, setPage] = useState(1);
   const [reloadCount, setReloadCount] = useState(0);
   const [result, setResult] = useState<LoadedUsers | null>(null);
@@ -95,7 +99,7 @@ export function UserDirectory() {
 
   /** 마지막 탭은 초대 코드라 계정 목록이 없다 */
   const userTab = userTabs.at(tab) ?? null;
-  const key = [tab, page, gradeFilter, classFilter, sortBy, search].join("|");
+  const key = [tab, page, gradeFilter, classFilter, sortBy, unmask, search].join("|");
 
   const load = useCallback(async () => {
     const isCurrent = begin();
@@ -105,6 +109,7 @@ export function UserDirectory() {
         role: userTab.role,
         is_deleted: userTab.isDeleted,
         search: search || undefined,
+        ...(isAdmin && unmask ? { unmask: true } : {}),
       };
       // 서버는 학년·반 필터와 정렬을 지원하지 않으므로, 이때는 모두 받아 화면에서 처리한다.
       if (gradeFilter || classFilter || sortBy !== "default") {
@@ -146,7 +151,7 @@ export function UserDirectory() {
       const error = err instanceof ApiError ? err.message : "사용자 목록을 불러오지 못했습니다.";
       setResult({ key, items: [], total: 0, totalPages: 1, error });
     }
-  }, [begin, classFilter, gradeFilter, key, page, search, sortBy, userTab]);
+  }, [begin, classFilter, gradeFilter, isAdmin, key, page, search, sortBy, unmask, userTab]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
@@ -314,6 +319,19 @@ export function UserDirectory() {
                   </option>
                 ))}
               </select>
+              {isAdmin ? (
+                <Button
+                  variant="secondary"
+                  size="compact"
+                  label="md"
+                  aria-pressed={unmask}
+                  onClick={() => setUnmask((prev) => !prev)}
+                  className="gap-gutter-xs aria-pressed:border-primary/40 aria-pressed:bg-primary-soft aria-pressed:text-primary"
+                >
+                  <Icon name={unmask ? "check" : "visibility"} className="text-[16px]" />
+                  개인정보 모두 보기
+                </Button>
+              ) : null}
             </div>
             {loaded?.error ? (
               <div

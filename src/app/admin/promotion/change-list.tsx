@@ -108,6 +108,20 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
     setError(null);
   }
 
+  async function downloadTemplate() {
+    setError(null);
+    try {
+      const url = URL.createObjectURL(await adminApi.downloadPromotionRosterTemplate());
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = "promotion_roster_template.xlsx";
+      anchor.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "반편성 양식을 내려받지 못했습니다.");
+    }
+  }
+
   async function handleUpload(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!rosterFile || isBusy) return;
@@ -281,7 +295,21 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
 
       {currentStep === 1 ? (
         <Card aria-label="반편성 명단" className="gap-gutter-md">
-          <CardHeader title={`${targetYear}학년도 반편성 명단 올리기`} />
+          <CardHeader title={`${targetYear}학년도 반편성 명단 올리기`}>
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => void downloadTemplate()}
+              className="gap-gutter-xs shrink-0"
+            >
+              <Icon name="download" className="text-[18px]" />
+              양식 받기
+            </Button>
+          </CardHeader>
+          <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+            학생고유번호, 학년, 반, 번호 열은 꼭 있어야 하고 학과 열은 없어도 됩니다. 포트폴리오
+            명렬표를 올리면 민감한 정보가 든 열은 읽지 않습니다.
+          </p>
           <form onSubmit={(e) => void handleUpload(e)} className="flex flex-col gap-gutter-md">
             <div className="flex flex-col gap-gutter-sm">
               <label htmlFor="roster-file" className="font-label text-label-md text-on-surface">

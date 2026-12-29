@@ -8,9 +8,12 @@ import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard } from "@/components/ui/list-card";
 import { ApiError, pointsApi, useAcademicYear } from "@/lib/api";
-import type { RuleView } from "@/lib/api/endpoints/points";
+import type { PointType, RuleView } from "@/lib/api/endpoints/points";
 import { cn } from "@/lib/cn";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
+
+const fieldClass =
+  "min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface";
 
 type Loaded = { year: number; rules: RuleView[]; error: string | null };
 
@@ -24,6 +27,9 @@ export function RuleList() {
   const { open } = useDialog();
   const begin = useLatestRequest();
   const [result, setResult] = useState<Loaded | null>(null);
+  const [typeFilter, setTypeFilter] = useState<"" | PointType>("");
+  const [includeInactive, setIncludeInactive] = useState(true);
+  const [query, setQuery] = useState("");
 
   const load = useCallback(async () => {
     const isCurrent = begin();
@@ -42,6 +48,18 @@ export function RuleList() {
   }, [load]);
 
   const loaded = result?.year === year ? result : null;
+  const keyword = query.trim().toLowerCase();
+  const visibleRules = (loaded?.rules ?? []).filter(
+    (rule) =>
+      (!typeFilter || rule.type === typeFilter) &&
+      (includeInactive || rule.is_active !== false) &&
+      (!keyword ||
+        [rule.code, rule.name, rule.related_area, rule.description]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase()
+          .includes(keyword)),
+  );
 
   function retry() {
     setResult(null);
@@ -94,6 +112,35 @@ export function RuleList() {
           규정 추가
         </Button>
       </CardHeader>
+      <div className="flex flex-wrap items-center gap-gutter-sm">
+        <select
+          aria-label="상점·벌점"
+          value={typeFilter}
+          onChange={(event) => setTypeFilter(event.target.value as "" | PointType)}
+          className={fieldClass}
+        >
+          <option value="">상점·벌점 모두</option>
+          <option value="MERIT">상점</option>
+          <option value="DEMERIT">벌점</option>
+        </select>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="코드·이름·분류 검색"
+          aria-label="생활규정 검색"
+          className={cn(fieldClass, "flex-1 min-w-0 lg:flex-none lg:w-56")}
+        />
+        <label className="inline-flex items-center gap-gutter-xs min-h-10 font-label text-label-md text-on-surface-variant cursor-pointer">
+          <input
+            type="checkbox"
+            checked={includeInactive}
+            onChange={(event) => setIncludeInactive(event.target.checked)}
+            className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+          />
+          사용 안 하는 규정 포함
+        </label>
+      </div>
       {!loaded ? (
         <EmptyCard>생활규정을 불러오는 중...</EmptyCard>
       ) : loaded.rules.length === 0 ? (
@@ -101,9 +148,11 @@ export function RuleList() {
           {year}학년도에 등록된 생활규정이 없습니다. 규정을 추가하면 상벌점을 줄 때 고를 수
           있습니다.
         </EmptyCard>
+      ) : visibleRules.length === 0 ? (
+        <EmptyCard>조건에 맞는 생활규정이 없습니다. 검색어나 필터를 바꿔 보세요.</EmptyCard>
       ) : (
         (["MERIT", "DEMERIT"] as const).map((type) => {
-          const rules = loaded.rules.filter((rule) => rule.type === type);
+          const rules = visibleRules.filter((rule) => rule.type === type);
           if (rules.length === 0) return null;
           return (
             <section key={type} className="flex flex-col gap-gutter-xs">
