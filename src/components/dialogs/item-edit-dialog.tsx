@@ -253,6 +253,18 @@ export default function ItemEditDialog() {
             <span className="font-label text-label-md text-on-surface-variant">
               배점 규칙 미리보기 (JSON · 읽기 전용)
             </span>
+            {scoringType === 6 ? (() => {
+              const dupErr = validateRuleConfigDraft(6, draft);
+              return dupErr ? (
+                <div
+                  role="alert"
+                  className="flex items-center gap-1.5 rounded-sm bg-warning-container/70 px-gutter-sm py-1.5 font-body text-body-sm text-on-warning-container"
+                >
+                  <Icon name="warning" className="text-[16px] shrink-0" />
+                  <span>{dupErr}</span>
+                </div>
+              ) : null;
+            })() : null}
             <pre className="rounded-md bg-surface-container-lowest border border-outline-variant/40 p-gutter-md font-mono text-mono-sm text-on-surface overflow-x-auto tabular-nums">
               {JSON.stringify(ruleConfig)}
             </pre>
