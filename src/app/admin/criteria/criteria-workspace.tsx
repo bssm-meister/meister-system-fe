@@ -69,6 +69,10 @@ export function CriteriaWorkspace() {
         return mapped[0]?.items[0]?.item_id ?? null;
       });
     } catch (err) {
+      setAreas([]);
+      setThresholds([]);
+      setSelectedAreaId(null);
+      setSelectedItemId(null);
       setError(err instanceof Error ? err.message : "평가 기준표를 불러오지 못했습니다.");
     } finally {
       setLoading(false);

@@ -194,8 +194,14 @@ export type VolunteerSummaryPage = {
 
 export const volunteerApi = {
   // 사전 계획서
-  listPlans: (query?: PageQuery & { status?: PlanStatus; student_id?: number; year?: number }) =>
-    apiGetEnvelope<VolunteerPlanList>("/volunteer/plans", query),
+  listPlans: (
+    query?: PageQuery & {
+      status?: PlanStatus;
+      student_id?: number;
+      year?: number;
+      scope?: "mine" | "all";
+    },
+  ) => apiGetEnvelope<VolunteerPlanList>("/volunteer/plans", query),
   getPlan: (planId: number) => apiGet<VolunteerPlanView>(`/volunteer/plans/${planId}`),
   createPlan: (body: FormData | Record<string, unknown>) =>
     apiPost<VolunteerPlanView>("/volunteer/plans", body),

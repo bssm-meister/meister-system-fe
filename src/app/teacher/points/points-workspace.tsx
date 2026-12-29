@@ -235,6 +235,7 @@ export function PointsWorkspace({ breadcrumbRoot }: { breadcrumbRoot?: string })
   }
 
   const rootLabel = breadcrumbRoot ?? (user?.role === "admin" ? "관리자" : "교사");
+  const isNonHomeroomTeacher = user?.role === "teacher" && !(user?.grade && user?.class_no);
   const caption =
     user?.name && user?.position && user?.grade && user?.class_no
       ? `${user.name} · ${user.position} ${user.grade}학년 ${user.class_no}반`
@@ -246,16 +247,18 @@ export function PointsWorkspace({ breadcrumbRoot }: { breadcrumbRoot?: string })
         <Breadcrumb items={[rootLabel, "상벌점 관리"]} />
         <div className="flex items-end lg:items-center justify-between gap-gutter-sm lg:gap-gutter-md">
           <PageTitle mobileCaption={caption}>상벌점 관리</PageTitle>
-          <Button
-            variant="secondary"
-            size="compact"
-            aria-pressed={mineOnly}
-            onClick={() => setMineOnly((value) => !value)}
-            className="shrink-0 gap-gutter-xs whitespace-nowrap max-lg:min-h-9 max-lg:rounded-sm max-lg:px-gutter-sm max-lg:text-label-md aria-pressed:border-primary/40 aria-pressed:bg-primary-soft aria-pressed:text-primary"
-          >
-            <Icon name="person" className="text-[16px] lg:text-[18px] text-primary" />
-            내가 부여한 내역만
-          </Button>
+          {!isNonHomeroomTeacher ? (
+            <Button
+              variant="secondary"
+              size="compact"
+              aria-pressed={mineOnly}
+              onClick={() => setMineOnly((value) => !value)}
+              className="shrink-0 gap-gutter-xs whitespace-nowrap max-lg:min-h-9 max-lg:rounded-sm max-lg:px-gutter-sm max-lg:text-label-md aria-pressed:border-primary/40 aria-pressed:bg-primary-soft aria-pressed:text-primary"
+            >
+              <Icon name="person" className="text-[16px] lg:text-[18px] text-primary" />
+              내가 부여한 내역만
+            </Button>
+          ) : null}
         </div>
       </div>
       {error ? (

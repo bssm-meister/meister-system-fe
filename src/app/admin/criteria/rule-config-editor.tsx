@@ -502,7 +502,7 @@ export function RuleConfigEditor({
                     aria-label={`백분위 ${idx + 1} 기준 (%)`}
                     min={0.01}
                     max={100}
-                    step="0.1"
+                    step="0.01"
                     value={row.cutoff}
                     onChange={(e) =>
                       patch({

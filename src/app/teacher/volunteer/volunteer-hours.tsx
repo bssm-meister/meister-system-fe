@@ -100,6 +100,7 @@ export function VolunteerHours() {
           volunteerApi.listPlans({
             year: year || undefined,
             status: "SUBMITTED",
+            scope,
             page: 1,
             size: 100,
           }),

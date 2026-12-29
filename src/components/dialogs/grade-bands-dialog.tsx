@@ -122,7 +122,8 @@ export default function GradeBandsDialog() {
   }, [loadThresholds]);
 
   async function handleDeleteThreshold(row: RowDraft) {
-    if (!window.confirm(`${activeYear}학년도 ${grade}학년 「${row.area_name}」 급간 설정을 삭제할까요?`)) {
+    const gradeLabel = grade === 0 ? "전체(누적)" : `${grade}학년`;
+    if (!window.confirm(`${activeYear}학년도 ${gradeLabel} 「${row.area_name}」 급간 설정을 삭제할까요?`)) {
       return;
     }
     setDeletingAreaId(row.area_id);
@@ -255,13 +256,18 @@ export default function GradeBandsDialog() {
           </div>
         ) : null}
         <fieldset disabled={isSubmitting} className="contents">
-          <div className="grid md:grid-cols-2 gap-gutter-sm">
+          <div className="flex flex-col gap-gutter-sm">
             <SegmentedControl
               label="학년 선택"
-              defaultIndex={Math.max(0, Math.min(2, grade - 1))}
+              defaultIndex={Math.max(0, Math.min(3, grade))}
               size="lg"
-              items={[{ label: "1학년" }, { label: "2학년" }, { label: "3학년" }]}
-              onChange={(index) => setGrade(index + 1)}
+              items={[
+                { label: "전체(누적)" },
+                { label: "1학년" },
+                { label: "2학년" },
+                { label: "3학년" },
+              ]}
+              onChange={(index) => setGrade(index)}
             />
             <SegmentedControl
               key={mode}
@@ -273,7 +279,7 @@ export default function GradeBandsDialog() {
             />
           </div>
 
-          <div className="bg-surface-container-lowest rounded-md border border-outline-variant/40 overflow-hidden">
+          <div className="bg-surface-container-lowest rounded-md border border-outline-variant/40 overflow-x-auto">
             {loading ? (
               <p className="p-gutter-lg text-center font-body text-body-sm text-on-surface-variant">
                 급간 정보를 불러오는 중...
@@ -283,7 +289,7 @@ export default function GradeBandsDialog() {
                 표시할 인증 영역이 없습니다.
               </p>
             ) : (
-              <table className="w-full border-collapse text-left">
+              <table className="w-full min-w-[540px] border-collapse text-left">
                 <thead className="bg-surface-container-low/70 border-b border-outline-variant/40">
                   <tr>
                     {columns.map((item) => (

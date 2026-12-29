@@ -351,10 +351,18 @@ export function validateRuleConfigDraft(
   if (scoringType === 6) {
     const active = draft.weightRows.filter((r) => r.key.trim() || r.weight.trim());
     const hasKeys = active.some((r) => r.key.trim().length > 0);
+    const seenKeys = new Set<string>();
     for (let i = 0; i < active.length; i += 1) {
       const r = active[i];
-      if (hasKeys && !r.key.trim()) {
+      const key = r.key.trim();
+      if (hasKeys && !key) {
         return `가중치 ${i + 1}의 항목명을 입력하세요.`;
+      }
+      if (key) {
+        if (seenKeys.has(key)) {
+          return `중복된 가중치 항목명이 있습니다: ${key}`;
+        }
+        seenKeys.add(key);
       }
       const w = parseFinite(r.weight);
       if (w === null || w < 0) {

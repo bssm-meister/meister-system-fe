@@ -76,9 +76,16 @@ export function SegmentedTabs({
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (!step) return;
     event.preventDefault();
-    const next = (selected + step + items.length) % items.length;
-    select(next);
-    listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+    const buttons = listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    const activeIndex = buttons
+      ? Array.from(buttons).indexOf(document.activeElement as HTMLButtonElement)
+      : -1;
+    const current = activeIndex >= 0 ? activeIndex : selected;
+    const next = (current + step + items.length) % items.length;
+    if (!items[next].dialog) {
+      select(next);
+    }
+    buttons?.[next]?.focus();
   }
 
   return (
