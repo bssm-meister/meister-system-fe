@@ -62,6 +62,8 @@ function AdminDashboardContent() {
 
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [classesLoading, setClassesLoading] = useState(true);
+  const [classesError, setClassesError] = useState<string | null>(null);
   const [logs, setLogs] = useState<AuditLogRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,6 +71,8 @@ function AdminDashboardContent() {
   const loadData = useCallback(async () => {
     setIsLoading(true);
     setError(null);
+    setClassesLoading(true);
+    setClassesError(null);
     try {
       const ov = await adminApi.overview({ year });
       setOverview(ov);
@@ -83,8 +87,17 @@ function AdminDashboardContent() {
     // 보조 데이터는 실패해도 대시보드 전체를 막지 않는다.
     void adminApi
       .neisClasses({ year })
-      .then((rows) => setClasses(Array.isArray(rows) ? rows : []))
-      .catch(() => setClasses([]));
+      .then((rows) => {
+        setClasses(Array.isArray(rows) ? rows : []);
+        setClassesError(null);
+      })
+      .catch((err) => {
+        setClasses([]);
+        setClassesError(
+          err instanceof ApiError ? err.message : "학급 현황을 불러오지 못했습니다.",
+        );
+      })
+      .finally(() => setClassesLoading(false));
 
     void apiGetEnvelope<AuditLogRow[]>("/admin/audit-logs", {
       page: 1,
@@ -288,19 +301,32 @@ function AdminDashboardContent() {
               일괄 등록
             </Link>
           </CardHeader>
-          <div className="flex flex-col gap-gutter-xs">
-            {gradeCounts.map(({ grade, classCount, studentCount }) => (
-              <div
-                key={grade}
-                className="rounded-sm bg-surface-container-low p-gutter-sm flex items-center justify-between gap-gutter-sm"
-              >
-                <span className="font-label text-label-lg text-on-surface">{grade}학년</span>
-                <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                  {classCount > 0 ? `${classCount}학급 · 등록 ${studentCount}명` : "조회 정보 없음"}
-                </span>
-              </div>
-            ))}
-          </div>
+          {classesError ? (
+            <div
+              role="alert"
+              className="rounded-sm bg-error-container p-gutter-sm font-body text-body-sm text-error"
+            >
+              {classesError}
+            </div>
+          ) : (
+            <div className="flex flex-col gap-gutter-xs">
+              {gradeCounts.map(({ grade, classCount, studentCount }) => (
+                <div
+                  key={grade}
+                  className="rounded-sm bg-surface-container-low p-gutter-sm flex items-center justify-between gap-gutter-sm"
+                >
+                  <span className="font-label text-label-lg text-on-surface">{grade}학년</span>
+                  <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                    {classesLoading
+                      ? "불러오는 중..."
+                      : classCount > 0
+                        ? `${classCount}학급 · 등록 ${studentCount}명`
+                        : "조회 정보 없음"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
           <div
             role="note"
             className="rounded-md bg-surface-container-low p-gutter-md flex items-start gap-gutter-sm mt-auto"
