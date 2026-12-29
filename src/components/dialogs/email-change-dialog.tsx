@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
-import { useDialog } from "@/components/dialogs/dialog-provider";
+import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, authApi, useAuth } from "@/lib/api";
@@ -15,15 +15,30 @@ function maskEmail(email: string): string {
   return `${local.slice(0, Math.min(4, local.length - 1))}***@${domain}`;
 }
 
+/** 인증번호 확인까지 마쳤지만 비밀번호가 틀려 돌아온 경우의 상태 */
+type EmailChangeData = { verified?: { email: string; token: string }; error?: string };
+
 export default function EmailChangeDialog() {
   const router = useRouter();
-  const { open } = useDialog();
+  const { open, close } = useDialog();
   const { user, logout } = useAuth();
+  const { verified: initialVerified, error: initialError } = useDialogData<EmailChangeData>({});
 
-  const [newEmail, setNewEmail] = useState("");
+  const [verified, setVerified] = useState(initialVerified);
+  const [newEmail, setNewEmail] = useState(initialVerified?.email ?? "");
   const [password, setPassword] = useState("");
   const [isSending, setIsSending] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialError ?? null);
+
+  async function changeEmail(email: string, currentPassword: string, token: string) {
+    await authApi.changeEmail({
+      new_email: email,
+      password: currentPassword,
+      email_change_token: token,
+    });
+    await logout();
+    router.replace("/login?emailChanged=1");
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,6 +61,22 @@ export default function EmailChangeDialog() {
     const capturedPassword = password;
     setIsSending(true);
     setErrorMessage(null);
+
+    if (verified?.email === trimmedEmail) {
+      try {
+        await changeEmail(trimmedEmail, capturedPassword, verified.token);
+        close();
+      } catch (err: unknown) {
+        // 확인해 둔 인증이 만료됐을 수도 있으므로 다음에는 인증번호부터 다시 받는다.
+        setVerified(undefined);
+        setErrorMessage(
+          err instanceof ApiError ? err.message : "이메일을 변경하지 못했습니다. 다시 시도해 주세요.",
+        );
+      } finally {
+        setIsSending(false);
+      }
+      return;
+    }
 
     try {
       const res = (await authApi.sendOtp({
@@ -70,18 +101,25 @@ export default function EmailChangeDialog() {
             code,
             purpose: "email_change",
           });
-          // BE는 모든 purpose에 대해 reset_token 필드로 1회성 토큰을 반환한다.
+          // 서버는 용도와 관계없이 reset_token 필드로 1회용 토큰을 준다.
           const emailChangeToken = verifyRes.reset_token ?? verifyRes.email_change_token;
           if (!emailChangeToken) {
-            throw new Error("이메일 변경 인증 토큰을 받지 못했습니다. 다시 인증해 주세요.");
+            throw new Error("인증을 확인하지 못했습니다. 인증번호를 다시 받아 주세요.");
           }
-          await authApi.changeEmail({
-            new_email: trimmedEmail,
-            password: capturedPassword,
-            email_change_token: emailChangeToken,
-          });
-          await logout();
-          router.replace("/login?emailChanged=1");
+          try {
+            await changeEmail(trimmedEmail, capturedPassword, emailChangeToken);
+          } catch (err: unknown) {
+            // 인증번호는 이미 쓰였다. 비밀번호만 다시 넣으면 되도록 첫 화면으로 돌아간다.
+            open("email-change", {
+              data: {
+                verified: { email: trimmedEmail, token: emailChangeToken },
+                error:
+                  err instanceof ApiError
+                    ? err.message
+                    : "이메일을 변경하지 못했습니다. 다시 시도해 주세요.",
+              } satisfies EmailChangeData,
+            });
+          }
         },
       });
     } catch (err: unknown) {
@@ -99,6 +137,7 @@ export default function EmailChangeDialog() {
     <DialogFrame
       labelledBy="email-change-title"
       describedBy="email-change-desc"
+      busy={isSending}
       className="max-w-[560px]"
     >
       <DialogHeader
@@ -176,7 +215,13 @@ export default function EmailChangeDialog() {
             className="gap-gutter-sm"
           >
             <Icon name="mail" className="text-[18px]" />
-            {isSending ? "발송 중..." : "인증번호 받기"}
+            {verified?.email === newEmail.trim().toLowerCase()
+              ? isSending
+                ? "변경 중..."
+                : "이메일 변경"
+              : isSending
+                ? "발송 중..."
+                : "인증번호 받기"}
           </Button>
         </DialogFooter>
       </form>
