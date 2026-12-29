@@ -82,6 +82,47 @@ export function toConnectedDraftRows(students: SourceRosterStudent[]): Connected
   }));
 }
 
+/** 다음 학년도 칸이나 처리 구분을 채운 행인지 */
+export function hasNextAssignment(row: ConnectedDraftRow): boolean {
+  return (
+    row.action !== "" ||
+    row.next_grade.trim() !== "" ||
+    row.next_class.trim() !== "" ||
+    row.next_number.trim() !== ""
+  );
+}
+
+/** 저장해 두어야 할 행. 직접 추가한 행은 비어 있어도 남긴다. */
+export function pickEditedRows(rows: ConnectedDraftRow[]): ConnectedDraftRow[] {
+  return rows.filter((row) => row.student_id === null || hasNextAssignment(row));
+}
+
+/**
+ * 방금 받은 명단에 입력해 둔 내용을 얹는다. 현재 학년·반·번호는 명단의 값을 쓰고,
+ * 명단에서 빠진 학생의 입력은 버린다.
+ */
+export function mergeDraftRows(
+  roster: ConnectedDraftRow[],
+  edited: ConnectedDraftRow[],
+): ConnectedDraftRow[] {
+  const byKey = new Map(edited.map((row) => [row.key, row]));
+  return [
+    ...roster.map((row) => {
+      const saved = byKey.get(row.key);
+      return saved
+        ? {
+            ...row,
+            next_grade: saved.next_grade,
+            next_class: saved.next_class,
+            next_number: saved.next_number,
+            action: saved.action,
+          }
+        : row;
+    }),
+    ...edited.filter((row) => row.student_id === null),
+  ];
+}
+
 export function applyDefaultPromotions(rows: ConnectedDraftRow[]): ConnectedDraftRow[] {
   return rows.map((row) => {
     if (
