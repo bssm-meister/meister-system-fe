@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { cn } from "@/lib/cn";
+import { useRevealAlerts } from "@/lib/hooks/use-reveal-alerts";
 import { Icon } from "@/components/ui/icon";
 import { DialogCloseButton, DialogFrameContext } from "./dialog-button";
 import { useDialog } from "./dialog-provider";
@@ -48,6 +49,8 @@ function useModalDialog({
       event.clientY > rect.bottom
     );
   };
+
+  useRevealAlerts(ref);
 
   return {
     ref,

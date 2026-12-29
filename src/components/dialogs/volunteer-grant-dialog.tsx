@@ -368,7 +368,9 @@ export default function VolunteerGrantDialog() {
             <Icon name="check_circle" className="text-[18px]" />
             {isSubmitting
               ? "등록 중..."
-              : `${students.length > 1 ? `${students.length}명 ` : ""}${isDiscipline ? "징계 봉사 등록" : "봉사시간 부여"}`}
+              : students.length === 0
+                ? "학생을 골라 주세요"
+                : `${students.length > 1 ? `${students.length}명 ` : ""}${isDiscipline ? "징계 봉사 등록" : "봉사시간 부여"}`}
           </Button>
         </DialogFooter>
       </form>

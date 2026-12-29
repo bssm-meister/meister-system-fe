@@ -10,6 +10,7 @@ import { planPeriod } from "@/app/student/volunteer/volunteer-activity";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
+import { FieldError, useFieldProblem } from "@/components/ui/field-error";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -31,7 +32,7 @@ const ASSISTANT_LABELS: Record<AssistantType, string> = {
 };
 
 const fieldClass =
-  "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";
+  "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-error";
 
 export default function VolunteerApplyDialog() {
   const data = useDialogData<VolunteerApplyDialogData>({});
@@ -64,6 +65,9 @@ export default function VolunteerApplyDialog() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDone, setIsDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const field = useFieldProblem();
+  // 도우미 구분 칸이 나타나면 기관명은 다음 줄로 내려간다.
+  const orgId = category === "ASSISTANT" && mode === "record" ? "vol-org-assistant" : "vol-org";
 
   function handleLocationChange(next: VolunteerLocationType) {
     setLocationType(next);
@@ -86,18 +90,40 @@ export default function VolunteerApplyDialog() {
     const trimmedTitle = title.trim();
     const trimmedOrg = organization.trim();
     const trimmedContent = content.trim();
-    const problem =
-      !trimmedTitle || !trimmedOrg || !trimmedContent
-        ? "활동명, 기관명, 활동 내용을 모두 입력해 주세요."
-        : mode === "plan" && endDate < activityDate
-          ? "종료일은 시작일과 같거나 그 뒤여야 합니다."
-          : mode === "record" && !planId && !confirmationNumber.trim()
-            ? "확인번호를 입력하거나 승인된 사전 계획서를 선택해 주세요."
-            : mode === "record" && !file
-              ? "봉사활동 확인서 파일을 올려 주세요."
-              : uploadSizeError(file);
-    if (problem) {
-      setError(problem);
+    const sizeError = uploadSizeError(file);
+    if (!trimmedTitle) {
+      field.report({ id: "vol-name", message: "활동명을 입력해 주세요." });
+      return;
+    }
+    if (!trimmedOrg) {
+      field.report({ id: orgId, message: "기관명을 입력해 주세요." });
+      return;
+    }
+    if (mode === "plan" && endDate < activityDate) {
+      field.report({
+        id: "vol-end-date",
+        message: "종료일은 시작일과 같거나 그 뒤여야 합니다.",
+      });
+      return;
+    }
+    if (mode === "record" && !planId && !confirmationNumber.trim()) {
+      field.report({
+        id: "vol-confirm-no",
+        message:
+          "확인번호를 적거나 승인된 사전 계획서를 골라 주세요. 둘 중 하나는 꼭 있어야 합니다.",
+      });
+      return;
+    }
+    if (!trimmedContent) {
+      field.report({ id: "vol-content", message: "활동 내용을 입력해 주세요." });
+      return;
+    }
+    if (mode === "record" && !file) {
+      field.report({ id: "vol-file", message: "봉사활동 확인서 파일을 골라 주세요." });
+      return;
+    }
+    if (sizeError) {
+      field.report({ id: "vol-file", message: sizeError });
       return;
     }
 
@@ -166,6 +192,7 @@ export default function VolunteerApplyDialog() {
       <form
         aria-busy={isSubmitting}
         onSubmit={handleSubmit}
+        onChange={field.clear}
         className="flex flex-col gap-gutter-md"
       >
         {error ? (
@@ -184,6 +211,7 @@ export default function VolunteerApplyDialog() {
             items={[{ label: "봉사활동 신청" }, { label: "사전 계획서" }]}
             onChange={(index) => {
               setMode(index === 1 ? "plan" : "record");
+              field.clear();
               setError(null);
             }}
           />
@@ -199,7 +227,9 @@ export default function VolunteerApplyDialog() {
               onChange={(event) => setTitle(event.target.value)}
               placeholder="예: 지역 아동센터 코딩 교육 멘토링"
               className={fieldClass}
+              {...field.invalidProps("vol-name")}
             />
+            <FieldError problem={field.problem} id="vol-name" />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
             <div className="flex flex-col gap-gutter-xs">
@@ -268,7 +298,9 @@ export default function VolunteerApplyDialog() {
                   onChange={(event) => setOrganization(event.target.value)}
                   placeholder="예: 부산강서지역아동센터"
                   className={fieldClass}
+                  {...field.invalidProps("vol-org")}
                 />
+                <FieldError problem={field.problem} id="vol-org" />
               </div>
             )}
           </div>
@@ -285,7 +317,9 @@ export default function VolunteerApplyDialog() {
                 onChange={(event) => setOrganization(event.target.value)}
                 placeholder="예: 부산소프트웨어마이스터고"
                 className={fieldClass}
+                {...field.invalidProps("vol-org-assistant")}
               />
+              <FieldError problem={field.problem} id="vol-org-assistant" />
             </div>
           ) : null}
           <div className={mode === "plan" ? "grid grid-cols-2 md:grid-cols-3 gap-gutter-md" : "grid grid-cols-2 gap-gutter-md"}>
@@ -315,7 +349,9 @@ export default function VolunteerApplyDialog() {
                   value={endDate}
                   onChange={(event) => setEndDate(event.target.value)}
                   className={`${fieldClass} tabular-nums`}
+                  {...field.invalidProps("vol-end-date")}
                 />
+                <FieldError problem={field.problem} id="vol-end-date" />
               </div>
             ) : null}
             <div className="flex flex-col gap-gutter-xs">
@@ -340,7 +376,7 @@ export default function VolunteerApplyDialog() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
               <div className="flex flex-col gap-gutter-xs">
                 <label htmlFor="vol-confirm-no" className="font-label text-label-md text-on-surface">
-                  확인번호 (1365·VMS 등)
+                  확인번호 (1365·VMS 등, 계획서가 없으면 필수)
                 </label>
                 <input
                   id="vol-confirm-no"
@@ -349,11 +385,13 @@ export default function VolunteerApplyDialog() {
                   onChange={(event) => setConfirmationNumber(event.target.value)}
                   placeholder="없으면 사전 계획서를 선택하세요"
                   className={`${fieldClass} tabular-nums`}
+                  {...field.invalidProps("vol-confirm-no")}
                 />
+                <FieldError problem={field.problem} id="vol-confirm-no" />
               </div>
               <div className="flex flex-col gap-gutter-xs">
                 <label htmlFor="vol-plan-id" className="font-label text-label-md text-on-surface">
-                  승인된 사전 계획서
+                  승인된 사전 계획서 (확인번호가 없으면 필수)
                 </label>
                 <select
                   id="vol-plan-id"
@@ -395,8 +433,10 @@ export default function VolunteerApplyDialog() {
                   ? "무엇을 할 계획인지 구체적으로 적어 주세요"
                   : "어떤 활동을 했는지 구체적으로 적어 주세요"
               }
-              className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-none"
+              className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-error resize-none"
+              {...field.invalidProps("vol-content")}
             />
+            <FieldError problem={field.problem} id="vol-content" />
           </div>
           <div className="flex flex-wrap items-center gap-gutter-md">
             <label className="inline-flex items-center gap-gutter-xs font-body text-body-sm text-on-surface cursor-pointer">
@@ -443,7 +483,9 @@ export default function VolunteerApplyDialog() {
                 onChange={setFile}
                 placeholder="파일을 선택하세요"
                 hint={uploadHint}
+                errorId={field.errorIdOf("vol-file")}
               />
+              <FieldError problem={field.problem} id="vol-file" />
             </div>
           </div>
           {criteria ? (

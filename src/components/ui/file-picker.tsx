@@ -13,6 +13,8 @@ type FilePickerProps = {
   hint?: string;
   disabled?: boolean;
   surface?: "low" | "lowest";
+  /** 잘못된 까닭을 적은 요소의 id. 넘기면 잘못된 칸으로 표시한다. */
+  errorId?: string;
 };
 
 function formatFileSize(bytes: number): string {
@@ -31,6 +33,7 @@ export function FilePicker({
   hint,
   disabled = false,
   surface = "low",
+  errorId,
 }: FilePickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const isSpreadsheet = accept?.toLowerCase().includes(".xlsx") ?? false;
@@ -52,6 +55,7 @@ export function FilePicker({
         disabled
           ? "opacity-50 cursor-not-allowed"
           : "focus-within:ring-2 focus-within:ring-primary/30",
+        errorId && "ring-1 ring-error",
       )}
     >
       <label
@@ -66,6 +70,8 @@ export function FilePicker({
           type="file"
           accept={accept}
           disabled={disabled}
+          aria-invalid={errorId ? true : undefined}
+          aria-describedby={errorId}
           // 비워 두어야 같은 파일을 고쳐서 다시 골라도 change가 일어난다.
           onClick={(event) => {
             event.currentTarget.value = "";
