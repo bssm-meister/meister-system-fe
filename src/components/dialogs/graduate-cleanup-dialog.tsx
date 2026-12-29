@@ -1,108 +1,124 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
-import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
-import { adminApi, ApiError, todayKstIso } from "@/lib/api";
+import { adminApi, ApiError, fetchAllPages, todayKstIso } from "@/lib/api";
 import type { Graduate } from "@/lib/api/endpoints/admin";
+import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 
 type PurgeResult = {
-  dry_run?: boolean;
   expired_students?: number;
   deleted_files?: number;
 };
 
-export type GraduateCleanupDialogData = {
-  onSaved?: () => void;
+/** 어떤 기준일로 확인한 결과인지 함께 둔다. 삭제는 이 기준일로만 한다. */
+type CleanupPreview = {
+  cutoff: string;
+  /** 삭제 대상 수. 서버가 알려 주지 않으면 null이고 삭제할 수 없다. */
+  count: number | null;
+  graduates: Graduate[];
 };
 
-export default function GraduateCleanupDialog() {
-  const data = useDialogData<GraduateCleanupDialogData>({});
+async function loadExpiredGraduates(cutoff: string): Promise<Graduate[]> {
+  const { items } = await fetchAllPages(
+    async (page, size) => {
+      const res = await adminApi.graduates({ page, size });
+      return {
+        items: res.data ?? [],
+        total: res.metadata?.total_elements as number | undefined,
+      };
+    },
+    { key: (graduate) => graduate.student_id },
+  );
+  return items.filter((graduate) => graduate.retention_until.slice(0, 10) <= cutoff);
+}
 
-  const [graduates, setGraduates] = useState<Graduate[]>([]);
-  const [cutoffDate, setCutoffDate] = useState<string>(todayKstIso());
-  const [preview, setPreview] = useState<PurgeResult | null>(null);
-  const [result, setResult] = useState<PurgeResult | null>(null);
+export default function GraduateCleanupDialog() {
+  const begin = useLatestRequest();
+  const [cutoffDate, setCutoffDate] = useState(() => todayKstIso());
+  const [preview, setPreview] = useState<CleanupPreview | null>(null);
+  const [purged, setPurged] = useState<PurgeResult | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isExecuting, setIsExecuting] = useState(false);
+  const [isChecking, setIsChecking] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const loadPreview = useCallback(async (targetCutoff: string) => {
-    setIsLoading(true);
-    setError(null);
-    try {
-      const [gradRes, dryRunRes] = await Promise.all([
-        adminApi.graduates({ page: 1, size: 10 }),
-        adminApi.graduatesPurge({
-          dry_run: true,
-          cutoff_date: targetCutoff || null,
-        }),
-      ]);
-      setGraduates(Array.isArray(gradRes.data) ? gradRes.data : []);
-      setPreview(dryRunRes as PurgeResult);
-    } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "만료 대상 졸업생 목록을 조회하지 못했습니다.",
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  }, []);
+  const check = useCallback(
+    async (cutoff: string) => {
+      const isCurrent = begin();
+      setIsChecking(true);
+      setError(null);
+      try {
+        const [graduates, dryRun] = await Promise.all([
+          loadExpiredGraduates(cutoff),
+          adminApi.graduatesPurge({ dry_run: true, cutoff_date: cutoff }) as Promise<PurgeResult>,
+        ]);
+        if (isCurrent()) {
+          setPreview({ cutoff, count: dryRun.expired_students ?? null, graduates });
+        }
+      } catch (err) {
+        if (!isCurrent()) return;
+        setError(err instanceof ApiError ? err.message : "삭제 대상을 확인하지 못했습니다.");
+      } finally {
+        if (isCurrent()) setIsChecking(false);
+      }
+    },
+    [begin],
+  );
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      void loadPreview(todayKstIso());
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [loadPreview]);
+    void Promise.resolve().then(() => check(todayKstIso()));
+  }, [check]);
 
-  async function handleExecute(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (isExecuting || !confirmed) return;
-    setIsExecuting(true);
+  /** 기준일이 바뀌면 확인한 결과와 진행 중인 확인을 모두 버린다. 보지 않은 대상을 지우면 안 된다. */
+  function changeCutoff(next: string) {
+    begin();
+    setCutoffDate(next);
+    setIsChecking(false);
+    setPreview(null);
+    setConfirmed(false);
     setError(null);
-    try {
-      const purgeRes = (await adminApi.graduatesPurge({
-        dry_run: false,
-        cutoff_date: cutoffDate || null,
-      })) as PurgeResult;
-      setResult(purgeRes);
-      data.onSaved?.();
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "만료 졸업생 영구 삭제 중 오류가 발생했습니다.",
-      );
-    } finally {
-      setIsExecuting(false);
-    }
   }
 
-  const expiredCount = preview?.expired_students ?? 0;
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSubmitting || !preview || !confirmed) return;
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      const result = (await adminApi.graduatesPurge({
+        dry_run: false,
+        cutoff_date: preview.cutoff,
+      })) as PurgeResult;
+      setPurged(result);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "졸업생 정보를 삭제하지 못했습니다.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   return (
     <DialogFrame
       labelledBy="grad-cleanup-title"
       describedBy="grad-cleanup-desc"
       role="alertdialog"
+      busy={isSubmitting}
       className="max-w-[580px]"
     >
       <DialogHeader
         titleId="grad-cleanup-title"
-        title={result ? "영구 파기 완료" : "졸업생 보관 만료 정리"}
+        title={purged ? "영구 삭제했습니다" : "졸업생 보관·정리"}
         descriptionId="grad-cleanup-desc"
         description={
-          result
-            ? "보관 기한이 지난 졸업생 개인정보와 첨부파일이 영구 삭제되었습니다"
-            : "보관 기한이 지난 졸업생 계정과 증빙 자료를 즉시 영구 삭제합니다"
+          purged
+            ? "보관 기한이 지난 졸업생의 정보와 첨부파일을 지웠습니다"
+            : "보관 기한이 지난 졸업생의 정보와 증빙 자료를 영구 삭제합니다"
         }
-        icon={result ? "check_circle" : "warning"}
-        tone={result ? "success" : "error"}
+        icon={purged ? "check_circle" : "warning"}
+        tone={purged ? "success" : "error"}
       />
       {error ? (
         <div
@@ -114,116 +130,106 @@ export default function GraduateCleanupDialog() {
         </div>
       ) : null}
 
-      {result ? (
-        <div className="flex flex-col gap-gutter-md">
-          <div className="grid grid-cols-2 gap-gutter-sm rounded-md bg-surface-container-lowest border border-outline-variant/40 p-gutter-md">
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-on-surface-variant">
-                영구 파기 학생
-              </span>
-              <span className="font-title text-title-lg text-on-surface tabular-nums">
-                {result.expired_students ?? 0}명
-              </span>
-            </div>
-            <div className="flex flex-col gap-gutter-xs pl-gutter-sm border-l border-outline-variant/40">
-              <span className="font-label text-label-md text-on-surface-variant">
-                삭제된 첨부파일
-              </span>
-              <span className="font-title text-title-lg text-on-surface tabular-nums">
-                {result.deleted_files ?? 0}개
-              </span>
-            </div>
-          </div>
+      {purged ? (
+        <>
+          <p role="status" className="font-body text-body-md text-on-surface tabular-nums">
+            {[
+              purged.expired_students !== undefined ? `졸업생 ${purged.expired_students}명` : null,
+              purged.deleted_files !== undefined ? `첨부파일 ${purged.deleted_files}개` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "삭제한 개수는 감사 로그에서 확인하세요."}
+          </p>
           <DialogFooter>
             <Button variant="primary" size="md" pill closesDialog>
               확인
             </Button>
           </DialogFooter>
-        </div>
+        </>
       ) : (
         <form
-          aria-busy={isLoading || isExecuting}
-          onSubmit={(e) => void handleExecute(e)}
+          aria-busy={isChecking || isSubmitting}
+          onSubmit={(e) => void handleSubmit(e)}
           className="flex flex-col gap-gutter-md"
         >
-          <div className="flex items-end gap-gutter-sm">
-            <div className="flex-1 flex flex-col gap-gutter-xs">
+          <fieldset disabled={isSubmitting} className="contents">
+            <div className="flex flex-col gap-gutter-xs">
               <label htmlFor="grad-cutoff" className="font-label text-label-md text-on-surface">
-                만료 판정 기준일 (미래 날짜 불가)
+                보관 만료 기준일 (오늘까지)
               </label>
               <input
                 id="grad-cutoff"
                 type="date"
+                required
                 max={todayKstIso()}
                 value={cutoffDate}
-                onChange={(e) => {
-                  setCutoffDate(e.target.value);
-                  setConfirmed(false);
-                }}
-                className="w-full min-h-10 px-gutter-md py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                onChange={(e) => changeCutoff(e.target.value)}
+                className="w-full min-h-11 px-gutter-md py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
             </div>
-            <Button
-              variant="secondary"
-              size="compact"
-              onClick={() => void loadPreview(cutoffDate)}
-              disabled={isLoading || isExecuting}
-            >
-              대상 재조회
-            </Button>
-          </div>
-          <div className="rounded-md bg-primary-soft text-on-primary-soft px-gutter-md py-gutter-sm flex items-center gap-gutter-sm">
-            <Icon name="inventory_2" className="text-[20px] text-primary shrink-0" />
-            <span className="font-title text-title-md tabular-nums">
-              {isLoading
-                ? "파기 대상 시뮬레이션 중..."
-                : `즉시 영구 삭제 대상 학생 ${expiredCount}명`}
-            </span>
-          </div>
-          {graduates.length > 0 ? (
-            <div className="rounded-md bg-surface-container-lowest border border-outline-variant/40 divide-y divide-outline-variant/30 max-h-48 overflow-y-auto">
-              {graduates.map((grad) => (
-                <div
-                  key={grad.student_id}
-                  className="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md"
-                >
-                  <div className="flex flex-col min-w-0">
-                    <span className="font-label text-label-lg text-on-surface truncate">
-                      {grad.name} (#{grad.student_id})
+
+            {isChecking ? (
+              <p
+                role="status"
+                className="rounded-md bg-surface-container-low p-gutter-md font-body text-body-sm text-on-surface-variant"
+              >
+                삭제 대상을 확인하는 중...
+              </p>
+            ) : !preview ? (
+              <Button
+                variant="secondary"
+                size="compact"
+                disabled={!cutoffDate || cutoffDate > todayKstIso()}
+                onClick={() => void check(cutoffDate)}
+              >
+                삭제 대상 확인
+              </Button>
+            ) : (
+              <>
+                <p className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm font-title text-title-md text-on-surface tabular-nums">
+                  {preview.count === null
+                    ? "삭제 대상 수를 확인하지 못해 삭제할 수 없습니다."
+                    : preview.count === 0
+                      ? `${preview.cutoff}까지 보관 기한이 끝난 졸업생이 없습니다.`
+                      : `${preview.cutoff}까지 보관 기한이 끝난 졸업생 ${preview.count}명`}
+                </p>
+                {preview.graduates.length > 0 ? (
+                  <ul className="rounded-md bg-surface-container-lowest border border-outline-variant/40 divide-y divide-outline-variant/30 max-h-48 overflow-y-auto">
+                    {preview.graduates.map((graduate) => (
+                      <li
+                        key={graduate.student_id}
+                        className="px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-x-gutter-md font-label text-label-md text-on-surface-variant tabular-nums"
+                      >
+                        <span className="text-label-lg text-on-surface">{graduate.name}</span>
+                        {graduate.graduated_at ? `졸업 ${graduate.graduated_at.slice(0, 10)} · ` : ""}
+                        보관 만료 {graduate.retention_until.slice(0, 10)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {preview.count !== null && preview.count !== preview.graduates.length ? (
+                  <p role="alert" className="font-body text-body-sm text-error text-pretty">
+                    삭제 대상은 {preview.count}명인데 명단에는 {preview.graduates.length}명이 보입니다.
+                    확인한 뒤 진행하세요.
+                  </p>
+                ) : null}
+                {preview.count ? (
+                  <label className="rounded-md bg-error-container/60 px-gutter-md py-gutter-sm flex items-start gap-gutter-sm cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      onChange={(e) => setConfirmed(e.target.checked)}
+                      className="mt-1 rounded-xs border-outline-variant text-error focus:ring-error"
+                    />
+                    <span className="font-body text-body-md text-on-surface text-pretty">
+                      {preview.cutoff}까지 보관 기한이 끝난 졸업생 {preview.count}명의 정보와 첨부파일을
+                      영구 삭제하며, 되돌릴 수 없음을 확인했습니다.
                     </span>
-                    <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                      졸업 {grad.graduated_at ?? "—"} · 보관 만료 {grad.retention_until}
-                    </span>
-                  </div>
-                  <Badge tone={grad.is_retention_expired ? "error" : "pending"} size="sm">
-                    {grad.is_retention_expired ? "만료됨" : "보관중"}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          ) : !isLoading ? (
-            <p className="font-body text-body-sm text-on-surface-variant">
-              조회된 졸업생 보관 목록이 없습니다.
-            </p>
-          ) : null}
-          <div className="rounded-md bg-error-container/70 text-error px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
-            <Icon name="warning" className="text-[18px] shrink-0 mt-0.5" />
-            <p className="font-body text-body-sm text-pretty">
-              <strong>실행 시 즉시 영구 삭제</strong>되며 별도 유예 기간 없이 복구할 수 없습니다.
-              (개인정보 및 증빙 파일 완전 파기, 감사 로그 자동 기록)
-            </p>
-          </div>
-          <label className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-              className="rounded border-outline-variant text-error focus:ring-error"
-            />
-            <span className="font-body text-body-md text-on-surface">
-              즉시 영구 삭제되며 복구할 수 없음을 확인했습니다.
-            </span>
-          </label>
+                  </label>
+                ) : null}
+              </>
+            )}
+          </fieldset>
           <DialogFooter>
             <Button variant="text" size="compact" pill closesDialog>
               취소
@@ -233,11 +239,11 @@ export default function GraduateCleanupDialog() {
               size="md"
               pill
               type="submit"
-              disabled={!confirmed || isLoading || isExecuting || expiredCount === 0}
+              disabled={!preview?.count || !confirmed || isSubmitting}
               className="gap-gutter-sm"
             >
               <Icon name="delete_forever" className="text-[18px]" />
-              {isExecuting ? "영구 삭제 중..." : "즉시 영구 삭제"}
+              {isSubmitting ? "삭제 중..." : "영구 삭제"}
             </Button>
           </DialogFooter>
         </form>
