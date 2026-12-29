@@ -48,19 +48,31 @@ export function filterStudentOptions<
   filter: {
     grade?: number | null;
     classNo?: number | null;
+    grades?: number[];
+    classNos?: number[];
     /** 순벌점이 이 점수 이상인 학생만. 0이면 거르지 않는다. */
     minDemerit?: number;
     query?: string;
   },
 ): T[] {
-  const grade = filter.grade ?? null;
-  const classNo = filter.classNo ?? null;
+  const grades =
+    filter.grades ?? (filter.grade !== null && filter.grade !== undefined ? [filter.grade] : []);
+  const classNos =
+    filter.classNos ??
+    (filter.classNo !== null && filter.classNo !== undefined ? [filter.classNo] : []);
   const minDemerit = filter.minDemerit ?? 0;
   const keyword = (filter.query ?? "").trim().toLowerCase();
 
   return students.filter((student) => {
-    if (grade !== null && student.grade !== grade) return false;
-    if (classNo !== null && student.class_no !== classNo) return false;
+    if (grades.length > 0 && (student.grade === undefined || !grades.includes(student.grade))) {
+      return false;
+    }
+    if (
+      classNos.length > 0 &&
+      (student.class_no === undefined || !classNos.includes(student.class_no))
+    ) {
+      return false;
+    }
     if (minDemerit > 0 && (student.net_demerit ?? 0) < minDemerit) return false;
     if (!keyword) return true;
     const classTag =
@@ -116,19 +128,22 @@ export function filterAndSortRoster<
   params: {
     grade?: number | null;
     classNo?: number | null;
+    grades?: number[];
+    classNos?: number[];
     certStatus?: string;
     query?: string;
     sortBy?: StudentSortBy;
   },
 ): T[] {
-  const grade = params.grade ?? null;
-  const classNo = params.classNo ?? null;
+  const grades = params.grades ?? (params.grade !== null && params.grade !== undefined ? [params.grade] : []);
+  const classNos =
+    params.classNos ?? (params.classNo !== null && params.classNo !== undefined ? [params.classNo] : []);
   const certStatus = params.certStatus ?? "";
   const keyword = (params.query ?? "").trim().toLowerCase();
 
   const filtered = students.filter((student) => {
-    if (grade !== null && student.grade !== grade) return false;
-    if (classNo !== null && student.class_no !== classNo) return false;
+    if (grades.length > 0 && !grades.includes(student.grade)) return false;
+    if (classNos.length > 0 && !classNos.includes(student.class_no)) return false;
     if (certStatus && student.cert_status !== certStatus) return false;
     if (!keyword) return true;
     const code = formatStudentCode(student.grade, student.class_no, student.number);
