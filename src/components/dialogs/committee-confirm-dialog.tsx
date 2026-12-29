@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatScore } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
+import { SubmissionAttachments } from "@/app/teacher/evidence/submission-attachments";
 import { checkScore, SCORE_LIMIT, useMaxScores } from "@/app/teacher/evidence/scores";
 import {
   isPending,
@@ -64,6 +65,8 @@ function ConfirmDialog({ submissionIds, onDone }: CommitteeConfirmData) {
   const [selectedIds, setSelectedIds] = useState<number[]>(submissionIds);
   /** 입력한 점수. 없으면 이미 매겨진 점수를 쓰고, 그것도 없으면 비워 둔다. */
   const [scores, setScores] = useState<Record<number, string>>({});
+  /** 내용을 펼쳐 놓은 증빙 */
+  const [openId, setOpenId] = useState<number | null>(null);
   const [passed, setPassed] = useState(true);
   const [comment, setComment] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -228,7 +231,7 @@ function ConfirmDialog({ submissionIds, onDone }: CommitteeConfirmData) {
                   />
                   전체 선택 ({selectedRows.length} / {rows.length}건)
                 </label>
-                <ul className="max-h-64 overflow-y-auto divide-y divide-outline-variant/30">
+                <ul className="max-h-[max(16rem,45dvh)] overflow-y-auto divide-y divide-outline-variant/30">
                   {rows.map((row) => {
                     const max = maxScores.ofName(row.area_name, row.item_name);
                     const label = `${row.student_name} ${submissionTitle(row)}`;
@@ -236,9 +239,9 @@ function ConfirmDialog({ submissionIds, onDone }: CommitteeConfirmData) {
                     return (
                       <li
                         key={row.submission_id}
-                        className="flex items-center gap-gutter-sm px-gutter-md py-gutter-xs"
+                        className="flex flex-wrap items-center gap-x-gutter-sm px-gutter-md py-gutter-xs"
                       >
-                        <label className="flex-1 min-w-0 flex items-center gap-gutter-sm min-h-10 cursor-pointer">
+                        <label className="flex-1 min-w-0 max-md:basis-full flex items-center gap-gutter-sm min-h-10 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={checked}
@@ -255,6 +258,19 @@ function ConfirmDialog({ submissionIds, onDone }: CommitteeConfirmData) {
                             </span>
                           </span>
                         </label>
+                        <Button
+                          variant="text"
+                          size="compact"
+                          label="md"
+                          aria-expanded={openId === row.submission_id}
+                          aria-label={`${openId === row.submission_id ? "내용 닫기" : "내용 보기"}, ${label}`}
+                          onClick={() =>
+                            setOpenId((id) => (id === row.submission_id ? null : row.submission_id))
+                          }
+                          className="shrink-0 px-gutter-sm max-md:ml-auto"
+                        >
+                          {openId === row.submission_id ? "내용 닫기" : "내용 보기"}
+                        </Button>
                         {stage === "confirm" ? (
                           <input
                             type="number"
@@ -271,13 +287,14 @@ function ConfirmDialog({ submissionIds, onDone }: CommitteeConfirmData) {
                               if (value && !checked) toggle(row.submission_id);
                             }}
                             aria-label={`${label} 확정 점수`}
-                            className="w-20 min-h-10 shrink-0 px-gutter-sm rounded-sm border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-right tabular-nums"
+                            className="w-20 min-h-10 max-lg:min-h-11 shrink-0 px-gutter-sm rounded-sm border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-right tabular-nums"
                           />
                         ) : (
                           <span className="font-title text-title-md text-on-surface tabular-nums shrink-0">
                             {formatScore(row.granted_score)}
                           </span>
                         )}
+                        {openId === row.submission_id ? <SubmissionContent row={row} /> : null}
                       </li>
                     );
                   })}
@@ -360,5 +377,35 @@ function ConfirmDialog({ submissionIds, onDone }: CommitteeConfirmData) {
         </DialogFooter>
       </form>
     </DialogFrame>
+  );
+}
+
+/** 점수를 확정하기 전에 확인할 학생의 설명과 첨부파일 */
+function SubmissionContent({ row }: { row: SubmissionItem }) {
+  const { data, error, isLoading, reload } = useKeyedLoad(
+    `submission:${row.submission_id}:${row.version}`,
+    () => submissionsApi.detail(row.submission_id),
+  );
+
+  return (
+    <div className="basis-full my-gutter-xs p-gutter-md rounded-md bg-surface-container-low flex flex-col gap-gutter-sm">
+      {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
+      {isLoading ? (
+        <p role="status" className="font-body text-body-sm text-on-surface-variant">
+          설명과 첨부파일을 불러오는 중...
+        </p>
+      ) : null}
+      {data ? (
+        <>
+          <section className="flex flex-col gap-gutter-xs">
+            <h3 className="font-label text-label-md text-on-surface-variant">학생이 적은 설명</h3>
+            <p className="font-body text-body-md text-on-surface whitespace-pre-wrap break-words">
+              {data.description || "적은 설명이 없습니다."}
+            </p>
+          </section>
+          <SubmissionAttachments detail={data} />
+        </>
+      ) : null}
+    </div>
   );
 }

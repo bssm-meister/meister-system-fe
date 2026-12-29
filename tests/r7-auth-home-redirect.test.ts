@@ -40,9 +40,9 @@ test("R7: 랜딩, 로그인, 회원가입, 비밀번호 찾기, 공개 네비게
   assert.match(landing, /retryConnection/);
   assert.match(landing, /const ready = !isLoading && !user && !connectionFailed;/);
 
-  const loginForm = readSource("src/app/(auth)/login/login-form.tsx");
-  assert.match(loginForm, /resolveAuthenticatedDestination/);
-  assert.match(loginForm, /if \(isLoading \|\| !user\) return;/);
+  const homeLogin = readSource("src/app/(home)/home-login.tsx");
+  assert.match(homeLogin, /signedInPath/);
+  assert.match(homeLogin, /if \(isLoading \|\| !user\) return;/);
 
   const signupForm = readSource("src/app/(auth)/signup/signup-form.tsx");
   assert.match(signupForm, /useAuth/);

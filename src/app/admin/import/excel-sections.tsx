@@ -8,11 +8,12 @@ import NeisAttendanceImportDialog from "@/components/dialogs/neis-attendance-imp
 import NeisGradeImportDialog from "@/components/dialogs/neis-grade-import-dialog";
 import SubmissionExcelImportDialog from "@/components/dialogs/submission-excel-import-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { adminApi, ApiError, useAcademicYear } from "@/lib/api";
+import { formatStudentCode, loadStudents } from "@/app/teacher/students/students";
 import { useRosterResults, type RosterKind, type RosterResult } from "./roster-results";
 
 type RecordImport = "grade" | "attendance" | "volunteer" | "submission";
@@ -59,21 +60,18 @@ const recordImports: Array<{
 const templates = [
   {
     name: "학생 명단 양식",
-    file: "student_template.csv",
-    headers: "email,name,student_uid,grade,class_no,number,id,department,admission_year",
+    file: "student_template.xlsx",
     fields: "이메일 · 이름 · 학생 고유번호 · 학년 · 반 · 번호 · 아이디(선택) · 학과 · 입학 연도",
   },
   {
     name: "교사 명단 양식",
-    file: "teacher_template.csv",
-    headers: "email,name,id",
+    file: "teacher_template.xlsx",
     fields: "이메일 · 이름 · 아이디(선택)",
   },
   {
     name: "실적 점수 양식",
-    file: "submission_template.csv",
-    headers: "student_id,score",
-    fields: "학생 ID(학번이 아닌 시스템 번호) · 점수",
+    file: "submission_template.xlsx",
+    fields: "시스템 번호(학번 아님, 아래에서 찾을 수 있습니다) · 점수",
   },
 ];
 
@@ -109,6 +107,65 @@ function downloadCredentials({ kind, credentials }: RosterResult) {
         .join(","),
     ),
   ]);
+}
+
+/** 실적 점수 양식에 적을 시스템 번호를 학번과 이름으로 찾아볼 수 있는 파일 */
+function StudentNumbers() {
+  const { year } = useAcademicYear();
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleDownload() {
+    if (isLoading) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const { items, truncated } = await loadStudents(year);
+      if (items.length === 0) {
+        setError(`${year}학년도에 등록된 학생이 없습니다.`);
+        return;
+      }
+      downloadCsv(`${year}_student_numbers.csv`, [
+        "시스템 번호,학번,이름",
+        ...items.map((row) =>
+          [
+            String(row.student_id),
+            formatStudentCode(row.grade, row.class_no, row.number),
+            quoteCsvCell(neutralizeFormula(row.name)),
+          ].join(","),
+        ),
+      ]);
+      if (truncated) setError("학생이 너무 많아 일부만 담았습니다.");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "학생 명단을 불러오지 못했습니다.");
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  return (
+    <li className="py-gutter-xs flex flex-col gap-gutter-xs">
+      <div className="flex items-center justify-between gap-gutter-sm">
+        <div className="flex flex-col min-w-0">
+          <span className="font-body text-body-md text-on-surface">학생 번호 찾아보기</span>
+          <span className="font-body text-body-sm text-on-surface-variant">
+            {year}학년도 학생의 시스템 번호 · 학번 · 이름 (보기만 하는 파일)
+          </span>
+        </div>
+        <Button
+          variant="text"
+          size="compact"
+          aria-label="받기, 학생 번호 찾아보기"
+          disabled={isLoading}
+          onClick={() => void handleDownload()}
+          className="shrink-0"
+        >
+          {isLoading ? "받는 중..." : "받기"}
+        </Button>
+      </div>
+      {error ? <ErrorNotice>{error}</ErrorNotice> : null}
+    </li>
+  );
 }
 
 /** 엑셀이 수식이나 숫자로 읽어 다르게 보일 수 있는 비밀번호 */
@@ -370,27 +427,26 @@ export function ExcelSections({ onAttendanceImported }: { onAttendanceImported: 
       <Card aria-label="양식 받기" className="min-w-0 gap-gutter-md">
         <CardHeader title="양식 받기" />
         <ul className="divide-y divide-outline-variant/30">
-          {templates.map(({ name, file, headers, fields }) => (
+          {templates.map(({ name, file, fields }) => (
             <li key={name} className="py-gutter-xs flex items-center justify-between gap-gutter-sm">
               <div className="flex flex-col min-w-0">
                 <span className="font-body text-body-md text-on-surface">{name}</span>
-                <span className="font-label text-label-sm text-on-surface-variant">{fields}</span>
+                <span className="font-body text-body-sm text-on-surface-variant">{fields}</span>
               </div>
-              <Button
-                variant="text"
-                size="compact"
-                aria-label={`${name} 받기`}
-                onClick={() => downloadCsv(file, [headers])}
-                className="shrink-0"
+              <a
+                href={`/templates/${file}`}
+                download
+                aria-label={`받기, ${name}`}
+                className={buttonClass({ variant: "text", size: "compact", className: "shrink-0" })}
               >
                 받기
-              </Button>
+              </a>
             </li>
           ))}
+          <StudentNumbers />
         </ul>
         <p className="font-body text-body-sm text-on-surface-variant">
-          양식은 .csv 파일입니다. 엑셀에서 열어 첫 줄은 그대로 두고 내용을 채운 뒤, 다른 이름으로
-          저장에서 <strong>.xlsx</strong>를 골라 저장해 올리세요.
+          양식은 엑셀 파일입니다. 첫 줄은 그대로 두고 둘째 줄부터 채워 저장한 뒤 그대로 올리세요.
         </p>
       </Card>
 

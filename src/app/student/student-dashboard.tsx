@@ -12,10 +12,12 @@ import { cn } from "@/lib/cn";
 import { useDataChanged } from "@/lib/data-events";
 import {
   areaBarClass,
+  certStatusText,
   certStatusTone,
   formatHours,
   formatKstDate,
   formatScore,
+  submissionStatusText,
   submissionStatusTone,
 } from "@/lib/certification";
 import { evidenceCategory, evidenceTitle } from "./evidence/evidences";
@@ -83,7 +85,7 @@ export function StudentDashboard() {
 function RevisionNotice({ count }: { count: number }) {
   return (
     <Link
-      href="/student/evidence"
+      href="/student/evidence?tab=revision"
       className="rounded-lg bg-warning-container/70 text-on-warning-container p-gutter-md flex items-center gap-gutter-sm focus-visible:outline-2 outline-primary"
     >
       <Icon name="error" className="text-[20px] shrink-0" />
@@ -101,18 +103,23 @@ function RevisionNotice({ count }: { count: number }) {
 function SummaryCard({
   title,
   badge,
+  href,
   className,
   children,
 }: {
   title: string;
   badge?: React.ReactNode;
+  /** 카드를 눌렀을 때 갈 화면 */
+  href?: string;
   className?: string;
   children: React.ReactNode;
 }) {
-  return (
-    <article
+  // 링크 안에서는 article이 링크의 이름을 가려 div로 둔다.
+  const Box = href ? "div" : "article";
+  const card = (
+    <Box
       className={cn(
-        "min-w-0 bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col gap-gutter-sm",
+        "h-full min-w-0 bg-surface-container-lowest rounded-lg p-gutter-md flex flex-col gap-gutter-sm",
         className,
       )}
     >
@@ -121,7 +128,17 @@ function SummaryCard({
         {badge}
       </header>
       {children}
-    </article>
+    </Box>
+  );
+
+  if (!href) return card;
+  return (
+    <Link
+      href={href}
+      className="min-w-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 outline-primary"
+    >
+      {card}
+    </Link>
   );
 }
 
@@ -162,13 +179,18 @@ function ScoreCard({
   return (
     <SummaryCard
       title="총 인증 점수"
-      badge={<Badge tone={certStatusTone(status.cert_status)}>{status.cert_status}</Badge>}
+      badge={<Badge tone={certStatusTone(status.cert_status)}>{certStatusText(status.cert_status)}</Badge>}
       className="max-lg:col-span-2"
     >
       <SummaryValue value={formatScore(score)} max={formatScore(max)} />
       <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
         {notes.join(" · ")}
       </p>
+      {certStatusText(status.cert_status) === "판정 전" ? (
+        <p className="font-body text-body-sm text-on-surface-variant">
+          아직 심사하지 않은 증빙이 있어 달성 여부가 정해지지 않았습니다.
+        </p>
+      ) : null}
     </SummaryCard>
   );
 }
@@ -193,7 +215,7 @@ function VolunteerCard() {
   const { cumulative_hours: hours, goal_hours: goal } = data;
   const hasGoal = goal > 0;
   return (
-    <SummaryCard title="누적 봉사시간">
+    <SummaryCard title="누적 봉사시간" href="/student/volunteer">
       <SummaryValue
         value={formatHours(hours)}
         max={hasGoal ? formatHours(goal) : undefined}
@@ -213,7 +235,7 @@ function VolunteerCard() {
 function PointsCard({ status }: { status: AnnualCertificationStatus }) {
   const { merit_total: merit, demerit_total: demerit, net_point_total: net } = status;
   return (
-    <SummaryCard title="상벌점">
+    <SummaryCard title="상벌점" href="/student/points">
       <SummaryValue
         value={net < 0 ? `−${formatScore(Math.abs(net))}` : `${net > 0 ? "+" : ""}${formatScore(net)}`}
       />
@@ -350,7 +372,7 @@ function RecentEvidences({
                   </span>
                 ) : null}
                 <Badge tone={submissionStatusTone(evidence.status_code, evidence.status)} size="sm">
-                  {evidence.status}
+                  {submissionStatusText(evidence.status_code, evidence.status)}
                 </Badge>
               </button>
             </li>

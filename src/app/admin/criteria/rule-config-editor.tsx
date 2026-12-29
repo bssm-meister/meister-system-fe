@@ -536,7 +536,7 @@ export function RuleConfigEditor({ scoringType, draft, onChange }: RuleConfigEdi
       {scoringType === 8 ? (
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
-            <span className={labelClass}>정성 평가 루브릭 등급표</span>
+            <span className={labelClass}>등급과 점수</span>
             <button
               type="button"
               onClick={() =>
@@ -558,7 +558,7 @@ export function RuleConfigEditor({ scoringType, draft, onChange }: RuleConfigEdi
               <div key={idx} className="grid grid-cols-[1fr_96px_auto] items-center gap-gutter-xs">
                 <input
                   type="text"
-                  aria-label={`루브릭 ${idx + 1} 등급명`}
+                  aria-label={`등급 ${idx + 1} 이름`}
                   value={row.level}
                   onChange={(e) =>
                     patch({
@@ -572,7 +572,7 @@ export function RuleConfigEditor({ scoringType, draft, onChange }: RuleConfigEdi
                 />
                 <input
                   type="number"
-                  aria-label={`루브릭 ${idx + 1} 점수`}
+                  aria-label={`등급 ${idx + 1} 점수`}
                   min={0}
                   step="0.01"
                   value={row.score}
@@ -588,7 +588,7 @@ export function RuleConfigEditor({ scoringType, draft, onChange }: RuleConfigEdi
                 />
                 <button
                   type="button"
-                  aria-label={`루브릭 ${idx + 1} 삭제`}
+                  aria-label={`등급 ${idx + 1} 삭제`}
                   onClick={() =>
                     patch({ rubricRows: draft.rubricRows.filter((_, i) => i !== idx) })
                   }

@@ -13,6 +13,8 @@ type FilePickerProps = {
   hint?: string;
   disabled?: boolean;
   surface?: "low" | "lowest";
+  /** 잘못된 까닭을 적은 요소의 id. 넘기면 잘못된 칸으로 표시한다. */
+  errorId?: string;
 };
 
 function formatFileSize(bytes: number): string {
@@ -31,6 +33,7 @@ export function FilePicker({
   hint,
   disabled = false,
   surface = "low",
+  errorId,
 }: FilePickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const isSpreadsheet = accept?.toLowerCase().includes(".xlsx") ?? false;
@@ -52,6 +55,7 @@ export function FilePicker({
         disabled
           ? "opacity-50 cursor-not-allowed"
           : "focus-within:ring-2 focus-within:ring-primary/30",
+        errorId && "ring-1 ring-error",
       )}
     >
       <label
@@ -66,6 +70,8 @@ export function FilePicker({
           type="file"
           accept={accept}
           disabled={disabled}
+          aria-invalid={errorId ? true : undefined}
+          aria-describedby={errorId}
           // 비워 두어야 같은 파일을 고쳐서 다시 골라도 change가 일어난다.
           onClick={(event) => {
             event.currentTarget.value = "";
@@ -101,7 +107,7 @@ export function FilePicker({
             type="button"
             aria-label="선택한 파일 지우기"
             onClick={handleClear}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
           >
             <Icon name="close" className="text-[16px]" />
           </button>
@@ -110,7 +116,7 @@ export function FilePicker({
           type="button"
           disabled={disabled}
           onClick={() => inputRef.current?.click()}
-          className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap disabled:pointer-events-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
+          className="min-h-10 px-gutter-xs font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap disabled:pointer-events-none focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary rounded-xs"
         >
           {file ? "파일 변경" : "파일 선택"}
         </button>

@@ -67,7 +67,10 @@ export type AuthContextValue = {
   isLoading: boolean;
   isAuthenticated: boolean;
   login: (username: string, password: string) => Promise<UserProfile>;
-  logout: () => Promise<void>;
+  /** destination은 로그아웃한 뒤 갈 곳이다. 이동은 보던 화면을 지키던 쪽(RoleGuard 등)이 한다. */
+  logout: (destination?: string) => Promise<void>;
+  /** 마지막 로그아웃이 정한 갈 곳 */
+  signedOutPath: string;
   refreshUser: () => Promise<UserProfile | null>;
   /** 비밀번호를 바꾼 뒤처럼 서버가 새 토큰 쌍을 따로 내려 줄 때 갈아 끼운다. */
   adoptTokens: (tokens: { access_token?: string; refresh_token?: string }) => void;
@@ -97,6 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [connectionFailed, setConnectionFailed] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [signedOutPath, setSignedOutPath] = useState("/");
 
   const setUser = useCallback((next: UserProfile | null) => {
     userRef.current = next;
@@ -191,13 +195,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       handleTokensRefreshed(tokens);
       setSessionExpired(false);
       setConnectionFailed(false);
+      setSignedOutPath("/");
       setUser(tokens.user);
       return tokens.user;
     },
     [handleTokensRefreshed, setUser],
   );
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (destination = "/") => {
     try {
       if (accessTokenRef.current) await authApi.logout(readStoredRefreshToken());
     } catch {
@@ -206,6 +211,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       clearTokens();
       setUser(null);
       if (mountedRef.current) {
+        setSignedOutPath(destination);
         setSessionExpired(false);
         setConnectionFailed(false);
       }
@@ -242,6 +248,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: Boolean(user),
       login,
       logout,
+      signedOutPath,
       refreshUser,
       adoptTokens,
       connectionFailed,
@@ -253,6 +260,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isLoading,
       login,
       logout,
+      signedOutPath,
       refreshUser,
       adoptTokens,
       connectionFailed,

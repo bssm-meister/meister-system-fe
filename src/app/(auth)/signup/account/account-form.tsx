@@ -13,6 +13,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, authApi } from "@/lib/api";
 import type { RegisterInput } from "@/lib/api/endpoints/auth";
+import { loginPath } from "@/lib/login-redirect";
 import { readSignupFlow, writeSignupFlow, type SignupFlowState } from "../../auth-flow-storage";
 
 const consents = [
@@ -160,7 +161,7 @@ export function AccountForm() {
     try {
       await authApi.register(payload);
       isRegistered.current = true;
-      router.replace("/login?registered=1");
+      router.replace(loginPath({ notice: "registered" }));
     } catch (err: unknown) {
       setIsSubmitting(false);
       if (err instanceof ApiError) {
@@ -290,7 +291,7 @@ export function AccountForm() {
             <DialogButton
               dialog="terms-view"
               dialogData={{ type: id }}
-              aria-label={`${label} 내용 보기`}
+              aria-label={`보기, ${label}`}
               className="min-h-10 px-gutter-xs font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
             >
               보기 ›

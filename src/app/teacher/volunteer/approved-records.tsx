@@ -185,7 +185,7 @@ export function ApprovedRecords({ directory, classFilter, onDone }: ApprovedReco
                       variant="secondary"
                       size="compact"
                       label="md"
-                      aria-label={`${record.title} 정정`}
+                      aria-label={`정정, ${record.title}`}
                       onClick={() => edit(record)}
                     >
                       정정
@@ -194,7 +194,7 @@ export function ApprovedRecords({ directory, classFilter, onDone }: ApprovedReco
                       variant="dangerText"
                       size="compact"
                       label="md"
-                      aria-label={`${record.title} 삭제`}
+                      aria-label={`삭제, ${record.title}`}
                       onClick={() => remove(record)}
                     >
                       삭제

@@ -1,15 +1,14 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, authApi, useAuth } from "@/lib/api";
+import { loginPath } from "@/lib/login-redirect";
 
 export default function PasswordChangeDialog() {
-  const router = useRouter();
   const { close } = useDialog();
   const { logout } = useAuth();
 
@@ -49,8 +48,7 @@ export default function PasswordChangeDialog() {
         new_password: newPassword,
       });
       close();
-      await logout();
-      router.replace("/login?passwordReset=1");
+      await logout(loginPath({ notice: "passwordReset" }));
     } catch (err: unknown) {
       setErrorMessage(
         err instanceof ApiError

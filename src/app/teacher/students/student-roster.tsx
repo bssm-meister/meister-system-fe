@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { formatHours, formatScore } from "@/lib/certification";
+import {
+  certStatusText,
+  certStatusTone,
+  formatHours,
+  formatScore,
+} from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { usePagedList } from "@/lib/hooks/use-paged-list";
@@ -17,7 +22,6 @@ import { cn } from "@/lib/cn";
 import { useDataChanged } from "@/lib/data-events";
 import { filterSelectClass, GradeClassFilter, useGradeClassFilter } from "./class-filter";
 import {
-  certStatusTone,
   filterAndSortRoster,
   formatStudentCode,
   loadStudents,
@@ -153,7 +157,7 @@ export function StudentRoster() {
                 </span>
               </span>
               <Badge tone={certStatusTone(student.cert_status)} size="sm">
-                {student.cert_status}
+                {certStatusText(student.cert_status)}
               </Badge>
             </Link>
           </li>
@@ -222,7 +226,9 @@ export function StudentRoster() {
                   {formatScore(student.net_demerit)}
                 </td>
                 <td className={cn(cellClass, "pl-gutter-lg")}>
-                  <Badge tone={certStatusTone(student.cert_status)}>{student.cert_status}</Badge>
+                  <Badge tone={certStatusTone(student.cert_status)}>
+                    {certStatusText(student.cert_status)}
+                  </Badge>
                 </td>
               </tr>
             ))}

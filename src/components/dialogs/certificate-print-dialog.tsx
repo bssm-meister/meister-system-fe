@@ -48,6 +48,7 @@ export default function CertificatePrintDialog() {
 
   return (
     <DialogFrame
+      confirmDiscard={false}
       labelledBy="cert-print-title"
       describedBy="cert-print-desc"
       className="max-w-[720px]"

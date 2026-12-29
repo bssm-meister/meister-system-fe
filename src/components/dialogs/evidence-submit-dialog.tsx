@@ -16,6 +16,7 @@ import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FieldError, useFieldProblem } from "@/components/ui/field-error";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import {
@@ -31,7 +32,7 @@ import type { ClassifySubmissionResult } from "@/lib/api/endpoints/ai";
 import { notifyDataChanged } from "@/lib/data-events";
 
 const inputClass =
-  "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";
+  "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 aria-invalid:border-error";
 
 /** AI가 고른 항목을 지금 학년도 기준에서 찾는다. 기준에 없으면 null */
 function findRecommendation(areas: CriteriaAreaModel[], result: ClassifySubmissionResult) {
@@ -73,6 +74,7 @@ export default function EvidenceSubmitDialog() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDone, setIsDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const field = useFieldProblem();
 
   const area = areas.find((entry) => entry.area_id === areaId) ?? areas[0];
   const item = area?.items.find((entry) => entry.item_id === itemId) ?? area?.items[0];
@@ -93,7 +95,10 @@ export default function EvidenceSubmitDialog() {
   async function handleAiClassify() {
     const trimmedDetail = detail.trim();
     if (!trimmedDetail) {
-      setError("AI 추천을 받으려면 먼저 활동명을 입력해 주세요.");
+      field.report({
+        id: "sub-title",
+        message: "AI 추천을 받으려면 먼저 활동명을 입력해 주세요.",
+      });
       return;
     }
     setAiLoading(true);
@@ -119,7 +124,7 @@ export default function EvidenceSubmitDialog() {
     if (isSubmitting || !item) return;
     const trimmedDetail = detail.trim();
     if (!trimmedDetail) {
-      setError("활동명을 입력해 주세요.");
+      field.report({ id: "sub-title", message: "활동명을 입력해 주세요." });
       return;
     }
     if (isLookupDropdown && !achievedValue) {
@@ -127,12 +132,22 @@ export default function EvidenceSubmitDialog() {
       return;
     }
     if (item.requires_evidence && !file && !linkUrl.trim()) {
-      setError("이 항목은 증빙 파일이나 링크가 있어야 합니다.");
+      field.report({
+        id: "sub-file",
+        message: "이 항목은 자료가 꼭 필요합니다. 파일을 고르거나 아래에 링크를 적어 주세요.",
+      });
       return;
     }
     const sizeError = uploadSizeError(file);
     if (sizeError) {
-      setError(sizeError);
+      field.report({ id: "sub-file", message: sizeError });
+      return;
+    }
+    if (!confirmedMatch) {
+      field.report({
+        id: "sub-confirm",
+        message: "자료가 고른 항목에 맞는지 확인한 뒤 이 칸에 표시해 주세요.",
+      });
       return;
     }
 
@@ -189,6 +204,7 @@ export default function EvidenceSubmitDialog() {
       <form
         aria-busy={isSubmitting}
         onSubmit={handleSubmit}
+        onChange={field.clear}
         className="flex flex-col gap-gutter-md"
       >
         {error ? (
@@ -292,7 +308,7 @@ export default function EvidenceSubmitDialog() {
           <div className="grid md:grid-cols-3 gap-gutter-md">
             <div className="md:col-span-2 flex flex-col gap-gutter-xs">
               <label htmlFor="sub-title" className="font-label text-label-md text-on-surface">
-                활동명
+                활동명 (필수)
               </label>
               <input
                 id="sub-title"
@@ -303,11 +319,13 @@ export default function EvidenceSubmitDialog() {
                 onChange={(event) => setDetail(event.target.value)}
                 placeholder="예: TOEIC 성적표 (2회차)"
                 className={inputClass}
+                {...field.invalidProps("sub-title")}
               />
+              <FieldError problem={field.problem} id="sub-title" />
             </div>
             <div className="flex flex-col gap-gutter-xs">
               <label htmlFor="sub-date" className="font-label text-label-md text-on-surface">
-                활동일
+                활동일 (필수)
               </label>
               <input
                 id="sub-date"
@@ -384,7 +402,9 @@ export default function EvidenceSubmitDialog() {
               onChange={setFile}
               placeholder="파일을 선택하세요"
               hint={uploadHint}
+              errorId={field.errorIdOf("sub-file")}
             />
+            <FieldError problem={field.problem} id="sub-file" />
           </div>
           <div className="flex flex-col gap-gutter-xs">
             <label htmlFor="sub-link" className="font-label text-label-md text-on-surface">
@@ -401,17 +421,22 @@ export default function EvidenceSubmitDialog() {
             />
           </div>
           {item && area ? (
-            <label className="rounded-md bg-primary-soft/50 border border-primary/20 px-gutter-md py-gutter-sm flex items-start gap-gutter-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={confirmedMatch}
-                onChange={(event) => setConfirmedMatch(event.target.checked)}
-                className="mt-0.5 rounded-xs border-outline-variant text-primary focus:ring-primary"
-              />
-              <span className="font-body text-body-sm text-on-surface">
-                올린 자료가 ‘{area.name} › {item.name}’에 맞는지 확인했습니다.
-              </span>
-            </label>
+            <div className="flex flex-col gap-gutter-xs">
+              <label className="rounded-md bg-primary-soft/50 border border-primary/20 px-gutter-md py-gutter-sm flex items-start gap-gutter-sm cursor-pointer has-aria-invalid:border-error">
+                <input
+                  id="sub-confirm"
+                  type="checkbox"
+                  {...field.invalidProps("sub-confirm")}
+                  checked={confirmedMatch}
+                  onChange={(event) => setConfirmedMatch(event.target.checked)}
+                  className="mt-0.5 rounded-xs border-outline-variant text-primary focus:ring-primary"
+                />
+                <span className="font-body text-body-sm text-on-surface">
+                  올린 자료가 ‘{area.name} › {item.name}’에 맞는지 확인했습니다. (필수)
+                </span>
+              </label>
+              <FieldError problem={field.problem} id="sub-confirm" />
+            </div>
           ) : null}
         </fieldset>
         <DialogFooter>
@@ -422,7 +447,7 @@ export default function EvidenceSubmitDialog() {
             size="md"
             pill
             type="submit"
-            disabled={!confirmedMatch || !item || isSubmitting}
+            disabled={!item || isSubmitting}
             className="gap-gutter-sm"
           >
             <Icon name="upload_file" className="text-[18px]" />

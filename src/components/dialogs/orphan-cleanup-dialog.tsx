@@ -118,6 +118,7 @@ export default function OrphanCleanupDialog() {
   return (
     // 결과 화면은 틀을 새로 만든다. 앞에서 바꾼 시간 때문에 닫을 때 "저장하지 않고"를 묻지 않게 한다.
     <DialogFrame
+      confirmDiscard={false}
       key={result ? "result" : "form"}
       labelledBy="orphan-title"
       describedBy="orphan-desc"

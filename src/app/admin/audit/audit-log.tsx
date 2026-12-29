@@ -497,7 +497,7 @@ export function AuditLog() {
 
         <aside
           aria-label="저장 공간 정리"
-          className="lg:w-[240px] xl:w-[300px] shrink-0 bg-surface-container-lowest rounded-md lg:rounded-lg max-lg:border border-outline-variant/60 p-gutter-md xl:p-gutter-lg flex flex-col gap-gutter-lg"
+          className="lg:w-[220px] xl:w-[300px] shrink-0 bg-surface-container-lowest rounded-md lg:rounded-lg max-lg:border border-outline-variant/60 p-gutter-md xl:p-gutter-lg flex flex-col gap-gutter-lg"
         >
           <h2 className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
             저장 공간 정리

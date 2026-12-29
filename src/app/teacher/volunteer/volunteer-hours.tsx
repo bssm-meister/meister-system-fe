@@ -149,7 +149,7 @@ export function VolunteerHours() {
         variant={isReview ? "tonal" : "secondary"}
         size="compact"
         label="md"
-        aria-label={`${row.name} ${isReview ? "신청 심사" : "봉사시간 부여"}`}
+        aria-label={`${isReview ? "신청 심사" : "시간 부여"}, ${row.name}`}
         onClick={() =>
           isReview
             ? openReview(targets[0])
@@ -195,7 +195,7 @@ export function VolunteerHours() {
         onChange={setTab}
       />
 
-      {notice ? <DoneNotice message={notice} /> : null}
+      {notice ? <DoneNotice message={notice} onClose={() => setNotice(null)} /> : null}
       {pending.error ? (
         <ErrorNotice onRetry={pending.reload}>{`심사를 기다리는 신청을 불러오지 못했습니다. ${pending.error}`}</ErrorNotice>
       ) : null}
@@ -423,7 +423,7 @@ function PendingSection({ title, emptyText, items }: PendingSectionProps) {
                 variant="tonal"
                 size="compact"
                 label="md"
-                aria-label={`${item.title} 심사`}
+                aria-label={`심사, ${item.title}`}
                 onClick={item.onReview}
                 className="shrink-0"
               >

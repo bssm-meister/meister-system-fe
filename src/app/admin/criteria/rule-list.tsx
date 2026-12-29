@@ -192,7 +192,7 @@ export function RuleList() {
                         variant="text"
                         size="compact"
                         label="md"
-                        aria-label={`${rule.name} 수정`}
+                        aria-label={`수정, ${rule.name}`}
                         onClick={() => editRule(rule)}
                       >
                         수정
@@ -201,7 +201,7 @@ export function RuleList() {
                         variant="dangerText"
                         size="compact"
                         label="md"
-                        aria-label={`${rule.name} 삭제`}
+                        aria-label={`삭제, ${rule.name}`}
                         onClick={() => deleteRule(rule)}
                       >
                         삭제

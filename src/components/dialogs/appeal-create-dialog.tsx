@@ -7,6 +7,7 @@ import {
   grantedScoreLabel,
 } from "@/app/student/evidence/evidences";
 import { useSubmissionDetail } from "@/app/student/evidence/use-submissions";
+import { submissionStatusText } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { SubmittedDialog } from "@/components/dialogs/submitted-dialog";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
@@ -105,7 +106,7 @@ function AppealCreate({ submissionId }: AppealCreateData) {
               {evidenceTitle(detail)}
             </span>
             <span className="font-label text-label-lg text-on-surface tabular-nums shrink-0">
-              {detail.status}
+              {submissionStatusText(detail.status_code, detail.status)}
               {detail.granted_score !== null
                 ? ` · ${grantedScoreLabel(detail.granted_score, detail.status_code)}`
                 : ""}
@@ -118,7 +119,7 @@ function AppealCreate({ submissionId }: AppealCreateData) {
         )}
         {detail && !canAppeal ? (
           <p className="font-body text-body-md text-on-surface">
-            지금은 ‘{detail.status}’ 상태라 이의신청을 할 수 없습니다.
+            지금은 ‘{submissionStatusText(detail.status_code, detail.status)}’ 상태라 이의신청을 할 수 없습니다.
           </p>
         ) : null}
         <div className="flex flex-col gap-gutter-xs">

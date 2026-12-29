@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ErrorScreen } from "@/components/error/error-screen";
-import { buttonClass } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { roleHomePath, useAuth } from "@/lib/api/auth-store";
 import type { AuthRole } from "@/lib/api/types";
 
@@ -26,12 +26,23 @@ export function ForbiddenClient() {
           : "로그인한 뒤 다시 열어 주세요."
       }
     >
-      <Link
-        href={user ? roleHomePath(user.role) : "/login"}
-        className={buttonClass({ size: "cta", className: "px-gutter-xl" })}
-      >
-        {user ? "대시보드로 돌아가기" : "로그인하기"}
-      </Link>
+      {user ? (
+        <Link
+          href={roleHomePath(user.role)}
+          className={buttonClass({ size: "cta", className: "px-gutter-xl" })}
+        >
+          대시보드로 돌아가기
+        </Link>
+      ) : (
+        <div className="flex flex-wrap justify-center gap-gutter-sm">
+          <Link href="/" className={buttonClass({ variant: "secondary", size: "cta" })}>
+            처음 화면으로
+          </Link>
+          <Button size="cta" dialog="login">
+            로그인
+          </Button>
+        </div>
+      )}
     </ErrorScreen>
   );
 }

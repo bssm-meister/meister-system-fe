@@ -335,7 +335,7 @@ export function SignupForm() {
       </div>
 
       <AuthActions
-        back={{ label: "로그인으로", icon: "arrow_back", href: "/login" }}
+        back={{ label: "처음 화면으로", icon: "arrow_back", href: "/" }}
         submit={{
           label: isSending ? "발송 중..." : "인증번호 받기",
           icon: "mail",

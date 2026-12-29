@@ -549,7 +549,11 @@ export default function RecordRegisterDialog() {
             <Icon name="check_circle" className="text-[18px]" />
             {isSubmitting
               ? "등록 중..."
-              : students.length > 1
+              : !item
+                ? "평가 항목을 골라 주세요"
+                : students.length === 0
+                  ? "학생을 골라 주세요"
+                  : students.length > 1
                 ? `${students.length}명 실적 등록`
                 : "실적 등록"}
           </Button>

@@ -18,6 +18,8 @@ const contentSecurityPolicy = [
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' blob: data:",
+  // 첨부한 PDF를 화면에서 미리 볼 때 쓴다.
+  "frame-src 'self' blob:",
   `connect-src 'self' ${directApiOrigin()}${isDev ? " ws: wss:" : ""}`.trim(),
   "object-src 'none'",
   "base-uri 'self'",
@@ -50,6 +52,10 @@ const nextConfig: NextConfig = {
         ],
       },
     ];
+  },
+  // 로그인은 화면이 아니라 처음 화면에 뜨는 창이다. 예전 주소로 와도 창을 띄운다.
+  async redirects() {
+    return [{ source: "/login", destination: "/?login=1", permanent: false }];
   },
   async rewrites() {
     return [

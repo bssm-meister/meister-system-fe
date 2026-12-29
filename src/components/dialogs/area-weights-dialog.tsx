@@ -120,7 +120,7 @@ export default function AreaWeightsDialog() {
                 <tr>
                   <th
                     scope="col"
-                    className="px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant"
+                    className="px-gutter-sm md:px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant"
                   >
                     영역
                   </th>
@@ -132,7 +132,7 @@ export default function AreaWeightsDialog() {
                   </th>
                   <th
                     scope="col"
-                    className="px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant text-right"
+                    className="px-gutter-sm md:px-gutter-md py-gutter-xs font-label text-label-md text-on-surface-variant text-right"
                   >
                     비율 (%)
                   </th>
@@ -141,13 +141,13 @@ export default function AreaWeightsDialog() {
               <tbody className="divide-y divide-outline-variant/30">
                 {rows.map((row) => (
                   <tr key={row.area_id}>
-                    <td className="px-gutter-md py-gutter-xs font-title text-title-md text-on-surface">
+                    <td className="px-gutter-sm md:px-gutter-md py-gutter-xs font-title text-title-md text-on-surface">
                       {row.name}
                     </td>
                     <td className="px-gutter-sm py-gutter-xs text-right font-body text-body-sm text-on-surface-variant tabular-nums">
                       {row.max_score}
                     </td>
-                    <td className="px-gutter-md py-gutter-xs text-right">
+                    <td className="px-gutter-sm md:px-gutter-md py-gutter-xs text-right">
                       <div className="inline-flex items-center gap-1">
                         <input
                           type="number"
@@ -172,7 +172,7 @@ export default function AreaWeightsDialog() {
           <div
             role="status"
             className={cn(
-              "rounded-md px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm",
+              "rounded-md px-gutter-sm md:px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm",
               isExactHundred
                 ? "bg-success-container text-on-success-container"
                 : "bg-warning-container/80 text-on-warning-container",

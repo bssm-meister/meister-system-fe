@@ -21,6 +21,7 @@ export const dialogRegistry = {
   "grade-bands": dynamic(() => import("./grade-bands-dialog")),
   "graduate-cleanup": dynamic(() => import("./graduate-cleanup-dialog")),
   "item-edit": dynamic(() => import("./item-edit-dialog")),
+  login: dynamic(() => import("./login-dialog")),
   "monthly-close": dynamic(() => import("./monthly-close-dialog")),
   "more-menu": dynamic(() => import("./more-menu-dialog")),
   "orphan-cleanup": dynamic(() => import("./orphan-cleanup-dialog")),

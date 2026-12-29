@@ -29,6 +29,21 @@ export function submissionStatusTone(statusCode: number, status?: string): Badge
   }
 }
 
+/**
+ * 제출 한 건의 상태를 화면에 적는 말. 서버의 '제출완료'와 '검토중'은 둘 다 아직 판정하지 않았다는 뜻인데
+ * 이름만으로는 차이를 알기 어렵고, '검토중'은 1년치 인증 상태에도 쓰여 헷갈린다.
+ */
+export function submissionStatusText(statusCode: number, status: string): string {
+  if (statusCode === 1) return "심사 대기";
+  if (statusCode === 2) return "심사 중";
+  return status;
+}
+
+/** 한 학년도의 인증 상태를 화면에 적는 말. 제출 한 건의 '심사 중'과 구별한다. */
+export function certStatusText(status: string): string {
+  return status === "검토중" || status === "심사진행중" ? "판정 전" : status;
+}
+
 const kstFormat = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Asia/Seoul",
   year: "numeric",
@@ -75,8 +90,8 @@ export function formatHours(value: number | null | undefined): string {
 }
 
 export function certStatusTone(status: string): BadgeTone {
-  if (status === "달성") return "success";
-  return status === "검토중" ? "info" : "warning";
+  if (status === "달성" || status === "인증 가능") return "success";
+  return certStatusText(status) === "판정 전" ? "info" : "warning";
 }
 
 export function areaBarClass(index: number): string {

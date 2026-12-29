@@ -186,7 +186,7 @@ export function StudentPointsView() {
           </section>
         ) : null}
       </PageMain>
-      <SidePanel label="상벌점 항목" className="lg:w-[380px]">
+      <SidePanel label="상벌점 항목" className="lg:w-[280px] xl:w-[380px]">
         <div className="flex flex-col gap-gutter-sm lg:gap-gutter-lg">
           <h2 className="pb-gutter-xs lg:pb-gutter-md border-b border-outline-variant/40 font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
             상벌점 항목

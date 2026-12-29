@@ -12,7 +12,8 @@ import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
 import { useAcademicYear, useAuth } from "@/lib/api";
 import type { StudentSubmissionRow } from "@/lib/api/endpoints/student";
 import { cn } from "@/lib/cn";
-import { formatKstDate, formatScore, submissionStatusTone } from "@/lib/certification";
+import { useUrlTab } from "@/lib/hooks/use-url-tab";
+import { formatKstDate, formatScore, submissionStatusText, submissionStatusTone } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { EvidenceDetailPanel } from "./evidence-detail";
 import {
@@ -27,11 +28,14 @@ import { useSubmissions } from "./use-submissions";
 
 const statusTabs: Array<{ label: string; codes?: number[] }> = [
   { label: "전체" },
-  { label: "제출완료·검토중", codes: [1, 2] },
+  { label: "심사 대기·심사 중", codes: [1, 2] },
   { label: "인정완료", codes: [3, 7, 8] },
   { label: "반려·보완요청", codes: [4, 5] },
   { label: "이의신청", codes: [6] },
 ];
+
+/** 다른 화면에서 이 탭으로 바로 연결할 때 주소에 쓰는 이름. statusTabs와 순서가 같다. */
+const tabParams = ["all", "waiting", "approved", "revision", "appeal"];
 
 const columns: Array<{ caption: string; className?: string }> = [
   { caption: "제출일" },
@@ -46,7 +50,7 @@ export function EvidenceBrowser() {
   const { showDetail } = useEvidenceActions();
   const list = useSubmissions(user?.student_id ?? null, year);
 
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useUrlTab(tabParams);
   const [area, setArea] = useState("");
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -82,6 +86,7 @@ export function EvidenceBrowser() {
             label="증빙 상태"
             className="self-start"
             items={statusTabs}
+            selectedIndex={tab}
             onChange={setTab}
           />
         </div>
@@ -171,7 +176,7 @@ export function EvidenceBrowser() {
                         </td>
                         <td className="px-gutter-md py-gutter-sm whitespace-nowrap">
                           <Badge tone={submissionStatusTone(evidence.status_code, evidence.status)}>
-                            {evidence.status}
+                            {submissionStatusText(evidence.status_code, evidence.status)}
                           </Badge>
                         </td>
                         <td className="pr-gutter-sm py-gutter-sm text-right whitespace-nowrap">
@@ -205,7 +210,7 @@ export function EvidenceBrowser() {
                         tone={submissionStatusTone(evidence.status_code, evidence.status)}
                         size="sm"
                       >
-                        {evidence.status}
+                        {submissionStatusText(evidence.status_code, evidence.status)}
                       </Badge>
                     }
                     onSelect={() => showDetail(evidence)}
@@ -240,7 +245,7 @@ function RowAction({ evidence }: { evidence: StudentSubmissionRow }) {
       variant={action.run === remove ? "dangerText" : "text"}
       label="md"
       size="sm"
-      aria-label={`${evidenceTitle(evidence)} ${action.label}`}
+      aria-label={`${action.label}, ${evidenceTitle(evidence)}`}
       onClick={(event) => {
         event.stopPropagation();
         action.run(evidence);
