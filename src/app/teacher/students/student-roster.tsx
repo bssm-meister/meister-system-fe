@@ -20,8 +20,14 @@ import { EmptyRow } from "@/components/ui/table-rows";
 import { useAcademicYear } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { useDataChanged } from "@/lib/data-events";
-import { ClassSelect, filterSelectClass, useClassFilter } from "./class-filter";
-import { formatStudentCode, loadStudents, type ClassStudentRow } from "./students";
+import { filterSelectClass, GradeClassFilter, useGradeClassFilter } from "./class-filter";
+import {
+  filterAndSortRoster,
+  formatStudentCode,
+  loadStudents,
+  type ClassStudentRow,
+  type StudentSortBy,
+} from "./students";
 
 const cellClass = "px-gutter-sm py-gutter-sm whitespace-nowrap tabular-nums";
 const headClass = cn(cellClass, "font-label text-label-md text-on-surface-variant");
@@ -33,30 +39,32 @@ const hrefOf = (student: ClassStudentRow) => `/teacher/students/${student.studen
 export function StudentRoster() {
   const router = useRouter();
   const { year } = useAcademicYear();
-  const { data, error, isLoading, reload } = useKeyedLoad(`roster:${year}`, () =>
-    loadStudents(year),
+  const [sortBy, setSortBy] = useState<StudentSortBy>("student_number");
+  const { data, error, isLoading, reload } = useKeyedLoad(`roster:${year}:${sortBy}`, () =>
+    loadStudents(year, sortBy),
   );
   useDataChanged("submissions", reload);
   useDataChanged("points", reload);
   useDataChanged("volunteer", reload);
 
   const all = data?.items ?? [];
-  const classFilter = useClassFilter(all);
+  const gradeClassFilter = useGradeClassFilter(all);
   const [status, setStatus] = useState("");
   const [query, setQuery] = useState("");
 
   const statusOptions = [...new Set(all.map((student) => student.cert_status))];
   const activeStatus = statusOptions.includes(status) ? status : "";
   const keyword = query.trim().toLowerCase();
-  const students = all.filter(
-    (student) =>
-      classFilter.matches(student) &&
-      (!activeStatus || student.cert_status === activeStatus) &&
-      (!keyword || `${student.name} ${codeOf(student)}`.toLowerCase().includes(keyword)),
-  );
+  const students = filterAndSortRoster(all, {
+    grade: gradeClassFilter.grade,
+    classNo: gradeClassFilter.classNo,
+    certStatus: activeStatus,
+    query: keyword,
+    sortBy,
+  });
   const { rows, page, totalPages, setPage, range } = usePagedList(
     students,
-    [year, classFilter.value, activeStatus, keyword].join("|"),
+    [year, gradeClassFilter.value, activeStatus, keyword, sortBy].join("|"),
   );
   const emptyText = isLoading
     ? "학생 목록을 불러오는 중..."
@@ -69,7 +77,7 @@ export function StudentRoster() {
   return (
     <div className="flex flex-col gap-gutter-sm">
       <div className="flex flex-wrap items-center gap-gutter-sm">
-        <ClassSelect filter={classFilter} className="max-lg:flex-1" />
+        <GradeClassFilter filter={gradeClassFilter} className="max-lg:w-full" />
         <select
           aria-label="인증 상태"
           className={cn(filterSelectClass, "max-lg:flex-1")}
@@ -82,6 +90,16 @@ export function StudentRoster() {
               {option}
             </option>
           ))}
+        </select>
+        <select
+          aria-label="정렬 기준"
+          className={cn(filterSelectClass, "max-lg:flex-1")}
+          value={sortBy}
+          onChange={(event) => setSortBy(event.target.value as StudentSortBy)}
+        >
+          <option value="student_number">학번순</option>
+          <option value="score_desc">점수순 (높은순)</option>
+          <option value="score_asc">점수순 (낮은순)</option>
         </select>
         <div className="relative max-lg:w-full lg:w-64">
           <Icon

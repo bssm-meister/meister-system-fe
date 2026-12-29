@@ -7,6 +7,9 @@ import {
   buildRuleConfigFromDraft,
   createRuleConfigDraft,
   findDuplicateWeightKey,
+  getAvailableScoringTypes,
+  hasConfiguredRuleEntries,
+  isDesignatedHourlyItem,
   validateRuleConfigDraft,
   type CriteriaItemModel,
   type RuleConfigDraft,
@@ -35,7 +38,7 @@ export default function ItemEditDialog() {
   const data = useDialogData<ItemEditData>({ areaId: 0, areaName: "" });
   const { close } = useDialog();
   const { item, readOnly = false } = data;
-  const hasSavedRule = Object.keys(item?.rule_config ?? {}).length > 0;
+  const hasSavedRule = hasConfiguredRuleEntries(item?.scoring_type ?? null, item?.rule_config);
 
   const [name, setName] = useState(item?.name ?? "");
   const [scoringType, setScoringType] = useState<ScoringTypeCode>(item?.scoring_type ?? 3);
@@ -52,6 +55,19 @@ export default function ItemEditDialog() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const duplicateKey = scoringType === 6 ? findDuplicateWeightKey(draft) : null;
+  const allowHourly = isDesignatedHourlyItem(data.areaName, name);
+  const availableScoringCodes = getAvailableScoringTypes(
+    data.areaName,
+    name,
+    item?.scoring_type ?? null,
+  );
+
+  function handleNameChange(nextName: string) {
+    setName(nextName);
+    if (scoringType === 4 && !isDesignatedHourlyItem(data.areaName, nextName)) {
+      setScoringType(1);
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
@@ -150,7 +166,7 @@ export default function ItemEditDialog() {
                 required
                 maxLength={100}
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(event) => handleNameChange(event.target.value)}
                 placeholder="예: 교내·외 대회"
                 className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
               />
@@ -166,11 +182,15 @@ export default function ItemEditDialog() {
                 onChange={(event) => setScoringType(Number(event.target.value) as ScoringTypeCode)}
                 className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
               >
-                {SCORING_CODES.map((code) => (
-                  <option key={code} value={code}>
-                    {SCORING_TYPE_LABELS[code]}
-                  </option>
-                ))}
+                {availableScoringCodes.map((code) => {
+                  const isLegacyOnly = code !== 1 && code !== 3 && !(code === 4 && allowHourly);
+                  return (
+                    <option key={code} value={code}>
+                      {SCORING_TYPE_LABELS[code]}
+                      {isLegacyOnly ? " (기존 설정 유지)" : ""}
+                    </option>
+                  );
+                })}
               </select>
             </div>
             <div className="col-span-4 md:col-span-3 flex flex-col gap-gutter-xs">
@@ -238,11 +258,14 @@ export default function ItemEditDialog() {
               role="note"
               className="rounded-md bg-warning-container text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-sm"
             >
-              이 항목에는 아직 저장된 배점 규칙이 없습니다. 아래 값은 예시입니다.
-              {readOnly ? "" : " 저장하면 이 값이 적용됩니다."}
+              {readOnly
+                ? "저장된 배점 규칙이 없습니다."
+                : "현재 저장된 배점 규칙이 없어 기본 입력값(예시)을 미리 채워두었습니다. 수정 후 저장해야 반영됩니다."}
             </p>
           ) : null}
-          <RuleConfigEditor scoringType={scoringType} draft={draft} onChange={setDraft} />
+          {readOnly && item && !hasSavedRule ? null : (
+            <RuleConfigEditor scoringType={scoringType} draft={draft} onChange={setDraft} />
+          )}
           {duplicateKey ? (
             <p
               role="alert"

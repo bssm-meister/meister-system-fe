@@ -69,6 +69,56 @@ export type AnomalyAuditResult = AnalysisMeta & {
   audit_analysis: string;
 };
 
+export type GeneratedCriteriaScoringType = 1 | 3 | 4;
+
+export type GeneratedCriteriaItemDraft = {
+  area_name: string;
+  matched_area_id: number | null;
+  name: string;
+  target_grade: number;
+  max_score: number;
+  scoring_type: GeneratedCriteriaScoringType;
+  requires_evidence: boolean;
+  rule_config: Record<string, unknown>;
+};
+
+export type GeneratedCriteriaDraft = {
+  year: number;
+  model: string;
+  extracted_pages: number;
+  items: GeneratedCriteriaItemDraft[];
+  warnings: string[];
+};
+
+export type GeneratedCriteriaItemApply = {
+  area_id: number;
+  name: string;
+  target_grade: number;
+  max_score: number;
+  scoring_type: GeneratedCriteriaScoringType;
+  requires_evidence: boolean;
+  rule_config: Record<string, unknown>;
+};
+
+export type ApplyGeneratedCriteriaRequest = {
+  year: number;
+  items: GeneratedCriteriaItemApply[];
+};
+
+export type CreatedCriteriaItem = {
+  item_id: number;
+  area_id: number;
+  name: string;
+  target_grade?: number;
+  max_score?: number;
+  scoring_type?: number;
+};
+
+export type ApplyGeneratedCriteriaResult = {
+  applied_count: number;
+  created_items: CreatedCriteriaItem[];
+};
+
 export const aiApi = {
   classifySubmission: (body: { detail: string; description?: string }) =>
     apiPost<ClassifySubmissionResult>("/ai/classify-submission", body),
@@ -94,4 +144,10 @@ export const aiApi = {
 
   adminAuditAnomalies: (body: { year: number; threshold?: number; limit?: number }) =>
     apiPost<AnomalyAuditResult>("/ai/admin/audit-anomalies", body),
+
+  generateCriteriaFromPdf: (formData: FormData) =>
+    apiPost<GeneratedCriteriaDraft>("/ai/criteria/generate-from-pdf", formData),
+
+  applyGeneratedCriteria: (body: ApplyGeneratedCriteriaRequest) =>
+    apiPost<ApplyGeneratedCriteriaResult>("/ai/criteria/apply", body),
 };

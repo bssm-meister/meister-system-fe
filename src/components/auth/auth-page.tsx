@@ -14,6 +14,7 @@ type AuthPageProps = {
   mobileHeader: "hero" | "heroCompact" | "bar";
   /** 로그인한 상태에서 쓰는 화면이면 사용자 표시 */
   user?: { name: string; initials: string };
+  logoHref?: string;
   steps?: { label: string; items: string[]; current: number };
   children: React.ReactNode;
 };
@@ -25,9 +26,11 @@ export function AuthPage({
   mobileDescription,
   mobileHeader,
   user,
+  logoHref,
   steps,
   children,
 }: AuthPageProps) {
+  const brandHref = logoHref ?? (user ? "/change-password" : "/");
   return (
     <div className="min-h-screen flex flex-col bg-surface md:bg-surface-container-low">
       {mobileHeader === "bar" ? (
@@ -51,7 +54,7 @@ export function AuthPage({
           >
             <header className="flex flex-col gap-gutter-sm">
               <Link
-                href="/"
+                href={brandHref}
                 className="self-start flex items-center gap-gutter-sm rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-4 max-md:hidden"
               >
                 <LogoMark className="w-9 h-9" />

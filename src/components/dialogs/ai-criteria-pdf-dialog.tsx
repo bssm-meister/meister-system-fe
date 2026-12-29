@@ -1,0 +1,645 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  isDesignatedHourlyItem,
+  mapCriteriaAreas,
+  summarizeRuleConfig,
+  toScoringTypeLabel,
+  type CriteriaAreaModel,
+} from "@/app/admin/criteria/areas";
+import {
+  isValidMaxScoreInput,
+  normalizeAiDraftRuleConfig,
+} from "@/components/dialogs/ai-criteria-pdf-helpers";
+import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
+import { useDialogData } from "@/components/dialogs/dialog-provider";
+import { SubmittedDialog } from "@/components/dialogs/submitted-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { FilePicker } from "@/components/ui/file-picker";
+import { Icon } from "@/components/ui/icon";
+import { ApiError, aiApi, criteriaApi, useAcademicYear, useAuth } from "@/lib/api";
+import type {
+  GeneratedCriteriaDraft,
+  GeneratedCriteriaItemApply,
+  GeneratedCriteriaItemDraft,
+  GeneratedCriteriaScoringType,
+} from "@/lib/api/endpoints/ai";
+import { cn } from "@/lib/cn";
+
+const MAX_PDF_BYTES = 10 * 1024 * 1024;
+
+export type AiCriteriaPdfData = {
+  year?: number;
+  defaultGrade?: number;
+  areas?: Array<Pick<CriteriaAreaModel, "area_id" | "name" | "max_score">>;
+  onSaved?: () => void | Promise<void>;
+};
+
+type EditableDraftItem = {
+  key: string;
+  selected: boolean;
+  areaId: number | null;
+  areaName: string;
+  name: string;
+  targetGrade: number;
+  maxScore: string;
+  scoringType: GeneratedCriteriaScoringType;
+  requiresEvidence: boolean;
+  ruleConfig: Record<string, unknown>;
+};
+
+export { isValidMaxScoreInput, normalizeAiDraftRuleConfig };
+
+function toEditableItems(items: GeneratedCriteriaItemDraft[]): EditableDraftItem[] {
+  return items.map((item, idx) => {
+    const scoringType: GeneratedCriteriaScoringType =
+      item.scoring_type === 4 && !isDesignatedHourlyItem(item.area_name, item.name)
+        ? 1
+        : item.scoring_type;
+    const parsedMax = Number(item.max_score);
+    const safeMax = Number.isFinite(parsedMax) && parsedMax >= 0 ? parsedMax : 0;
+    return {
+      key: `${idx}-${item.name}`,
+      selected: true,
+      areaId: item.matched_area_id,
+      areaName: item.area_name,
+      name: item.name,
+      targetGrade: item.target_grade,
+      maxScore: String(item.max_score),
+      scoringType,
+      requiresEvidence: item.requires_evidence,
+      ruleConfig: normalizeAiDraftRuleConfig(scoringType, safeMax, item.rule_config),
+    };
+  });
+}
+
+export default function AiCriteriaPdfDialog() {
+  const data = useDialogData<AiCriteriaPdfData>({});
+  const { user } = useAuth();
+  const { year: contextYear } = useAcademicYear();
+
+  const isAdmin = user?.role === "admin";
+  const targetYear = data.year ?? contextYear;
+
+  const [file, setFile] = useState<File | null>(null);
+  const [grade, setGrade] = useState<number>(data.defaultGrade ?? 0);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState<GeneratedCriteriaDraft | null>(null);
+  const [items, setItems] = useState<EditableDraftItem[]>([]);
+  const [fetchedAreas, setFetchedAreas] = useState<
+    Array<Pick<CriteriaAreaModel, "area_id" | "name" | "max_score">>
+  >([]);
+  const [doneMessage, setDoneMessage] = useState<string | null>(null);
+
+  const areaOptions = useMemo(() => {
+    if (fetchedAreas.length > 0) return fetchedAreas;
+    return data.areas ?? [];
+  }, [data.areas, fetchedAreas]);
+
+  useEffect(() => {
+    if (!isAdmin || !targetYear) return;
+    let cancelled = false;
+    criteriaApi
+      .getTree({ year: targetYear, ...(grade > 0 ? { grade } : {}) })
+      .then((tree) => {
+        if (cancelled) return;
+        const mapped = mapCriteriaAreas(tree.areas as Array<Record<string, unknown>>);
+        setFetchedAreas(
+          mapped.map((area) => ({
+            area_id: area.area_id,
+            name: area.name,
+            max_score: area.max_score,
+          })),
+        );
+      })
+      .catch(() => {
+        // 영역 목록 보조 조회 실패 시 기존 전달된 area 또는 AI 매칭 ID만 유지
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin, targetYear, grade]);
+
+  function handleFileChange(nextFile: File | null) {
+    setError(null);
+    if (!nextFile) {
+      setFile(null);
+      return;
+    }
+    if (!nextFile.name.toLowerCase().endsWith(".pdf")) {
+      setError("PDF 파일(.pdf)만 업로드할 수 있습니다.");
+      return;
+    }
+    if (nextFile.size > MAX_PDF_BYTES) {
+      setError("PDF 파일 크기는 최대 10MB까지 지원합니다.");
+      return;
+    }
+    setFile(nextFile);
+  }
+
+  async function handleGenerate(event: React.FormEvent) {
+    event.preventDefault();
+    if (isGenerating || isApplying) return;
+    if (!file) {
+      setError("운영계획 PDF 파일을 먼저 선택해 주세요.");
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    if (targetYear > 0) {
+      formData.append("year", String(targetYear));
+    }
+    if (grade > 0) {
+      formData.append("grade", String(grade));
+    }
+
+    setIsGenerating(true);
+    setError(null);
+    setDraft(null);
+    setItems([]);
+    try {
+      const generated = await aiApi.generateCriteriaFromPdf(formData);
+      setDraft(generated);
+      setItems(toEditableItems(generated.items ?? []));
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "운영계획 PDF에서 세부 기준 초안을 생성하지 못했습니다.",
+      );
+    } finally {
+      setIsGenerating(false);
+    }
+  }
+
+  function patchItem(key: string, patch: Partial<EditableDraftItem>) {
+    setItems((prev) =>
+      prev.map((entry) => {
+        if (entry.key !== key) return entry;
+        const next = { ...entry, ...patch };
+        if (next.scoringType === 4 && !isDesignatedHourlyItem(next.areaName, next.name)) {
+          next.scoringType = 1;
+        }
+        const scoringTypeChanged =
+          patch.scoringType !== undefined || next.scoringType !== entry.scoringType;
+        const maxScoreChanged = patch.maxScore !== undefined;
+        if (scoringTypeChanged || maxScoreChanged) {
+          const parsedMax = Number(next.maxScore);
+          if (
+            scoringTypeChanged ||
+            (next.maxScore.trim() !== "" && Number.isFinite(parsedMax) && parsedMax >= 0)
+          ) {
+            const safeMax = Number.isFinite(parsedMax) && parsedMax >= 0 ? parsedMax : 0;
+            next.ruleConfig = normalizeAiDraftRuleConfig(
+              next.scoringType,
+              safeMax,
+              next.ruleConfig,
+            );
+          }
+        }
+        return next;
+      }),
+    );
+  }
+
+  function toggleAll(checked: boolean) {
+    setItems((prev) => prev.map((entry) => ({ ...entry, selected: checked })));
+  }
+
+  const selectedItems = items.filter((entry) => entry.selected);
+  const allSelected = items.length > 0 && selectedItems.length === items.length;
+  const unresolvedCount = selectedItems.filter((entry) => !entry.areaId).length;
+
+  async function handleApply() {
+    if (!isAdmin || !draft || isApplying || isGenerating) return;
+    if (selectedItems.length === 0) {
+      setError("반영할 세부 항목을 1개 이상 선택해 주세요.");
+      return;
+    }
+
+    const payloadItems: GeneratedCriteriaItemApply[] = [];
+    for (const entry of selectedItems) {
+      const trimmedName = entry.name.trim();
+      if (!entry.areaId) {
+        setError(`「${trimmedName || entry.areaName}」 항목에 연결할 인증 영역을 선택해 주세요.`);
+        return;
+      }
+      if (!trimmedName) {
+        setError("선택된 항목 중 항목명이 비어 있는 행이 있습니다.");
+        return;
+      }
+      const trimmedMax = entry.maxScore.trim();
+      const parsedMax = Number(trimmedMax);
+      if (!trimmedMax || !Number.isFinite(parsedMax) || parsedMax < 0 || parsedMax > 999.99) {
+        setError(`「${trimmedName}」의 상한 점수는 0 ~ 999.99 사이여야 합니다.`);
+        return;
+      }
+      if (!isValidMaxScoreInput(trimmedMax)) {
+        setError(`「${trimmedName}」의 상한 점수는 소수점 둘째 자리까지만 입력할 수 있습니다.`);
+        return;
+      }
+      const effectiveScoringType: GeneratedCriteriaScoringType =
+        entry.scoringType === 4 && !isDesignatedHourlyItem(entry.areaName, trimmedName)
+          ? 1
+          : entry.scoringType;
+      payloadItems.push({
+        area_id: entry.areaId,
+        name: trimmedName,
+        target_grade: entry.targetGrade,
+        max_score: parsedMax,
+        scoring_type: effectiveScoringType,
+        requires_evidence: entry.requiresEvidence,
+        rule_config: normalizeAiDraftRuleConfig(
+          effectiveScoringType,
+          parsedMax,
+          entry.ruleConfig,
+        ),
+      });
+    }
+
+    setIsApplying(true);
+    setError(null);
+    try {
+      const result = await aiApi.applyGeneratedCriteria({
+        year: draft.year,
+        items: payloadItems,
+      });
+      await data.onSaved?.();
+      setDoneMessage(`${draft.year}학년도 인증 기준에 세부 항목 ${result.applied_count}건을 반영했습니다.`);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "생성된 세부 항목을 인증 기준에 반영하지 못했습니다.",
+      );
+    } finally {
+      setIsApplying(false);
+    }
+  }
+
+  if (doneMessage) {
+    return <SubmittedDialog title="AI 세부 기준을 반영했습니다" description={doneMessage} />;
+  }
+
+  return (
+    <DialogFrame
+      labelledBy="ai-pdf-title"
+      describedBy="ai-pdf-desc"
+      busy={isGenerating || isApplying}
+      className="max-w-[920px]"
+    >
+      <DialogHeader
+        titleId="ai-pdf-title"
+        title="운영계획 PDF 기반 AI 세부 기준 생성"
+        descriptionId="ai-pdf-desc"
+        description="마이스터역량인증제 운영계획 PDF를 분석해 세부 평가 항목 초안을 자동으로 만듭니다."
+      />
+
+      <form
+        aria-busy={isGenerating || isApplying}
+        onSubmit={(event) => void handleGenerate(event)}
+        className="flex flex-col gap-gutter-md"
+      >
+        {error ? (
+          <div
+            role="alert"
+            className="flex items-start gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-error-container text-error font-body text-body-sm"
+          >
+            <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
+            <span className="min-w-0 break-words">{error}</span>
+          </div>
+        ) : null}
+
+        <fieldset disabled={isGenerating || isApplying} className="contents">
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_11rem] gap-gutter-sm items-end">
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="ai-pdf-file" className="font-label text-label-md text-on-surface">
+                운영계획 PDF 파일
+              </label>
+              <FilePicker
+                id="ai-pdf-file"
+                accept=".pdf,application/pdf"
+                file={file}
+                onChange={handleFileChange}
+                disabled={isGenerating || isApplying}
+                placeholder="운영계획 PDF를 선택하세요"
+                hint="PDF (.pdf) · 최대 10MB"
+              />
+            </div>
+
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="ai-pdf-grade" className="font-label text-label-md text-on-surface">
+                대상 학년
+              </label>
+              <select
+                id="ai-pdf-grade"
+                value={grade}
+                onChange={(event) => setGrade(Number(event.target.value))}
+                className="w-full min-h-12 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+              >
+                <option value={0}>전체 학년</option>
+                <option value={1}>1학년</option>
+                <option value={2}>2학년</option>
+                <option value={3}>3학년</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+            <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+              {targetYear > 0 ? `기준 학년도: ${targetYear}학년도` : "활성 학년도 기준"} · 배점유형은
+              고정 배점과 구간·등급표 환산 중심으로 생성됩니다.
+            </span>
+            <Button
+              type="submit"
+              variant={draft ? "secondary" : "primary"}
+              size="compact"
+              disabled={!file || isGenerating || isApplying}
+              className="gap-gutter-xs shrink-0"
+            >
+              <Icon name="auto_awesome" className="text-[18px]" />
+              {isGenerating ? "PDF 분석 중..." : draft ? "초안 다시 생성" : "AI 세부 내용 생성"}
+            </Button>
+          </div>
+        </fieldset>
+      </form>
+
+      {draft ? (
+        <section aria-label="AI 생성 세부 기준 초안" className="flex flex-col gap-gutter-sm">
+          <div className="flex flex-wrap items-center justify-between gap-gutter-sm rounded-md bg-surface-container-low px-gutter-md py-gutter-sm">
+            <div className="flex flex-wrap items-center gap-gutter-xs">
+              <Badge tone="info">모델 {draft.model}</Badge>
+              <Badge tone="neutral" className="tabular-nums">
+                추출 {draft.extracted_pages}페이지
+              </Badge>
+              <Badge tone="success" className="tabular-nums">
+                초안 {items.length}건 · 선택 {selectedItems.length}건
+              </Badge>
+            </div>
+            {items.length > 0 && isAdmin ? (
+              <label className="inline-flex items-center gap-gutter-xs font-label text-label-md text-on-surface cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={allSelected}
+                  disabled={isApplying}
+                  onChange={(event) => toggleAll(event.target.checked)}
+                  className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                />
+                전체 선택
+              </label>
+            ) : null}
+          </div>
+
+          {draft.warnings.length > 0 ? (
+            <div
+              role="note"
+              className="rounded-md bg-warning-container/80 text-on-warning-container px-gutter-md py-gutter-sm flex flex-col gap-1 font-body text-body-sm"
+            >
+              {draft.warnings.map((warning, idx) => (
+                <p key={idx}>{warning}</p>
+              ))}
+            </div>
+          ) : null}
+
+          {!isAdmin ? (
+            <p
+              role="note"
+              className="rounded-md bg-surface-container-low px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface-variant"
+            >
+              초안 생성 및 검토는 교사도 가능하지만, 인증 기준 반영은 관리자 계정에서만 실행할 수
+              있습니다.
+            </p>
+          ) : unresolvedCount > 0 ? (
+            <p
+              role="note"
+              className="rounded-md bg-warning-container/70 text-on-warning-container px-gutter-md py-gutter-sm font-body text-body-sm"
+            >
+              영역이 자동으로 연결되지 않은 선택 항목이 {unresolvedCount}건 있습니다. 영역을
+              선택하거나 해당 학년도에 영역을 먼저 생성해 주세요.
+            </p>
+          ) : null}
+
+          {items.length === 0 ? (
+            <p className="rounded-md border border-outline-variant/40 px-gutter-md py-gutter-md font-body text-body-sm text-on-surface-variant">
+              PDF에서 추출된 세부 평가 항목이 없습니다.
+            </p>
+          ) : (
+            <div className="max-h-80 overflow-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest">
+              <table className="w-full border-collapse text-left">
+                <thead className="bg-surface-container-low/70 border-b border-outline-variant/40 sticky top-0 z-10">
+                  <tr>
+                    {isAdmin ? (
+                      <th scope="col" className="px-gutter-sm py-gutter-xs w-10 text-center">
+                        <span className="sr-only">선택</span>
+                      </th>
+                    ) : null}
+                    <th scope="col" className={headClass}>
+                      영역
+                    </th>
+                    <th scope="col" className={headClass}>
+                      항목명
+                    </th>
+                    <th scope="col" className={headClass}>
+                      학년
+                    </th>
+                    <th scope="col" className={headClass}>
+                      배점 유형
+                    </th>
+                    <th scope="col" className={cn(headClass, "text-right")}>
+                      상한
+                    </th>
+                    <th scope="col" className={headClass}>
+                      규칙 요약
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-outline-variant/30 font-body text-body-sm text-on-surface">
+                  {items.map((entry) => {
+                    const allowHourly = isDesignatedHourlyItem(entry.areaName, entry.name);
+                    return (
+                      <tr
+                        key={entry.key}
+                        className={cn(!entry.selected && isAdmin && "opacity-55")}
+                      >
+                        {isAdmin ? (
+                          <td className="px-gutter-sm py-gutter-xs text-center">
+                            <input
+                              type="checkbox"
+                              aria-label={`${entry.name} 선택`}
+                              checked={entry.selected}
+                              disabled={isApplying}
+                              onChange={(event) =>
+                                patchItem(entry.key, { selected: event.target.checked })
+                              }
+                              className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                            />
+                          </td>
+                        ) : null}
+                        <td className="px-gutter-sm py-gutter-xs min-w-[130px]">
+                          {isAdmin && areaOptions.length > 0 ? (
+                            <select
+                              aria-label={`${entry.name} 영역`}
+                              value={entry.areaId ?? ""}
+                              disabled={isApplying}
+                              onChange={(event) => {
+                                const nextId = event.target.value
+                                  ? Number(event.target.value)
+                                  : null;
+                                const matched = areaOptions.find((a) => a.area_id === nextId);
+                                patchItem(entry.key, {
+                                  areaId: nextId,
+                                  areaName: matched?.name ?? entry.areaName,
+                                });
+                              }}
+                              className={cn(
+                                inputCellClass,
+                                !entry.areaId && "border-warning text-error",
+                              )}
+                            >
+                              <option value="">영역 선택 ({entry.areaName})</option>
+                              {areaOptions.map((area) => (
+                                <option key={area.area_id} value={area.area_id}>
+                                  {area.name}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="inline-flex items-center gap-1">
+                              <span>{entry.areaName}</span>
+                              {!entry.areaId ? (
+                                <Badge tone="warning" size="sm">
+                                  미연결
+                                </Badge>
+                              ) : null}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-gutter-sm py-gutter-xs min-w-[160px]">
+                          {isAdmin ? (
+                            <input
+                              type="text"
+                              aria-label={`${entry.areaName} 항목명`}
+                              value={entry.name}
+                              maxLength={100}
+                              disabled={isApplying}
+                              onChange={(event) =>
+                                patchItem(entry.key, { name: event.target.value })
+                              }
+                              className={inputCellClass}
+                            />
+                          ) : (
+                            <span className="font-title text-title-sm">{entry.name}</span>
+                          )}
+                        </td>
+                        <td className="px-gutter-sm py-gutter-xs whitespace-nowrap">
+                          {isAdmin ? (
+                            <select
+                              aria-label={`${entry.name} 대상 학년`}
+                              value={entry.targetGrade}
+                              disabled={isApplying}
+                              onChange={(event) =>
+                                patchItem(entry.key, { targetGrade: Number(event.target.value) })
+                              }
+                              className={inputCellClass}
+                            >
+                              <option value={0}>전체</option>
+                              <option value={1}>1학년</option>
+                              <option value={2}>2학년</option>
+                              <option value={3}>3학년</option>
+                            </select>
+                          ) : (
+                            <span>{entry.targetGrade ? `${entry.targetGrade}학년` : "전체"}</span>
+                          )}
+                        </td>
+                        <td className="px-gutter-sm py-gutter-xs whitespace-nowrap">
+                          {isAdmin ? (
+                            <select
+                              aria-label={`${entry.name} 배점 유형`}
+                              value={entry.scoringType}
+                              disabled={isApplying}
+                              onChange={(event) =>
+                                patchItem(entry.key, {
+                                  scoringType: Number(
+                                    event.target.value,
+                                  ) as GeneratedCriteriaScoringType,
+                                })
+                              }
+                              className={inputCellClass}
+                            >
+                              <option value={1}>{toScoringTypeLabel(1)}</option>
+                              <option value={3}>{toScoringTypeLabel(3)}</option>
+                              {allowHourly ? (
+                                <option value={4}>{toScoringTypeLabel(4)}</option>
+                              ) : null}
+                            </select>
+                          ) : (
+                            <span>{toScoringTypeLabel(entry.scoringType)}</span>
+                          )}
+                        </td>
+                        <td className="px-gutter-sm py-gutter-xs w-24 text-right tabular-nums">
+                          {isAdmin ? (
+                            <input
+                              type="number"
+                              aria-label={`${entry.name} 상한 점수`}
+                              min={0}
+                              max={999.99}
+                              step="0.01"
+                              value={entry.maxScore}
+                              disabled={isApplying}
+                              onChange={(event) =>
+                                patchItem(entry.key, { maxScore: event.target.value })
+                              }
+                              className={cn(inputCellClass, "text-right tabular-nums")}
+                            />
+                          ) : (
+                            <span>{entry.maxScore}점</span>
+                          )}
+                        </td>
+                        <td className="px-gutter-sm py-gutter-xs min-w-[160px] text-on-surface-variant tabular-nums">
+                          {summarizeRuleConfig(
+                            entry.scoringType,
+                            entry.ruleConfig,
+                            Number(entry.maxScore) || 0,
+                          ) || "기본 규칙"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      <DialogFooter>
+        <Button variant="text" size="compact" pill closesDialog>
+          닫기
+        </Button>
+        {isAdmin && draft && items.length > 0 ? (
+          <Button
+            variant="primary"
+            size="md"
+            pill
+            disabled={isApplying || isGenerating || selectedItems.length === 0}
+            onClick={() => void handleApply()}
+            className="gap-gutter-xs"
+          >
+            <Icon name="check_circle" className="text-[18px]" />
+            {isApplying ? "반영 중..." : `선택 항목 기준에 반영 (${selectedItems.length}건)`}
+          </Button>
+        ) : null}
+      </DialogFooter>
+    </DialogFrame>
+  );
+}
+
+const headClass =
+  "px-gutter-sm py-gutter-xs font-label text-label-sm text-on-surface-variant whitespace-nowrap";
+const inputCellClass =
+  "w-full min-w-0 min-h-9 px-2 py-1 rounded-sm border border-outline-variant/50 bg-surface-container-lowest font-body text-body-sm text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";

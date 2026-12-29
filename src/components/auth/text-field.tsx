@@ -14,6 +14,8 @@ type TextFieldProps = Omit<React.ComponentProps<"input">, "className" | "id"> & 
   mono?: boolean;
   /** 비밀번호 표시 버튼을 붙인다 */
   revealable?: boolean;
+  /** 입력값 바로 뒤에 연하게 표시할 접미사 */
+  inlineSuffix?: string;
 };
 
 export function TextField({
@@ -23,6 +25,7 @@ export function TextField({
   error,
   mono,
   revealable,
+  inlineSuffix,
   type = "text",
   ...props
 }: TextFieldProps) {
@@ -70,6 +73,20 @@ export function TextField({
           >
             <Icon name={revealed ? "visibility_off" : "visibility"} className="text-[20px]" />
           </button>
+        </div>
+      ) : inlineSuffix && typeof props.value === "string" && props.value.length > 0 ? (
+        <div className="relative flex items-center">
+          {input}
+          <div
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-0 flex items-center overflow-hidden border border-transparent px-gutter-md py-gutter-sm",
+              mono ? "font-mono text-body-md tabular-nums" : "font-body text-body-md md:text-body-lg",
+            )}
+          >
+            <span className="invisible whitespace-pre">{props.value}</span>
+            <span className="whitespace-nowrap text-on-surface-variant/50">{inlineSuffix}</span>
+          </div>
         </div>
       ) : (
         input

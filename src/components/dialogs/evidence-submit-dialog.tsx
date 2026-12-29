@@ -2,6 +2,10 @@
 
 import { useState } from "react";
 import {
+  getFixedScoreValue,
+  getLookupTableOptions,
+  isStudentSubmittableArea,
+  isVolunteerSubmissionItem,
   mapCriteriaAreas,
   summarizeRuleConfig,
   type CriteriaAreaModel,
@@ -47,15 +51,20 @@ export default function EvidenceSubmitDialog() {
   const grade = user?.grade ?? undefined;
   const criteria = useKeyedLoad(`${year}:${grade ?? ""}`, async () => {
     const tree = await criteriaApi.getTree({ year, grade });
-    return mapCriteriaAreas(tree.areas as Array<Record<string, unknown>>).filter(
-      (area) => area.items.length > 0,
-    );
+    return mapCriteriaAreas(tree.areas as Array<Record<string, unknown>>)
+      .filter((area) => isStudentSubmittableArea(area.name))
+      .map((area) => ({
+        ...area,
+        items: area.items.filter((entry) => !isVolunteerSubmissionItem(area.name, entry)),
+      }))
+      .filter((area) => area.items.length > 0);
   });
   const areas = criteria.data ?? [];
 
   const [areaId, setAreaId] = useState<number | null>(null);
   const [itemId, setItemId] = useState<number | null>(null);
   const [detail, setDetail] = useState("");
+  const [achievedValue, setAchievedValue] = useState("");
   const [activityDate, setActivityDate] = useState(todayKstIso());
   const [description, setDescription] = useState("");
   const [linkUrl, setLinkUrl] = useState("");
@@ -72,10 +81,16 @@ export default function EvidenceSubmitDialog() {
   const area = areas.find((entry) => entry.area_id === areaId) ?? areas[0];
   const item = area?.items.find((entry) => entry.item_id === itemId) ?? area?.items[0];
   const rule = item ? summarizeRuleConfig(item.scoring_type, item.rule_config, item.max_score) : "";
+  const isFixedItem = item?.scoring_type === 1;
+  const fixedScore = isFixedItem ? getFixedScoreValue(item?.rule_config, item?.max_score) : null;
+  const lookupOptions =
+    item?.scoring_type === 3 ? getLookupTableOptions(item?.rule_config) : [];
+  const isLookupDropdown = item?.scoring_type === 3 && lookupOptions.length > 0;
 
   function selectItem(nextAreaId: number, nextItemId: number | null) {
     setAreaId(nextAreaId);
     setItemId(nextItemId);
+    setAchievedValue("");
     setConfirmedMatch(false);
   }
 
@@ -114,6 +129,10 @@ export default function EvidenceSubmitDialog() {
       field.report({ id: "sub-title", message: "활동명을 입력해 주세요." });
       return;
     }
+    if (isLookupDropdown && !achievedValue) {
+      setError("성취 등급·구간을 선택해 주세요.");
+      return;
+    }
     if (item.requires_evidence && !file && !linkUrl.trim()) {
       field.report({
         id: "sub-file",
@@ -138,6 +157,7 @@ export default function EvidenceSubmitDialog() {
     form.append("item_id", String(item.item_id));
     form.append("detail", trimmedDetail);
     form.append("activity_date", activityDate);
+    if (isLookupDropdown && achievedValue) form.append("achieved_value", achievedValue);
     if (description.trim()) form.append("description", description.trim());
     if (linkUrl.trim()) form.append("link_url", linkUrl.trim());
     if (file) form.append("file", file);
@@ -251,6 +271,40 @@ export default function EvidenceSubmitDialog() {
               >
                 {item.requires_evidence ? "자료 필수" : "자료 선택"}
               </Badge>
+            </div>
+          ) : null}
+          {isFixedItem ? (
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="sub-fixed-score" className="font-label text-label-md text-on-surface">
+                예상 인정 점수 (고정 배점)
+              </label>
+              <input
+                id="sub-fixed-score"
+                type="number"
+                disabled
+                value={fixedScore ?? item?.max_score ?? 0}
+                className={`${inputClass} tabular-nums disabled:opacity-75`}
+              />
+            </div>
+          ) : isLookupDropdown ? (
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="sub-achieved-value" className="font-label text-label-md text-on-surface">
+                성취 등급·구간 선택
+              </label>
+              <select
+                id="sub-achieved-value"
+                required
+                value={achievedValue}
+                onChange={(event) => setAchievedValue(event.target.value)}
+                className={inputClass}
+              >
+                <option value="">등급·구간을 선택하세요</option>
+                {lookupOptions.map((opt) => (
+                  <option key={opt.value} value={opt.label}>
+                    {opt.displayText}
+                  </option>
+                ))}
+              </select>
             </div>
           ) : null}
           <div className="grid md:grid-cols-3 gap-gutter-md">
