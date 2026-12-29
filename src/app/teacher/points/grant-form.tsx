@@ -23,20 +23,25 @@ export function GrantForm({ directory }: { directory: StudentDirectory }) {
         setNotice(null);
         void grant.submit(event);
       }}
-      className="lg:w-[320px] xl:w-[360px] lg:shrink-0 bg-surface-container-lowest rounded-md lg:rounded-lg border border-outline-variant/60 lg:border-0 p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md"
+      className="bg-surface-container-lowest rounded-md lg:rounded-lg border border-outline-variant/60 lg:border-0 p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md"
     >
       <h2 id="grant-form-title" className="font-headline text-headline-md text-on-surface">
         상벌점 부여
       </h2>
       {notice ? <DoneNotice message={notice} onClose={() => setNotice(null)} /> : null}
-      <PointsGrantFields grant={grant} directory={directory} />
-      <Button
-        type="submit"
-        disabled={grant.isSubmitting || grant.students.length === 0 || !grant.rule}
-        className="w-full"
+      <PointsGrantFields
+        grant={grant}
+        directory={directory}
+        className="lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-gutter-lg"
       >
-        {grant.submitLabel}
-      </Button>
+        <Button
+          type="submit"
+          disabled={grant.isSubmitting || grant.students.length === 0 || !grant.rule}
+          className="w-full"
+        >
+          {grant.submitLabel}
+        </Button>
+      </PointsGrantFields>
     </form>
   );
 }
