@@ -7,6 +7,7 @@ import { roleHomePath, useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
 
 const documents = [
+  { href: "/help", label: "도움말" },
   { href: "/terms", label: "이용약관" },
   { href: "/privacy", label: "개인정보처리방침" },
 ];
@@ -66,13 +67,13 @@ export function PublicFooterNav() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="하단 메뉴" className="flex items-center gap-gutter-md">
+    <nav aria-label="하단 메뉴" className="flex flex-wrap items-center gap-x-gutter-md">
       {[...documents, { href: "/", label: "처음 화면" }].map(({ href, label }) => (
         <Link
           key={href}
           href={href}
           className={cn(
-            "font-label text-label-md",
+            "min-h-10 inline-flex items-center font-label text-label-md",
             pathname === href ? "text-on-surface" : "text-on-surface-variant hover:text-on-surface",
           )}
         >

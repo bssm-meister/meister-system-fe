@@ -80,10 +80,14 @@ export function AuthPage({
             {children}
           </section>
         </main>
-        <footer className="pt-gutter-lg max-md:hidden">
-          <p className="font-label text-label-md text-on-surface-variant">
-            부산소프트웨어마이스터고등학교
-          </p>
+        <footer className="max-md:px-mobile-margin max-md:pb-gutter-md md:pt-gutter-lg flex items-center justify-between gap-gutter-md font-label text-label-md text-on-surface-variant">
+          <span>부산소프트웨어마이스터고등학교</span>
+          <Link
+            href="/help"
+            className="min-h-10 inline-flex items-center hover:text-on-surface rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            도움말
+          </Link>
         </footer>
       </div>
     </div>

@@ -40,6 +40,8 @@ export function toScoringTypeCode(value: number | string | undefined | null): Sc
   return 1;
 }
 
+export const SCORING_CODES = [1, 2, 3, 4, 5, 6, 7, 8] as const satisfies ScoringTypeCode[];
+
 export const SCORING_TYPE_LABELS: Record<ScoringTypeCode, string> = {
   1: "정해진 점수",
   2: "여러 건 내면 갈수록 적게",

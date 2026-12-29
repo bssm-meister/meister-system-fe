@@ -216,7 +216,10 @@ export function Landing() {
             "flex flex-wrap items-center justify-between gap-x-gutter-lg gap-y-gutter-xs py-gutter-lg border-t border-outline-variant/40 font-body text-body-sm text-on-surface-variant",
           )}>
           <span>부산소프트웨어마이스터고등학교</span>
-          <span className="flex gap-gutter-md">
+          <span className="flex flex-wrap gap-x-gutter-md">
+            <Link href="/help" className={cn("py-1 hover:text-on-surface rounded-xs", focusRing)}>
+              도움말
+            </Link>
             <Link href="/terms" className={cn("py-1 hover:text-on-surface rounded-xs", focusRing)}>
               이용약관
             </Link>

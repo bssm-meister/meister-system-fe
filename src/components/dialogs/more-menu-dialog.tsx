@@ -87,7 +87,7 @@ export default function MoreMenuDialog() {
         </h1>
         <DialogCloseButton
           aria-label="닫기"
-          className="w-8 h-8 inline-flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
+          className="w-10 h-10 inline-flex items-center justify-center rounded-full text-on-surface-variant hover:bg-surface-container focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary shrink-0"
         >
           <Icon name="close" className="text-[20px]" />
         </DialogCloseButton>
@@ -115,6 +115,13 @@ export default function MoreMenuDialog() {
           </DialogButton>
         ))}
         <hr className="my-1 border-outline-variant/40" />
+        <Link
+          href={`${home}/help`}
+          onClick={close}
+          className={cn(rowClass, "hover:bg-surface-container")}
+        >
+          <RowContent icon="help" label="도움말" tone="muted" />
+        </Link>
         <Link
           href={`${home}/mypage`}
           onClick={close}

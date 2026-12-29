@@ -1,6 +1,8 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { DialogProvider } from "@/components/dialogs/dialog-provider";
-import type { Role } from "@/lib/roles";
+import { Icon } from "@/components/ui/icon";
+import { roles, type Role } from "@/lib/roles";
 import { BottomNav, BottomNavView } from "./bottom-nav";
 import { MobileBar } from "./mobile-bar";
 import { PlainBar } from "./plain-bar";
@@ -23,6 +25,16 @@ export function AppShell({ role, children }: { role: Role; children: React.React
             </Suspense>
             <TopBar role={role} />
             {children}
+            {/* 데스크톱은 사이드바 아래에 같은 링크가 있다. */}
+            <footer className="px-mobile-margin pt-gutter-sm lg:hidden">
+              <Link
+                href={`${roles[role].home}/help`}
+                className="min-h-11 inline-flex items-center gap-gutter-xs font-label text-label-lg text-on-surface-variant hover:text-on-surface rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <Icon name="help" className="text-[18px]" />
+                도움말
+              </Link>
+            </footer>
           </div>
           <Suspense fallback={<BottomNavView role={role} />}>
             <BottomNav role={role} />
