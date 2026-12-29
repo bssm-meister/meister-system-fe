@@ -61,9 +61,9 @@ export function TextField({
       >
         {label}
       </label>
-      {revealable ? (
-        <div className="relative flex items-center">
-          {input}
+      <div className="relative flex items-center">
+        {input}
+        {revealable ? (
           <button
             type="button"
             aria-label={`${label} 표시`}
@@ -73,10 +73,7 @@ export function TextField({
           >
             <Icon name={revealed ? "visibility_off" : "visibility"} className="text-[20px]" />
           </button>
-        </div>
-      ) : inlineSuffix && typeof props.value === "string" && props.value.length > 0 ? (
-        <div className="relative flex items-center">
-          {input}
+        ) : inlineSuffix && typeof props.value === "string" && props.value.length > 0 ? (
           <div
             aria-hidden="true"
             className={cn(
@@ -87,10 +84,8 @@ export function TextField({
             <span className="invisible whitespace-pre">{props.value}</span>
             <span className="whitespace-nowrap text-on-surface-variant/50">{inlineSuffix}</span>
           </div>
-        </div>
-      ) : (
-        input
-      )}
+        ) : null}
+      </div>
       {error ? (
         <p
           id={errorId}
