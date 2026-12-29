@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { formatAnalysisSourceLabel } from "@/components/ai/chat-panel";
 import { MarkdownDoc } from "@/components/legal/markdown-doc";
 import { Breadcrumb } from "@/components/shell/breadcrumb";
@@ -29,8 +29,7 @@ function confidenceTone(confidence: number): BadgeTone {
 
 export function AiAnalysis() {
   const { year: activeYear, years } = useAcademicYear();
-  const reportRef = useRef<HTMLElement>(null);
-  const anomalyRef = useRef<HTMLElement>(null);
+  const [activeTab, setActiveTab] = useState(0);
 
   const [selectedYear, setSelectedYear] = useState<number>(activeYear);
   const [grade, setGrade] = useState<number | "">("");
@@ -44,11 +43,6 @@ export function AiAnalysis() {
   const [error, setError] = useState<string | null>(null);
 
   const yearOptions = years.includes(selectedYear) ? years : [selectedYear, ...years];
-
-  function showSection(index: number) {
-    const section = index === 0 ? reportRef.current : anomalyRef.current;
-    section?.scrollIntoView({ block: "start" });
-  }
 
   const runSummaryReport = useCallback(async () => {
     setIsLoadingReport(true);
@@ -94,8 +88,12 @@ export function AiAnalysis() {
               label="AI 분석 보기"
               size="lg"
               mobile="chips-primary"
+              defaultIndex={activeTab}
               items={[{ label: "학년도 요약 리포트" }, { label: "이상치 감사" }]}
-              onChange={showSection}
+              onChange={(index) => {
+                setActiveTab(index);
+                setError(null);
+              }}
             />
           </div>
           <div className="flex flex-wrap items-center gap-gutter-xs">
@@ -111,17 +109,19 @@ export function AiAnalysis() {
                 </option>
               ))}
             </select>
-            <select
-              aria-label="학년"
-              value={grade}
-              onChange={(e) => setGrade(e.target.value ? Number(e.target.value) : "")}
-              className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
-            >
-              <option value="">전체 학년</option>
-              <option value={1}>1학년</option>
-              <option value={2}>2학년</option>
-              <option value={3}>3학년</option>
-            </select>
+            {activeTab === 0 ? (
+              <select
+                aria-label="학년"
+                value={grade}
+                onChange={(e) => setGrade(e.target.value ? Number(e.target.value) : "")}
+                className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
+              >
+                <option value="">전체 학년</option>
+                <option value={1}>1학년</option>
+                <option value={2}>2학년</option>
+                <option value={3}>3학년</option>
+              </select>
+            ) : null}
           </div>
         </div>
       </div>
@@ -135,10 +135,10 @@ export function AiAnalysis() {
         </div>
       ) : null}
 
+      {activeTab === 0 ? (
       <Card
-        ref={reportRef}
         aria-label="학년도 요약 리포트"
-        className="gap-gutter-sm lg:gap-gutter-md scroll-mt-[88px]"
+        className="gap-gutter-sm lg:gap-gutter-md"
       >
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-xs lg:gap-gutter-sm min-w-0">
@@ -183,11 +183,10 @@ export function AiAnalysis() {
           </p>
         )}
       </Card>
-
+      ) : (
       <section
-        ref={anomalyRef}
         aria-label="이상치 감사 목록"
-        className="flex flex-col gap-gutter-sm scroll-mt-[88px]"
+        className="flex flex-col gap-gutter-sm"
       >
         <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm">
@@ -338,6 +337,7 @@ export function AiAnalysis() {
           </>
         )}
       </section>
+      )}
     </>
   );
 }
