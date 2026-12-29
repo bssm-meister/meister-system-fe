@@ -55,7 +55,7 @@ export function ForgotPasswordForm() {
             purpose: "forgot_password",
           });
           if (!verifyRes.reset_token) {
-            throw new Error("재설정 토큰을 받지 못했습니다. 다시 인증해 주세요.");
+            throw new Error("이메일 인증을 마치지 못했습니다. 인증번호를 다시 받아 주세요.");
           }
           writeResetFlow({
             email: trimmedEmail,
