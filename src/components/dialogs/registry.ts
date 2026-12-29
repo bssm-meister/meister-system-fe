@@ -46,7 +46,6 @@ export const dialogRegistry = {
   "terms-view": dynamic(() => import("./terms-view-dialog")),
   "volunteer-apply": dynamic(() => import("./volunteer-apply-dialog")),
   "volunteer-criteria": dynamic(() => import("./volunteer-criteria-dialog")),
-  "volunteer-discipline": dynamic(() => import("./volunteer-discipline-dialog")),
   "volunteer-grant": dynamic(() => import("./volunteer-grant-dialog")),
   "volunteer-import": dynamic(() => import("./volunteer-import-dialog")),
   "volunteer-review": dynamic(() => import("./volunteer-review-dialog")),

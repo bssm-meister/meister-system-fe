@@ -1,9 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useState } from "react";
+import { formatHours, formatKstDate } from "@/lib/certification";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
+import {
+  appliedHours,
+  planHours,
+  planPeriod,
+  recordId,
+} from "@/app/student/volunteer/volunteer-activity";
 import { useDialog } from "@/components/dialogs/dialog-provider";
+import type { VolunteerGrantData } from "@/components/dialogs/volunteer-grant-dialog";
 import type { VolunteerReviewData } from "@/components/dialogs/volunteer-review-dialog";
-import { Breadcrumb } from "@/components/shell/breadcrumb";
 import { PageTitle } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,637 +21,414 @@ import { EmptyCard } from "@/components/ui/list-card";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { EmptyRow } from "@/components/ui/table-rows";
-import {
-  ApiError,
-  isOptimisticLockConflict,
-  useAcademicYear,
-  useAuth,
-  volunteerApi,
-} from "@/lib/api";
-import type {
-  VolunteerPlanView,
-  VolunteerRecordView,
-  VolunteerSummaryRow,
-} from "@/lib/api/endpoints/volunteer";
+import { fetchAllPages, useAcademicYear, volunteerApi } from "@/lib/api";
+import type { VolunteerSummaryRow } from "@/lib/api/endpoints/volunteer";
 import { cn } from "@/lib/cn";
+import { useDataChanged } from "@/lib/data-events";
+import { DoneNotice } from "../form-parts";
+import { ClassSelect, useClassFilter } from "../students/class-filter";
+import { useStudentDirectory } from "../students/use-student-directory";
 
-const columns = ["학생", "누적 인정", "목표 대비", "미달 시간", "대기", "관리"];
+type ReviewTarget = VolunteerReviewData["target"];
+
 const cellClass = "px-gutter-md py-gutter-sm whitespace-nowrap";
+const headClass = cn(cellClass, "font-label text-label-md text-on-surface-variant");
 
-function getRecordId(record: VolunteerRecordView): number {
-  const raw = record as Record<string, unknown>;
-  return Number(raw.volunteer_id ?? record.record_id ?? 0);
+function loadSummaries(year: number) {
+  return fetchAllPages(
+    async (page, size) => (await volunteerApi.summary({ year, page, size })).data,
+    { key: (row) => row.student_id },
+  );
 }
 
-function getRecordHours(record: VolunteerRecordView): number {
-  const raw = record as Record<string, unknown>;
-  return Number(raw.applied_hours ?? record.requested_hours ?? 0);
-}
-
-function getPlanHours(plan: VolunteerPlanView): number {
-  const raw = plan as Record<string, unknown>;
-  return Number(raw.estimated_hours ?? plan.planned_hours ?? 0);
+/** 심사를 기다리는 실적과 계획서. 먼저 활동한 것부터 */
+async function loadPending(year: number) {
+  const [records, plans] = await Promise.all([
+    fetchAllPages(
+      async (page, size) =>
+        (await volunteerApi.listRecords({ year, status: "SUBMITTED", page, size })).data,
+      { key: recordId },
+    ),
+    fetchAllPages(
+      async (page, size) =>
+        (await volunteerApi.listPlans({ year, status: "SUBMITTED", page, size })).data,
+      { key: (plan) => plan.plan_id },
+    ),
+  ]);
+  return {
+    records: records.items.sort((a, b) => a.activity_date.localeCompare(b.activity_date)),
+    plans: plans.items.sort((a, b) => a.start_date.localeCompare(b.start_date)),
+    truncated: records.truncated || plans.truncated,
+  };
 }
 
 export function VolunteerHours() {
-  const { user } = useAuth();
   const { year } = useAcademicYear();
   const { open } = useDialog();
 
-  const [tab, setTab] = useState<0 | 1>(0);
-  const [underGoalOnly, setUnderGoalOnly] = useState(false);
-  const [gradeFilter, setGradeFilter] = useState("");
-  const [classFilter, setClassFilter] = useState("");
-  const [goalHours, setGoalHours] = useState(85);
-  const [summaries, setSummaries] = useState<VolunteerSummaryRow[]>([]);
-  const [pendingRecords, setPendingRecords] = useState<VolunteerRecordView[]>([]);
-  const [pendingPlans, setPendingPlans] = useState<VolunteerPlanView[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [busyPlanId, setBusyPlanId] = useState<number | null>(null);
-  const [reloadKey, setReloadKey] = useState(0);
-
-  const isHomeroom = user?.position === "정담임" || user?.position === "부담임";
-  const [scope, setScope] = useState<"mine" | "all">(() => (isHomeroom ? "mine" : "all"));
-  const userGrade = user?.grade ?? undefined;
-  const userClassNo = user?.class_no ?? undefined;
-
-  const load = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    setReloadKey((key) => key + 1);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const effectiveGrade =
-          scope === "mine" ? userGrade : gradeFilter ? Number(gradeFilter) : undefined;
-        const effectiveClassNo =
-          scope === "mine" ? userClassNo : classFilter ? Number(classFilter) : undefined;
-        const [summaryRes, recordsRes, plansRes, criteriaRes] = await Promise.all([
-          volunteerApi.summary({
-            year: year || undefined,
-            grade: effectiveGrade,
-            class_no: effectiveClassNo,
-            page: 1,
-            size: 100,
-          }),
-          volunteerApi.listRecords({
-            year: year || undefined,
-            status: "SUBMITTED",
-            page: 1,
-            size: 100,
-          }),
-          volunteerApi.listPlans({
-            year: year || undefined,
-            status: "SUBMITTED",
-            page: 1,
-            size: 100,
-          }),
-          volunteerApi.getCriteria({ year: year || undefined }).catch(() => null),
-        ]);
-        if (cancelled) return;
-        setSummaries(Array.isArray(summaryRes.data?.items) ? summaryRes.data.items : []);
-        setPendingRecords(Array.isArray(recordsRes.data?.items) ? recordsRes.data.items : []);
-        setPendingPlans(Array.isArray(plansRes.data?.items) ? plansRes.data.items : []);
-        if (criteriaRes?.graduation_goal_hours) {
-          setGoalHours(criteriaRes.graduation_goal_hours);
-        }
-        setError(null);
-      } catch (err) {
-        if (!cancelled) {
-          setError(
-            err instanceof ApiError
-              ? err.message
-              : "봉사시간 현황을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
-          );
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [year, scope, gradeFilter, classFilter, userGrade, userClassNo, reloadKey]);
-
-  const pendingByStudent = useMemo(() => {
-    const map = new Map<number, VolunteerRecordView[]>();
-    for (const rec of pendingRecords) {
-      const list = map.get(rec.student_id) ?? [];
-      list.push(rec);
-      map.set(rec.student_id, list);
-    }
-    return map;
-  }, [pendingRecords]);
-
-  const studentNameById = useMemo(() => {
-    const map = new Map<number, string>();
-    for (const s of summaries) {
-      map.set(s.student_id, `${s.name} ${s.student_number}`);
-    }
-    return map;
-  }, [summaries]);
-
-  const visibleSummaries = summaries.filter((row) => {
-    if (underGoalOnly && row.cumulative_hours >= goalHours) return false;
-    return true;
+  const directory = useStudentDirectory();
+  const classFilter = useClassFilter(directory.students);
+  const summary = useKeyedLoad(`volunteer-summary:${year}`, () => loadSummaries(year));
+  const pending = useKeyedLoad(`volunteer-pending:${year}`, () => loadPending(year));
+  const criteria = useKeyedLoad(`volunteer-criteria:${year}`, () =>
+    volunteerApi.getCriteria({ year }),
+  );
+  useDataChanged("volunteer", () => {
+    summary.reload();
+    pending.reload();
   });
 
-  function openGrant(studentIds?: number[]) {
-    open("volunteer-grant", {
-      data: {
-        studentIds,
-        onSaved: () => void load(),
-      },
-    });
+  const [tab, setTab] = useState(0);
+  const [unmetOnly, setUnmetOnly] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const goal = criteria.data?.graduation_goal_hours || null;
+  const records = pending.data?.records ?? [];
+  const plans = pending.data?.plans ?? [];
+  const pendingCount = records.length + plans.length;
+  const rows = (summary.data?.items ?? []).filter(
+    (row) =>
+      classFilter.matches(directory.byId?.get(row.student_id)) &&
+      (!unmetOnly || !row.is_satisfied),
+  );
+  const isLoading = summary.isLoading || directory.isLoading;
+  const emptyText = isLoading
+    ? "봉사시간을 불러오는 중..."
+    : !summary.data
+      ? "봉사시간을 다시 불러오면 여기에 나타납니다."
+      : unmetOnly
+        ? "목표를 채우지 못한 학생이 없습니다."
+        : "이 학년도에 등록된 학생이 없습니다.";
+
+  const targetsOf = (studentId: number): ReviewTarget[] => [
+    ...records
+      .filter((record) => record.student_id === studentId)
+      .map((record) => ({ kind: "record" as const, record })),
+    ...plans
+      .filter((plan) => plan.student_id === studentId)
+      .map((plan) => ({ kind: "plan" as const, plan })),
+  ];
+
+  function openGrant(data: VolunteerGrantData) {
+    setNotice(null);
+    open("volunteer-grant", { data });
   }
 
-  function openReview(record: VolunteerRecordView, accumulated: number, studentLabel: string) {
-    const recordId = getRecordId(record);
-    const requested = getRecordHours(record);
+  function openReview(target: ReviewTarget) {
+    const studentId = target.kind === "record" ? target.record.student_id : target.plan.student_id;
     const data: VolunteerReviewData = {
-      recordId,
-      version: record.version,
-      student: studentLabel,
-      activity: record.title,
-      date: record.activity_date,
-      requested,
-      accumulated,
-      hours: Math.min(requested, 8),
-      reason: "",
-      hasAttachment: Boolean(record.attachment_path),
-      onSaved: () => void load(),
-      onConflict: () => void load(),
+      target,
+      student: directory.labelOf(studentId),
+      accumulated:
+        summary.data?.items.find((row) => row.student_id === studentId)?.cumulative_hours ?? null,
+      onDone: setNotice,
     };
     open("volunteer-review", { data });
   }
 
-  async function handleReviewPlan(plan: VolunteerPlanView, status: "APPROVED" | "REJECTED") {
-    setError(null);
-    setBusyPlanId(plan.plan_id);
-    try {
-      await volunteerApi.reviewPlan(plan.plan_id, {
-        status,
-        version: plan.version,
-        review_comment: status === "REJECTED" ? "담당 교사 반려" : null,
-      });
-      await load();
-    } catch (err) {
-      if (isOptimisticLockConflict(err)) {
-        setError("다른 사용자가 먼저 심사했습니다. 목록을 새로고침합니다.");
-        await load();
-      } else {
-        setError(err instanceof ApiError ? err.message : "사전 계획서 심사 중 오류가 발생했습니다.");
-      }
-    } finally {
-      setBusyPlanId(null);
-    }
+  /** 신청이 있으면 먼저 활동한 것부터 심사하고, 없으면 시간을 부여한다. */
+  function rowAction(row: VolunteerSummaryRow, targets: ReviewTarget[]) {
+    const isReview = targets.length > 0;
+    return (
+      <Button
+        variant={isReview ? "tonal" : "secondary"}
+        size="compact"
+        label="md"
+        aria-label={`${row.name} ${isReview ? "신청 심사" : "봉사시간 부여"}`}
+        onClick={() =>
+          isReview
+            ? openReview(targets[0])
+            : openGrant({
+                students: [
+                  {
+                    student_id: row.student_id,
+                    name: row.name,
+                    code: String(row.student_number),
+                  },
+                ],
+              })
+        }
+      >
+        {isReview ? "신청 심사" : "시간 부여"}
+      </Button>
+    );
   }
-
-  const pendingCount = pendingRecords.length + pendingPlans.length;
-  const caption =
-    user?.name && user?.position && user?.grade && user?.class_no
-      ? `${user.name} · ${user.position} ${user.grade}학년 ${user.class_no}반`
-      : user?.name ?? undefined;
 
   return (
     <>
-      <div className="flex flex-col gap-gutter-sm">
-        <Breadcrumb items={["교사", "봉사시간"]} />
-        <div className="flex flex-wrap items-center justify-between gap-gutter-md">
-          <div className="flex flex-wrap items-center gap-gutter-md max-lg:w-full">
-            <PageTitle mobileTitle="봉사시간 관리" mobileCaption={caption}>
-              봉사시간
-            </PageTitle>
-            <SegmentedTabs
-              label="봉사시간 관리 보기"
-              size="lg"
-              items={[
-                { label: "학생별 누적" },
-                { label: "신청 심사", count: String(pendingCount) },
-                { label: "직접 부여·징계 봉사", dialog: "volunteer-grant" },
-              ]}
-              onChange={(index) => setTab(index === 1 ? 1 : 0)}
-            />
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+        <PageTitle>봉사시간</PageTitle>
+        <div className="flex items-center gap-gutter-sm max-lg:w-full max-lg:*:flex-1">
           <Button
-            variant="primary"
-            size="md"
-            onClick={() => openGrant()}
-            className="gap-gutter-xs max-lg:hidden"
+            variant="secondary"
+            size="compact"
+            onClick={() => openGrant({ kind: "discipline" })}
           >
+            징계 봉사 등록
+          </Button>
+          <Button size="compact" onClick={() => openGrant({})} className="gap-gutter-xs">
             <Icon name="group_add" className="text-[18px]" />
-            봉사시간 일괄 부여
+            봉사시간 부여
           </Button>
         </div>
       </div>
-      {error ? (
-        <div
-          role="alert"
-          className="rounded-md bg-error-container text-error px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-sm font-body text-body-sm"
-        >
-          <span>{error}</span>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="font-label text-label-md underline shrink-0"
-          >
-            다시 시도
-          </button>
-        </div>
+      <SegmentedTabs
+        label="봉사시간 보기"
+        className="self-start"
+        mobile="fill"
+        items={[
+          { label: "학생별 누적" },
+          { label: "신청 심사", count: pending.data ? String(pendingCount) : undefined },
+        ]}
+        onChange={setTab}
+      />
+
+      {notice ? <DoneNotice message={notice} /> : null}
+      {pending.error ? (
+        <ErrorNotice onRetry={pending.reload}>{`심사를 기다리는 신청을 불러오지 못했습니다. ${pending.error}`}</ErrorNotice>
+      ) : null}
+      {directory.error ? (
+        <ErrorNotice onRetry={directory.reload}>{`학생 명단을 불러오지 못했습니다. ${directory.error}`}</ErrorNotice>
+      ) : null}
+      {summary.data?.truncated || pending.data?.truncated ? (
+        <p role="note" className="font-body text-body-sm text-on-surface-variant">
+          자료가 너무 많아 일부만 불러왔습니다. 보이지 않는 학생이나 신청이 있을 수 있습니다.
+        </p>
       ) : null}
 
       {tab === 0 ? (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-            <div className="flex flex-wrap items-center gap-gutter-sm">
-              <div
-                role="group"
-                aria-label="조회 범위"
-                className="inline-flex items-center p-0.5 rounded-sm lg:rounded-md bg-surface-container-high border border-outline-variant/40 shrink-0"
-              >
-                {(
-                  [
-                    { value: "mine", label: "내 담당 반" },
-                    { value: "all", label: "전체 학생" },
-                  ] as const
-                ).map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    aria-pressed={scope === option.value}
-                    onClick={() => {
-                      setScope(option.value);
-                      if (option.value === "mine") {
-                        setGradeFilter("");
-                        setClassFilter("");
-                      }
-                    }}
-                    className={cn(
-                      "px-gutter-sm min-h-9 rounded-sm font-label text-label-md transition-colors duration-state-change whitespace-nowrap",
-                      scope === option.value
-                        ? "bg-surface-container-lowest text-primary"
-                        : "text-on-surface-variant hover:text-on-surface",
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-              {scope === "all" ? (
-                <>
-                  <select
-                    aria-label="학년 필터"
-                    className="shrink-0 min-h-9 pl-gutter-sm pr-gutter-xl py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest font-label text-label-md text-on-surface"
-                    value={gradeFilter}
-                    onChange={(event) => setGradeFilter(event.target.value)}
-                  >
-                    <option value="">전체 학년</option>
-                    <option value="1">1학년</option>
-                    <option value="2">2학년</option>
-                    <option value="3">3학년</option>
-                  </select>
-                  <select
-                    aria-label="반 필터"
-                    className="shrink-0 min-h-9 pl-gutter-sm pr-gutter-xl py-gutter-xs rounded-sm lg:rounded-md border border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest font-label text-label-md text-on-surface"
-                    value={classFilter}
-                    onChange={(event) => setClassFilter(event.target.value)}
-                  >
-                    <option value="">전체 반</option>
-                    {[1, 2, 3, 4].map((no) => (
-                      <option key={no} value={String(no)}>
-                        {no}반
-                      </option>
-                    ))}
-                  </select>
-                </>
-              ) : null}
-              <button
-                type="button"
-                aria-pressed={underGoalOnly}
-                onClick={() => setUnderGoalOnly((value) => !value)}
-                className={cn(
-                  "inline-flex items-center gap-gutter-xs px-gutter-sm lg:px-gutter-md py-gutter-xs min-h-9 rounded-sm lg:rounded-md border font-label text-label-md lg:text-label-lg transition-colors duration-state-change whitespace-nowrap shrink-0",
-                  underGoalOnly
-                    ? "border-warning/40 bg-warning-container text-on-warning-container"
-                    : "border-outline-variant lg:border-outline-variant/50 bg-surface-container-lowest text-on-surface hover:bg-surface-container",
-                )}
-              >
-                <Icon
-                  name="filter_list"
-                  className="text-[16px] lg:text-[18px] text-primary lg:text-warning"
-                />
-                {goalHours}시간 미달만
-              </button>
-            </div>
-            <div className="flex items-center gap-gutter-sm min-w-0">
-              <span className="font-body text-body-sm lg:font-label lg:text-label-md text-on-surface-variant truncate">
-                졸업 권장 기준 {goalHours}h
-              </span>
+          {summary.error ? <ErrorNotice onRetry={summary.reload}>{summary.error}</ErrorNotice> : null}
+          {criteria.error ? (
+            <ErrorNotice onRetry={criteria.reload}>{`목표 시간을 불러오지 못했습니다. ${criteria.error}`}</ErrorNotice>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-gutter-sm">
+            <ClassSelect filter={classFilter} />
+            <Button
+              variant="secondary"
+              size="compact"
+              label="md"
+              aria-pressed={unmetOnly}
+              onClick={() => setUnmetOnly((value) => !value)}
+              className="gap-gutter-xs aria-pressed:border-primary/40 aria-pressed:bg-primary-soft aria-pressed:text-primary"
+            >
+              <Icon name={unmetOnly ? "check" : "filter_list"} className="text-[16px]" />
+              목표 미달만
+            </Button>
+            {summary.data && !isLoading ? (
               <span
                 aria-live="polite"
-                className="font-label text-label-md text-on-surface tabular-nums whitespace-nowrap max-lg:sr-only"
+                className="font-label text-label-md text-on-surface-variant tabular-nums"
               >
-                {loading ? "불러오는 중..." : `${visibleSummaries.length}명 표시`}
+                {rows.length}명{goal ? ` · 졸업 목표 ${goal}시간` : ""}
               </span>
-            </div>
+            ) : null}
           </div>
-          <Button
-            variant="primary"
-            size="md"
-            onClick={() => openGrant()}
-            className="w-full gap-gutter-xs rounded-sm! lg:hidden"
-          >
-            <Icon name="group_add" className="text-[18px]" />
-            봉사시간 일괄 부여
-          </Button>
           <section aria-label="학생별 누적 봉사시간">
-            <div className="flex flex-col gap-gutter-sm lg:hidden">
-              {loading ? (
-                <EmptyCard>봉사시간 현황을 불러오는 중입니다...</EmptyCard>
-              ) : visibleSummaries.length === 0 ? (
-                <EmptyCard>조건에 맞는 학생이 없습니다.</EmptyCard>
-              ) : (
-                visibleSummaries.map((row) => {
-                  const pending = pendingByStudent.get(row.student_id) ?? [];
-                  const reached = row.cumulative_hours >= goalHours;
-                  return (
-                    <button
-                      key={row.student_id}
-                      type="button"
-                      aria-haspopup="dialog"
-                      onClick={() =>
-                        pending.length > 0
-                          ? openReview(
-                              pending[0],
-                              row.cumulative_hours,
-                              `${row.name} ${row.student_number}`,
-                            )
-                          : openGrant([row.student_id])
-                      }
-                      className="w-full text-left rounded-md bg-surface-container-lowest border border-outline-variant/60 p-gutter-md flex flex-col gap-gutter-sm focus-visible:outline-2 outline-primary"
-                    >
-                      <span className="w-full flex items-start justify-between gap-gutter-sm">
-                        <span className="flex flex-col min-w-0">
-                          <span className="font-label text-label-lg text-on-surface">
-                            {row.name} {row.student_number}
-                          </span>
-                          <span className="font-body text-body-sm text-on-surface-variant">
-                            {row.cumulative_hours} / {goalHours}h
-                            {pending.length > 0 ? ` · 대기 ${pending.length}건` : ""}
-                          </span>
+            <ul className="flex flex-col gap-gutter-sm lg:hidden">
+              {rows.length === 0 ? (
+                <li>
+                  <EmptyCard>{emptyText}</EmptyCard>
+                </li>
+              ) : null}
+              {rows.map((row) => {
+                const targets = targetsOf(row.student_id);
+                return (
+                  <li
+                    key={row.student_id}
+                    className="rounded-md bg-surface-container-lowest border border-outline-variant/60 p-gutter-md flex flex-col gap-gutter-sm"
+                  >
+                    <div className="flex items-center justify-between gap-gutter-sm">
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-title text-title-md text-on-surface tabular-nums">
+                          {row.name} {row.student_number}
                         </span>
-                        <Badge tone={reached ? "success" : "warning"} size="sm">
-                          {reached ? "충족" : "미달"}
-                        </Badge>
-                      </span>
+                        <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                          {goal
+                            ? `${row.cumulative_hours} / ${goal}시간`
+                            : formatHours(row.cumulative_hours)}
+                          {targets.length > 0 ? ` · 심사 대기 ${targets.length}건` : ""}
+                        </span>
+                      </div>
+                      {rowAction(row, targets)}
+                    </div>
+                    {goal ? (
                       <ProgressBar
-                        value={Math.min(row.cumulative_hours, goalHours)}
-                        max={goalHours}
+                        value={row.cumulative_hours}
+                        max={goal}
                         size="md"
-                        barClassName={reached ? "bg-success" : "bg-warning"}
+                        barClassName={row.is_satisfied ? "bg-success" : "bg-warning"}
                       />
-                    </button>
-                  );
-                })
-              )}
-            </div>
-            <div className="bg-surface-container-lowest rounded-lg overflow-hidden max-lg:hidden">
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="bg-surface-container-lowest rounded-lg overflow-x-auto max-lg:hidden">
               <table className="w-full border-collapse text-left">
                 <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
                   <tr>
-                    {columns.map((column) => (
-                      <th
-                        key={column}
-                        scope="col"
-                        className="px-gutter-md py-gutter-sm font-label text-label-md text-on-surface-variant whitespace-nowrap last:text-right"
-                      >
-                        {column}
-                      </th>
-                    ))}
+                    <th scope="col" className={headClass}>
+                      학생
+                    </th>
+                    <th scope="col" className={headClass}>
+                      봉사시간
+                    </th>
+                    <th scope="col" className={headClass}>
+                      남은 시간
+                    </th>
+                    <th scope="col" className={headClass}>
+                      심사 대기
+                    </th>
+                    <th scope="col" className={headClass}>
+                      <span className="sr-only">작업</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/30">
-                  {loading ? (
-                    <EmptyRow colSpan={columns.length}>
-                      봉사시간 현황을 불러오는 중입니다...
-                    </EmptyRow>
-                  ) : visibleSummaries.length === 0 ? (
-                    <EmptyRow colSpan={columns.length}>조건에 맞는 학생이 없습니다.</EmptyRow>
-                  ) : (
-                    visibleSummaries.map((row) => {
-                      const pending = pendingByStudent.get(row.student_id) ?? [];
-                      const waitingHours = pending.reduce((sum, r) => sum + getRecordHours(r), 0);
-                      return (
-                        <tr
-                          key={row.student_id}
-                          className="hover:bg-surface-container-low/40 transition-colors duration-state-change"
-                        >
-                          <td className={cellClass}>
-                            <div className="flex items-center gap-gutter-sm">
-                              <span className="font-body text-body-md font-medium text-on-surface">
-                                {row.name}
-                              </span>
-                              <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                                {row.student_number}
-                              </span>
-                            </div>
-                          </td>
-                          <td className={cellClass}>
-                            <span className="font-body text-body-md font-medium text-on-surface tabular-nums">
-                              {row.cumulative_hours}h
-                            </span>
-                          </td>
-                          <td className={cellClass}>
-                            <div className="flex items-center gap-gutter-sm">
+                  {rows.length === 0 ? <EmptyRow colSpan={5}>{emptyText}</EmptyRow> : null}
+                  {rows.map((row) => {
+                    const targets = targetsOf(row.student_id);
+                    return (
+                      <tr key={row.student_id}>
+                        <td className={cellClass}>
+                          <span className="font-title text-title-md text-on-surface">
+                            {row.name}
+                          </span>{" "}
+                          <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+                            {row.student_number}
+                          </span>
+                        </td>
+                        <td className={cellClass}>
+                          <div className="flex items-center gap-gutter-sm">
+                            {goal ? (
                               <WaveBar
                                 id={String(row.student_id)}
-                                name={row.name}
                                 hours={row.cumulative_hours}
-                                goal={goalHours}
+                                goal={goal}
                               />
-                              <span
-                                className={cn(
-                                  "font-label text-label-md tabular-nums",
-                                  row.cumulative_hours < goalHours
-                                    ? "text-on-surface-variant"
-                                    : "text-primary",
-                                )}
-                              >
-                                {row.cumulative_hours} / {goalHours}h
-                              </span>
-                            </div>
-                          </td>
-                          <td className={cellClass}>
-                            <span className="font-body text-body-md text-on-surface-variant tabular-nums">
-                              {row.hours_needed > 0 ? `${row.hours_needed}h` : "충족"}
+                            ) : null}
+                            <span className="font-label text-label-md text-on-surface tabular-nums">
+                              {goal
+                                ? `${row.cumulative_hours} / ${goal}시간`
+                                : formatHours(row.cumulative_hours)}
                             </span>
-                          </td>
-                          <td className={cellClass}>
-                            {pending.length > 0 ? (
-                              <Badge tone="warning" className="tabular-nums">
-                                {pending.length}건 · {waitingHours}h
-                              </Badge>
-                            ) : (
-                              <span className="font-body text-body-md text-on-surface-variant">
-                                —
-                              </span>
-                            )}
-                          </td>
-                          <td className={cn(cellClass, "text-right")}>
-                            {pending.length > 0 ? (
-                              <Button
-                                variant="tonal"
-                                size="sm"
-                                label="md"
-                                onClick={() =>
-                                  openReview(
-                                    pending[0],
-                                    row.cumulative_hours,
-                                    `${row.name} ${row.student_number}`,
-                                  )
-                                }
-                              >
-                                이 학생 신청 심사
-                              </Button>
-                            ) : (
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                label="md"
-                                onClick={() => openGrant([row.student_id])}
-                              >
-                                봉사시간 직접 부여
-                              </Button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
+                          </div>
+                        </td>
+                        <td className={cellClass}>
+                          {row.is_satisfied ? (
+                            <Badge tone="success">목표 달성</Badge>
+                          ) : (
+                            <span className="font-body text-body-md text-on-surface tabular-nums">
+                              {formatHours(row.hours_needed)}
+                            </span>
+                          )}
+                        </td>
+                        <td className={cellClass}>
+                          {!pending.data ? (
+                            <span className="font-body text-body-md text-on-surface-variant">
+                              —
+                            </span>
+                          ) : targets.length > 0 ? (
+                            <Badge tone="warning" className="tabular-nums">
+                              {targets.length}건
+                            </Badge>
+                          ) : (
+                            <span className="font-body text-body-md text-on-surface-variant">
+                              없음
+                            </span>
+                          )}
+                        </td>
+                        <td className={cn(cellClass, "text-right")}>{rowAction(row, targets)}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           </section>
         </>
-      ) : (
-        <div className="flex flex-col gap-gutter-md">
-          <section aria-label="대기 중 봉사 실적" className="flex flex-col gap-gutter-sm">
-            <h2 className="font-title text-title-md text-on-surface">
-              대기 중 봉사 실적 ({pendingRecords.length}건)
-            </h2>
-            {pendingRecords.length === 0 ? (
-              <EmptyCard>심사 대기 중인 봉사 실적이 없습니다.</EmptyCard>
-            ) : (
-              <div className="flex flex-col gap-gutter-sm">
-                {pendingRecords.map((rec) => {
-                  const id = getRecordId(rec);
-                  const hours = getRecordHours(rec);
-                  const label = studentNameById.get(rec.student_id) ?? `학생 #${rec.student_id}`;
-                  const accumulated =
-                    summaries.find((s) => s.student_id === rec.student_id)?.cumulative_hours ?? 0;
-                  return (
-                    <div
-                      key={id}
-                      className="rounded-md bg-surface-container-lowest border border-outline-variant/60 p-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm"
-                    >
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-title text-title-md text-on-surface">
-                          {rec.title}
-                        </span>
-                        <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                          {label} · {rec.activity_date} · {rec.organization} · 신청 {hours}h
-                        </span>
-                      </div>
-                      <Button
-                        variant="tonal"
-                        size="sm"
-                        label="md"
-                        onClick={() => openReview(rec, accumulated, label)}
-                      >
-                        심사하기
-                      </Button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-          <section aria-label="대기 중 사전 계획서" className="flex flex-col gap-gutter-sm">
-            <h2 className="font-title text-title-md text-on-surface">
-              대기 중 사전 계획서 ({pendingPlans.length}건)
-            </h2>
-            {pendingPlans.length === 0 ? (
-              <EmptyCard>심사 대기 중인 사전 계획서가 없습니다.</EmptyCard>
-            ) : (
-              <div className="flex flex-col gap-gutter-sm">
-                {pendingPlans.map((plan) => {
-                  const label = studentNameById.get(plan.student_id) ?? `학생 #${plan.student_id}`;
-                  const busy = busyPlanId === plan.plan_id;
-                  return (
-                    <div
-                      key={plan.plan_id}
-                      className="rounded-md bg-surface-container-lowest border border-outline-variant/60 p-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm"
-                    >
-                      <div className="flex flex-col min-w-0">
-                        <span className="font-title text-title-md text-on-surface">
-                          {plan.title}
-                        </span>
-                        <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                          {label} · {plan.start_date} ~ {plan.end_date} · {plan.organization} · 예정{" "}
-                          {getPlanHours(plan)}h
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-gutter-xs">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          label="md"
-                          disabled={busy}
-                          onClick={() => void handleReviewPlan(plan, "REJECTED")}
-                        >
-                          반려
-                        </Button>
-                        <Button
-                          variant="primary"
-                          size="sm"
-                          label="md"
-                          disabled={busy}
-                          onClick={() => void handleReviewPlan(plan, "APPROVED")}
-                        >
-                          승인
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
+      ) : pending.isLoading ? (
+        <p role="status" className="font-body text-body-md text-on-surface-variant">
+          신청 목록을 불러오는 중...
+        </p>
+      ) : pending.data ? (
+        <div className="flex flex-col gap-gutter-lg">
+          <PendingSection
+            title={`봉사 실적 ${records.length}건`}
+            emptyText="심사를 기다리는 봉사 실적이 없습니다."
+            items={records.map((record) => ({
+              key: recordId(record),
+              title: record.title,
+              caption: `${directory.labelOf(record.student_id)} · ${formatKstDate(record.activity_date)} · ${record.organization} · 신청 ${formatHours(appliedHours(record))}`,
+              onReview: () => openReview({ kind: "record", record }),
+            }))}
+          />
+          <PendingSection
+            title={`봉사 계획서 ${plans.length}건`}
+            emptyText="심사를 기다리는 봉사 계획서가 없습니다."
+            items={plans.map((plan) => ({
+              key: plan.plan_id,
+              title: plan.title,
+              caption: `${directory.labelOf(plan.student_id)} · ${planPeriod(plan)} · ${plan.organization} · 예정 ${formatHours(planHours(plan))}`,
+              onReview: () => openReview({ kind: "plan", plan }),
+            }))}
+          />
         </div>
-      )}
+      ) : null}
     </>
+  );
+}
+
+type PendingSectionProps = {
+  title: string;
+  emptyText: string;
+  items: Array<{ key: number; title: string; caption: string; onReview: () => void }>;
+};
+
+function PendingSection({ title, emptyText, items }: PendingSectionProps) {
+  return (
+    <section className="flex flex-col gap-gutter-sm">
+      <h2 className="font-title text-title-md text-on-surface tabular-nums">{title}</h2>
+      {items.length === 0 ? (
+        <EmptyCard>{emptyText}</EmptyCard>
+      ) : (
+        <ul className="flex flex-col gap-gutter-sm">
+          {items.map((item) => (
+            <li
+              key={item.key}
+              className="rounded-md bg-surface-container-lowest border border-outline-variant/60 p-gutter-md flex items-center justify-between gap-gutter-md"
+            >
+              <div className="flex flex-col min-w-0">
+                <span className="font-title text-title-md text-on-surface">{item.title}</span>
+                <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                  {item.caption}
+                </span>
+              </div>
+              <Button
+                variant="tonal"
+                size="compact"
+                label="md"
+                aria-label={`${item.title} 심사`}
+                onClick={item.onReview}
+                className="shrink-0"
+              >
+                심사
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
 const WAVE_WIDTH = 120;
 const wavePath = `M0 7 Q 5 2, 10 7${Array.from({ length: 11 }, (_, index) => ` T ${(index + 2) * 10} 7`).join("")}`;
 
-function WaveBar({
-  id,
-  name,
-  hours,
-  goal,
-}: {
-  id: string;
-  name: string;
-  hours: number;
-  goal: number;
-}) {
-  const filled = Math.min(hours, goal);
+/** 옆에 같은 값이 글자로 있어 스크린 리더에는 읽히지 않는다. goal은 0보다 크다. */
+function WaveBar({ id, hours, goal }: { id: string; hours: number; goal: number }) {
+  const filled = Math.min(Math.max(hours, 0), goal);
   const clipId = `wave-clip-${id}`;
   const line = {
     d: wavePath,
@@ -653,32 +439,23 @@ function WaveBar({
   } as const;
 
   return (
-    <div
-      role="progressbar"
-      aria-valuenow={filled}
-      aria-valuemin={0}
-      aria-valuemax={goal}
-      aria-label={`${name} 봉사시간 ${hours} / ${goal}시간`}
-      className="w-28 h-3.5 flex items-center overflow-hidden shrink-0"
+    <svg
+      viewBox={`0 0 ${WAVE_WIDTH} 14`}
+      preserveAspectRatio="none"
+      className="w-28 h-3.5 shrink-0"
+      aria-hidden="true"
     >
-      <svg
-        viewBox={`0 0 ${WAVE_WIDTH} 14`}
-        preserveAspectRatio="none"
-        className="w-28 h-3.5"
-        aria-hidden="true"
-      >
-        <defs>
-          <clipPath id={clipId}>
-            <rect x="0" y="0" width={Math.round((filled / goal) * WAVE_WIDTH)} height="14" />
-          </clipPath>
-        </defs>
-        <path {...line} className="text-surface-container-highest" />
-        <path
-          {...line}
-          clipPath={`url(#${clipId})`}
-          className={hours < goal ? "text-warning" : "text-primary"}
-        />
-      </svg>
-    </div>
+      <defs>
+        <clipPath id={clipId}>
+          <rect x="0" y="0" width={Math.round((filled / goal) * WAVE_WIDTH)} height="14" />
+        </clipPath>
+      </defs>
+      <path {...line} className="text-surface-container-highest" />
+      <path
+        {...line}
+        clipPath={`url(#${clipId})`}
+        className={hours < goal ? "text-warning" : "text-primary"}
+      />
+    </svg>
   );
 }
