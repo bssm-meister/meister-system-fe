@@ -96,6 +96,11 @@ export function UserDirectory() {
   const [reloadCount, setReloadCount] = useState(0);
   const [result, setResult] = useState<LoadedUsers | null>(null);
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
+  const [checkedUuids, setCheckedUuids] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkNotice, setBulkNotice] = useState<{ tone: "success" | "error"; text: string } | null>(
+    null,
+  );
 
   /** 마지막 탭은 초대 코드라 계정 목록이 없다 */
   const userTab = userTabs.at(tab) ?? null;
@@ -161,9 +166,91 @@ export function UserDirectory() {
   const users = loaded?.items ?? [];
   const selected = users.find((account) => account.uuid === selectedUuid) ?? users[0] ?? null;
 
+  const selectableUsers = users.filter(
+    (account) => userTab?.isDeleted || account.uuid !== user?.uuid,
+  );
+  const pageCheckedCount = selectableUsers.filter((account) =>
+    checkedUuids.has(account.uuid),
+  ).length;
+  const allPageChecked =
+    selectableUsers.length > 0 && pageCheckedCount === selectableUsers.length;
+  const somePageChecked = pageCheckedCount > 0 && !allPageChecked;
+
+  function toggleChecked(uuid: string) {
+    setBulkNotice(null);
+    setCheckedUuids((prev) => {
+      const next = new Set(prev);
+      if (next.has(uuid)) next.delete(uuid);
+      else next.add(uuid);
+      return next;
+    });
+  }
+
+  function toggleAllOnPage() {
+    setBulkNotice(null);
+    setCheckedUuids((prev) => {
+      const next = new Set(prev);
+      if (allPageChecked) {
+        for (const account of selectableUsers) next.delete(account.uuid);
+      } else {
+        for (const account of selectableUsers) next.add(account.uuid);
+      }
+      return next;
+    });
+  }
+
+  function clearChecked() {
+    setCheckedUuids(new Set());
+  }
+
+  async function handleBulkAction() {
+    if (!userTab || checkedUuids.size === 0 || bulkBusy) return;
+    const targets = Array.from(checkedUuids);
+    let reason = "";
+    if (!userTab.isDeleted) {
+      const input = window.prompt(
+        `선택한 ${targets.length}명의 계정을 비활성화합니다.\n사유를 입력하세요.`,
+        "일괄 계정 비활성화",
+      );
+      if (input === null) return;
+      reason = input.trim();
+      if (!reason) {
+        setBulkNotice({ tone: "error", text: "비활성화 사유를 입력해 주세요." });
+        return;
+      }
+    } else if (!window.confirm(`선택한 ${targets.length}명의 계정을 다시 사용하게 할까요?`)) {
+      return;
+    }
+
+    setBulkBusy(true);
+    setBulkNotice(null);
+    try {
+      const results = await Promise.allSettled(
+        targets.map((uuid) =>
+          userTab.isDeleted ? adminApi.restoreUser(uuid) : adminApi.softDeleteUser(uuid, reason),
+        ),
+      );
+      const ok = results.filter((r) => r.status === "fulfilled").length;
+      const fail = results.length - ok;
+      const actionLabel = userTab.isDeleted ? "복구" : "비활성화";
+      setBulkNotice({
+        tone: fail > 0 ? "error" : "success",
+        text:
+          fail > 0
+            ? `${ok}명 ${actionLabel} 완료, ${fail}명 실패했습니다.`
+            : `${ok}명 ${actionLabel} 완료했습니다.`,
+      });
+      setCheckedUuids(new Set());
+      setReloadCount((prev) => prev + 1);
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
   function applySearch(next: string) {
     setPage(1);
     setSearch(next);
+    clearChecked();
   }
 
   /** 새로 만든 계정이 있는 탭으로 옮겨 보여 준다 */
@@ -174,6 +261,7 @@ export function UserDirectory() {
     setGradeFilter("");
     setClassFilter("");
     setSortBy("default");
+    clearChecked();
     applySearch("");
     setReloadCount((prev) => prev + 1);
   }
@@ -200,6 +288,8 @@ export function UserDirectory() {
               onChange={(index) => {
                 setTab(index);
                 setPage(1);
+                clearChecked();
+                setBulkNotice(null);
               }}
             />
           </div>
@@ -278,6 +368,7 @@ export function UserDirectory() {
                 onChange={(event) => {
                   setGradeFilter(event.target.value);
                   setPage(1);
+                  clearChecked();
                 }}
                 className={selectClass}
               >
@@ -294,6 +385,7 @@ export function UserDirectory() {
                 onChange={(event) => {
                   setClassFilter(event.target.value);
                   setPage(1);
+                  clearChecked();
                 }}
                 className={selectClass}
               >
@@ -333,6 +425,60 @@ export function UserDirectory() {
                 </Button>
               ) : null}
             </div>
+            {bulkNotice ? (
+              <div
+                role="status"
+                className={cn(
+                  "rounded-md px-gutter-md py-gutter-xs flex items-center justify-between gap-gutter-sm font-body text-body-sm",
+                  bulkNotice.tone === "error"
+                    ? "bg-error-container text-error"
+                    : "bg-primary-soft text-primary",
+                )}
+              >
+                <span>{bulkNotice.text}</span>
+                <button
+                  type="button"
+                  onClick={() => setBulkNotice(null)}
+                  className="font-label text-label-md underline-offset-2 hover:underline shrink-0"
+                >
+                  닫기
+                </button>
+              </div>
+            ) : null}
+            {checkedUuids.size > 0 ? (
+              <div className="rounded-md border border-primary/30 bg-primary-soft/60 px-gutter-md py-gutter-xs flex flex-wrap items-center justify-between gap-gutter-sm">
+                <span className="font-label text-label-md text-primary tabular-nums">
+                  {checkedUuids.size}명 선택됨
+                </span>
+                <div className="flex flex-wrap items-center gap-gutter-xs">
+                  <Button
+                    variant={userTab.isDeleted ? "primary" : "dangerText"}
+                    size="compact"
+                    disabled={bulkBusy}
+                    onClick={() => void handleBulkAction()}
+                    className="gap-gutter-xs"
+                  >
+                    <Icon
+                      name={userTab.isDeleted ? "restore" : "person_off"}
+                      className="text-[16px]"
+                    />
+                    {bulkBusy
+                      ? "처리 중..."
+                      : userTab.isDeleted
+                        ? "선택 복구"
+                        : "선택 비활성화"}
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    disabled={bulkBusy}
+                    onClick={clearChecked}
+                  >
+                    선택 해제
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             {loaded?.error ? (
               <div
                 role="alert"
@@ -359,32 +505,60 @@ export function UserDirectory() {
                   ) : users.length === 0 ? (
                     <EmptyCard>{emptyMessage}</EmptyCard>
                   ) : (
-                    users.map((account) => (
-                      <ListCard
-                        key={account.uuid}
-                        dense
-                        title={`${account.name} · ${account.id}`}
-                        caption={`${accountRoleLabel(account)} · ${formatAccountClassroom(account) ?? account.email ?? "이메일 없음"}`}
-                        trailing={
-                          account.is_deleted ? (
-                            <Badge tone="neutral" size="sm">
-                              비활성
-                            </Badge>
-                          ) : undefined
-                        }
-                        selected={account.uuid === selected?.uuid}
-                        onSelect={() => {
-                          setSelectedUuid(account.uuid);
-                          scrollToPanel();
-                        }}
-                      />
-                    ))
+                    users.map((account) => {
+                      const disabled = !userTab.isDeleted && account.uuid === user?.uuid;
+                      const isChecked = checkedUuids.has(account.uuid);
+                      return (
+                        <div key={account.uuid} className="flex items-center gap-gutter-xs">
+                          <input
+                            type="checkbox"
+                            aria-label={`${account.name} 선택`}
+                            checked={isChecked}
+                            disabled={disabled}
+                            onChange={() => toggleChecked(account.uuid)}
+                            className="w-4 h-4 accent-primary shrink-0 disabled:opacity-40"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <ListCard
+                              dense
+                              title={`${account.name} · ${account.id}`}
+                              caption={`${accountRoleLabel(account)} · ${formatAccountClassroom(account) ?? account.email ?? "이메일 없음"}`}
+                              trailing={
+                                account.is_deleted ? (
+                                  <Badge tone="neutral" size="sm">
+                                    비활성
+                                  </Badge>
+                                ) : undefined
+                              }
+                              selected={account.uuid === selected?.uuid}
+                              onSelect={() => {
+                                setSelectedUuid(account.uuid);
+                                scrollToPanel();
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
                 <div className="max-lg:hidden bg-surface-container-lowest rounded-lg overflow-x-auto">
                   <table className="w-full border-collapse text-left">
                     <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
                       <tr>
+                        <th scope="col" className={cn(cellClass, "w-10")}>
+                          <input
+                            type="checkbox"
+                            aria-label="현재 페이지 전체 선택"
+                            checked={allPageChecked}
+                            ref={(el) => {
+                              if (el) el.indeterminate = somePageChecked;
+                            }}
+                            disabled={selectableUsers.length === 0}
+                            onChange={toggleAllOnPage}
+                            className="w-4 h-4 accent-primary align-middle disabled:opacity-40"
+                          />
+                        </th>
                         {columns.map((column) => (
                           <th
                             key={column}
@@ -401,26 +575,44 @@ export function UserDirectory() {
                     </thead>
                     <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface-variant">
                       {!loaded ? (
-                        <EmptyRow colSpan={columns.length}>사용자 목록을 불러오는 중...</EmptyRow>
+                        <EmptyRow colSpan={columns.length + 1}>
+                          사용자 목록을 불러오는 중...
+                        </EmptyRow>
                       ) : users.length === 0 ? (
-                        <EmptyRow colSpan={columns.length}>{emptyMessage}</EmptyRow>
+                        <EmptyRow colSpan={columns.length + 1}>{emptyMessage}</EmptyRow>
                       ) : (
-                        users.map((account) => (
-                          <SelectableRow
-                            key={account.uuid}
-                            selected={account.uuid === selected?.uuid}
-                            selectedClassName="bg-primary-soft/60"
-                            onSelect={() => setSelectedUuid(account.uuid)}
-                          >
-                            <td
-                              className={cn(
-                                cellClass,
-                                "font-mono text-label-md",
-                                account.uuid === selected?.uuid && "text-primary",
-                              )}
+                        users.map((account) => {
+                          const disabled = !userTab.isDeleted && account.uuid === user?.uuid;
+                          const isChecked = checkedUuids.has(account.uuid);
+                          return (
+                            <SelectableRow
+                              key={account.uuid}
+                              selected={account.uuid === selected?.uuid}
+                              selectedClassName="bg-primary-soft/60"
+                              onSelect={() => setSelectedUuid(account.uuid)}
                             >
-                              {account.id}
-                            </td>
+                              <td
+                                className={cn(cellClass, "w-10")}
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${account.name} 선택`}
+                                  checked={isChecked}
+                                  disabled={disabled}
+                                  onChange={() => toggleChecked(account.uuid)}
+                                  className="w-4 h-4 accent-primary align-middle disabled:opacity-40"
+                                />
+                              </td>
+                              <td
+                                className={cn(
+                                  cellClass,
+                                  "font-mono text-label-md",
+                                  account.uuid === selected?.uuid && "text-primary",
+                                )}
+                              >
+                                {account.id}
+                              </td>
                             <td
                               className={cn(cellClass, "font-title text-title-md text-on-surface")}
                             >
@@ -439,7 +631,8 @@ export function UserDirectory() {
                               </Badge>
                             </td>
                           </SelectableRow>
-                        ))
+                          );
+                        })
                       )}
                     </tbody>
                   </table>
