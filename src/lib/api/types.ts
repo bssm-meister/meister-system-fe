@@ -158,13 +158,6 @@ export type UploadFileResponse = {
   content_type: string;
 };
 
-export type BatchTaskType =
-  | "EXCEL_UPLOAD"
-  | "NEIS_SYNC"
-  | "SCORE_RECALCULATE"
-  | "ANNUAL_PROMOTION"
-  | "STORAGE_GC";
-
 export type BatchTaskStatus = "QUEUED" | "PROCESSING" | "COMPLETED" | "FAILED";
 
 export type CreatedTask = {
