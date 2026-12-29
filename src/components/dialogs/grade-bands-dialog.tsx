@@ -1,20 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { mapCriteriaAreas, type CriteriaAreaModel } from "@/app/admin/criteria/areas";
+import { mapCriteriaAreas } from "@/app/admin/criteria/areas";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
+  ApiError,
   criteriaApi,
   parseNormalizedNumber,
   useAcademicYear,
   type ThresholdMode,
 } from "@/lib/api";
-import type { ThresholdView } from "@/lib/api/endpoints/criteria";
 import { cn } from "@/lib/cn";
+import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 
 export type GradeBandsData = {
   year?: number;
@@ -22,227 +23,256 @@ export type GradeBandsData = {
   onSaved?: () => void | Promise<void>;
 };
 
+type Bands = { s: string; a: string; b: string };
+
 type RowDraft = {
   area_id: number;
   area_name: string;
   max_score: number;
-  s: string;
-  a: string;
-  b: string;
-  hasSaved: boolean;
+  /** 이미 저장된 급간이 있는지 */
+  saved: boolean;
+  /** 정하지 않은 영역은 null. 저장할 때 보내지 않는다. */
+  bands: Bands | null;
 };
 
-const columns = [
-  { caption: "영역", className: "px-gutter-md" },
-  { caption: "만점", className: "px-gutter-sm text-right" },
-  { caption: "S", className: "px-gutter-sm text-right" },
-  { caption: "A", className: "px-gutter-sm text-right" },
-  { caption: "B", className: "px-gutter-sm text-right" },
-  { caption: "미달성", className: "px-gutter-md text-right" },
-  { caption: "삭제", className: "px-gutter-sm text-center" },
-];
+const bandFields = ["s", "a", "b"] as const;
+
+/** 새로 정할 때 채워 두는 시작값 */
+const starterPercents = { s: 90, a: 80, b: 70 };
+
+function format(value: number): string {
+  return String(Number(value.toFixed(2)));
+}
+
+function toRaw(percent: number, max: number): string {
+  return format((max * percent) / 100);
+}
+
+function mapBands(bands: Bands, convert: (value: number) => string): Bands {
+  const next = (value: string) => {
+    const parsed = parseNormalizedNumber(value);
+    return Number.isFinite(parsed) ? convert(parsed) : "";
+  };
+  return { s: next(bands.s), a: next(bands.a), b: next(bands.b) };
+}
 
 export default function GradeBandsDialog() {
   const data = useDialogData<GradeBandsData>({});
   const { close } = useDialog();
   const { year: contextYear } = useAcademicYear();
   const activeYear = data.year ?? contextYear;
+  const begin = useLatestRequest();
 
   const [grade, setGrade] = useState<number>(data.grade ?? 2);
+  /** 학년 전환을 취소했을 때 선택 표시를 되돌린다 */
+  const [gradeControlKey, setGradeControlKey] = useState(0);
   const [mode, setMode] = useState<ThresholdMode>("RAW_SCORE");
-  const [rows, setRows] = useState<RowDraft[]>([]);
-  const [loading, setLoading] = useState(false);
+  /** 불러오지 못했으면 null. 이때는 저장할 수 없다. */
+  const [rows, setRows] = useState<RowDraft[] | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [deletingAreaId, setDeletingAreaId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const loadThresholds = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async () => {
+    const isCurrent = begin();
     try {
       const [tree, thresholds] = await Promise.all([
         criteriaApi.getTree({ year: activeYear, grade }),
-        criteriaApi.getThresholds({ year: activeYear, grade }).catch(() => [] as ThresholdView[]),
+        criteriaApi.getThresholds({ year: activeYear, grade }),
       ]);
+      if (!isCurrent()) return;
 
-      const areas: CriteriaAreaModel[] = mapCriteriaAreas(
-        tree.areas as Array<Record<string, unknown>>,
-      );
-      const byArea = new Map<number, ThresholdView>();
-      for (const item of thresholds) {
-        byArea.set(item.area_id, item);
-      }
-
-      const hasAnyRaw = thresholds.some(
-        (t) => t.s_min_score != null && t.a_min_score != null && t.b_min_score != null,
-      );
-      const resolvedMode: ThresholdMode = thresholds.length > 0 && !hasAnyRaw ? "PERCENT" : "RAW_SCORE";
-      setMode(resolvedMode);
-
+      const byArea = new Map(thresholds.map((item) => [item.area_id, item]));
+      const usesRaw =
+        thresholds.length === 0 ||
+        thresholds.some(
+          (t) => t.s_min_score != null && t.a_min_score != null && t.b_min_score != null,
+        );
+      setMode(usesRaw ? "RAW_SCORE" : "PERCENT");
       setRows(
-        areas.map((area) => {
+        mapCriteriaAreas(tree.areas as Array<Record<string, unknown>>).map((area) => {
           const t = byArea.get(area.area_id);
-          const hasSaved = Boolean(t);
-          if (resolvedMode === "RAW_SCORE") {
-            const s = t?.s_min_score ?? Math.round((area.max_score * (t?.s_threshold_pct ?? 90)) / 100);
-            const a = t?.a_min_score ?? Math.round((area.max_score * (t?.a_threshold_pct ?? 80)) / 100);
-            const b = t?.b_min_score ?? Math.round((area.max_score * (t?.b_threshold_pct ?? 70)) / 100);
-            return {
-              area_id: area.area_id,
-              area_name: area.name,
-              max_score: area.max_score,
-              s: String(s),
-              a: String(a),
-              b: String(b),
-              hasSaved,
+          const max = area.max_score;
+          let bands: Bands | null = null;
+          if (t && usesRaw) {
+            bands = {
+              s: t.s_min_score != null ? format(t.s_min_score) : toRaw(t.s_threshold_pct, max),
+              a: t.a_min_score != null ? format(t.a_min_score) : toRaw(t.a_threshold_pct, max),
+              b: t.b_min_score != null ? format(t.b_min_score) : toRaw(t.b_threshold_pct, max),
+            };
+          } else if (t) {
+            bands = {
+              s: format(t.s_threshold_pct),
+              a: format(t.a_threshold_pct),
+              b: format(t.b_threshold_pct),
             };
           }
           return {
             area_id: area.area_id,
             area_name: area.name,
-            max_score: area.max_score,
-            s: String(t?.s_threshold_pct ?? 90),
-            a: String(t?.a_threshold_pct ?? 80),
-            b: String(t?.b_threshold_pct ?? 70),
-            hasSaved,
+            max_score: max,
+            saved: Boolean(t),
+            bands,
           };
         }),
       );
+      setDirty(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "등급 급간 정보를 불러오지 못했습니다.");
-    } finally {
-      setLoading(false);
+      if (!isCurrent()) return;
+      setLoadError(err instanceof ApiError ? err.message : "등급 급간을 불러오지 못했습니다.");
     }
-  }, [activeYear, grade]);
+  }, [activeYear, begin, grade]);
 
   useEffect(() => {
-    queueMicrotask(() => {
-      void loadThresholds();
-    });
-  }, [loadThresholds]);
+    void Promise.resolve().then(load);
+  }, [load]);
 
-  async function handleDeleteThreshold(row: RowDraft) {
-    if (!window.confirm(`${activeYear}학년도 ${grade}학년 「${row.area_name}」 급간 설정을 삭제할까요?`)) {
+  function retry() {
+    setLoadError(null);
+    void load();
+  }
+
+  function changeGrade(nextGrade: number) {
+    if (dirty && !window.confirm(`저장하지 않은 ${grade}학년 급간이 사라집니다. 학년을 바꿀까요?`)) {
+      setGradeControlKey((prev) => prev + 1);
       return;
     }
-    setDeletingAreaId(row.area_id);
+    // 이전 학년의 값이 새 학년 이름으로 보이거나 저장되지 않게 비운다.
+    setRows(null);
+    setLoadError(null);
+    setError(null);
+    setDirty(false);
+    setGrade(nextGrade);
+  }
+
+  function changeMode(nextMode: ThresholdMode) {
+    setError(null);
+    setDirty(true);
+    setMode(nextMode);
+    setRows(
+      (prev) =>
+        prev?.map((row) => {
+          if (!row.bands) return row;
+          const convert = (value: number) => {
+            if (nextMode === "RAW_SCORE") return toRaw(value, row.max_score);
+            return row.max_score > 0 ? format((value / row.max_score) * 100) : "";
+          };
+          return { ...row, bands: mapBands(row.bands, convert) };
+        }) ?? null,
+    );
+  }
+
+  function updateRow(areaId: number, patch: Partial<RowDraft>) {
+    setRows(
+      (prev) => prev?.map((row) => (row.area_id === areaId ? { ...row, ...patch } : row)) ?? null,
+    );
+  }
+
+  function addBands(row: RowDraft) {
+    const starter = (percent: number) =>
+      mode === "RAW_SCORE" ? toRaw(percent, row.max_score) : String(percent);
+    setDirty(true);
+    updateRow(row.area_id, {
+      bands: {
+        s: starter(starterPercents.s),
+        a: starter(starterPercents.a),
+        b: starter(starterPercents.b),
+      },
+    });
+  }
+
+  async function removeBands(row: RowDraft) {
+    if (!row.saved) {
+      updateRow(row.area_id, { bands: null });
+      return;
+    }
+    if (
+      !window.confirm(
+        `${activeYear}학년도 ${grade}학년 「${row.area_name}」의 등급 급간을 삭제할까요? 바로 삭제됩니다.`,
+      )
+    ) {
+      return;
+    }
+    setIsSubmitting(true);
     setError(null);
     try {
       await criteriaApi.deleteThreshold(row.area_id, { year: activeYear, grade });
-      await loadThresholds();
+      updateRow(row.area_id, { bands: null, saved: false });
       await data.onSaved?.();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "등급 급간 삭제 중 오류가 발생했습니다.");
+      setError(err instanceof ApiError ? err.message : "등급 급간 삭제 중 오류가 발생했습니다.");
     } finally {
-      setDeletingAreaId(null);
+      setIsSubmitting(false);
     }
-  }
-
-  function handleModeChange(nextMode: ThresholdMode) {
-    if (nextMode === mode) return;
-    setError(null);
-    setRows((prev) =>
-      prev.map((row) => {
-        const sNum = parseNormalizedNumber(row.s) ?? 0;
-        const aNum = parseNormalizedNumber(row.a) ?? 0;
-        const bNum = parseNormalizedNumber(row.b) ?? 0;
-        if (nextMode === "PERCENT") {
-          const toPct = (v: number) =>
-            row.max_score > 0 ? ((v / row.max_score) * 100).toFixed(2).replace(/\.?0+$/, "") : "0";
-          return { ...row, s: toPct(sNum), a: toPct(aNum), b: toPct(bNum) };
-        }
-        const toRaw = (pct: number) =>
-          ((row.max_score * pct) / 100).toFixed(2).replace(/\.?0+$/, "");
-        return { ...row, s: toRaw(sNum), a: toRaw(aNum), b: toRaw(bNum) };
-      }),
-    );
-    setMode(nextMode);
-  }
-
-  function updateCell(areaId: number, field: "s" | "a" | "b", value: string) {
-    setRows((prev) =>
-      prev.map((row) => (row.area_id === areaId ? { ...row, [field]: value } : row)),
-    );
   }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (rows.length === 0) {
-      setError("저장할 영역 급간 데이터가 없습니다.");
-      return;
-    }
+    if (isSubmitting || !rows) return;
 
     const thresholds = [];
     for (const row of rows) {
-      const s = parseNormalizedNumber(row.s);
-      const a = parseNormalizedNumber(row.a);
-      const b = parseNormalizedNumber(row.b);
-      if (s === null || a === null || b === null) {
-        setError(`${row.area_name}의 S·A·B 값을 모두 숫자로 입력하세요.`);
+      if (!row.bands) continue;
+      const s = parseNormalizedNumber(row.bands.s);
+      const a = parseNormalizedNumber(row.bands.a);
+      const b = parseNormalizedNumber(row.bands.b);
+      if (![s, a, b].every(Number.isFinite)) {
+        setError(`${row.area_name}: S·A·B 값을 모두 숫자로 입력하세요.`);
         return;
       }
       if (!(s > a && a > b && b >= 0)) {
-        setError(`${row.area_name}: S > A > B ≥ 0 순서여야 합니다.`);
+        setError(`${row.area_name}: S, A, B 순서로 작아져야 하고 0보다 작을 수 없습니다.`);
         return;
       }
-      if (mode === "RAW_SCORE") {
-        if (row.max_score <= 0 || s > row.max_score) {
-          setError(`${row.area_name}: 원점수 S(${s})는 영역 만점(${row.max_score}) 이하여야 합니다.`);
-          return;
-        }
-        thresholds.push({
-          area_id: row.area_id,
-          grade,
-          area_name: row.area_name,
-          mode: "RAW_SCORE" as const,
-          s_min_score: s,
-          a_min_score: a,
-          b_min_score: b,
-        });
-      } else {
-        if (s > 100) {
-          setError(`${row.area_name}: 백분율 S(${s}%)는 100% 이하여야 합니다.`);
-          return;
-        }
-        thresholds.push({
-          area_id: row.area_id,
-          grade,
-          area_name: row.area_name,
-          mode: "PERCENT" as const,
-          s_threshold_pct: s,
-          a_threshold_pct: a,
-          b_threshold_pct: b,
-        });
+      const limit = mode === "RAW_SCORE" ? row.max_score : 100;
+      if (s > limit) {
+        setError(
+          mode === "RAW_SCORE"
+            ? `${row.area_name}: S 점수(${s}점)가 영역 만점(${limit}점)보다 큽니다.`
+            : `${row.area_name}: S 비율(${s}%)이 100%보다 큽니다.`,
+        );
+        return;
       }
+      thresholds.push({
+        area_id: row.area_id,
+        grade,
+        area_name: row.area_name,
+        mode,
+        ...(mode === "RAW_SCORE"
+          ? { s_min_score: s, a_min_score: a, b_min_score: b }
+          : { s_threshold_pct: s, a_threshold_pct: a, b_threshold_pct: b }),
+      });
     }
 
     setIsSubmitting(true);
     setError(null);
     try {
-      await criteriaApi.saveThresholds({
-        year: activeYear,
-        grade,
-        mode,
-        thresholds,
-      });
+      await criteriaApi.saveThresholds({ year: activeYear, grade, mode, thresholds });
       await data.onSaved?.();
       close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "등급 급간 저장 중 오류가 발생했습니다.");
+      setError(err instanceof ApiError ? err.message : "등급 급간 저장 중 오류가 발생했습니다.");
     } finally {
       setIsSubmitting(false);
     }
   }
 
   const unit = mode === "RAW_SCORE" ? "점" : "%";
+  const hasBands = rows?.some((row) => row.bands) ?? false;
 
   return (
-    <DialogFrame labelledBy="cutoffs-title" describedBy="cutoffs-desc" className="max-w-[740px]">
+    <DialogFrame
+      labelledBy="cutoffs-title"
+      describedBy="cutoffs-desc"
+      busy={isSubmitting}
+      className="max-w-[740px]"
+    >
       <DialogHeader
         titleId="cutoffs-title"
-        title={`학년 · 영역별 등급 급간 (${activeYear}학년도)`}
+        title={`${activeYear}학년도 등급 급간`}
         descriptionId="cutoffs-desc"
-        description="원점수(RAW_SCORE) 또는 백분율(PERCENT) 모드로 S · A · B 급간을 설정합니다"
+        description="영역마다 S · A · B 등급을 받는 최저 기준을 정합니다"
       />
       <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
         {error ? (
@@ -257,102 +287,136 @@ export default function GradeBandsDialog() {
         <fieldset disabled={isSubmitting} className="contents">
           <div className="grid md:grid-cols-2 gap-gutter-sm">
             <SegmentedControl
+              key={gradeControlKey}
               label="학년 선택"
-              defaultIndex={Math.max(0, Math.min(2, grade - 1))}
+              defaultIndex={grade - 1}
               size="lg"
               items={[{ label: "1학년" }, { label: "2학년" }, { label: "3학년" }]}
-              onChange={(index) => setGrade(index + 1)}
+              onChange={(index) => changeGrade(index + 1)}
             />
             <SegmentedControl
               key={mode}
-              label="급간 입력 모드"
+              label="급간 입력 방식"
               defaultIndex={mode === "RAW_SCORE" ? 0 : 1}
               size="lg"
-              items={[{ label: "원점수 (RAW_SCORE)" }, { label: "백분율 (PERCENT)" }]}
-              onChange={(index) => handleModeChange(index === 0 ? "RAW_SCORE" : "PERCENT")}
+              items={[{ label: "원점수" }, { label: "백분율" }]}
+              onChange={(index) => changeMode(index === 0 ? "RAW_SCORE" : "PERCENT")}
             />
           </div>
 
-          <div className="bg-surface-container-lowest rounded-md border border-outline-variant/40 overflow-hidden">
-            {loading ? (
+          <div className="bg-surface-container-lowest rounded-md border border-outline-variant/40 overflow-x-auto">
+            {loadError ? (
+              <div
+                role="alert"
+                className="p-gutter-lg flex flex-col items-center gap-gutter-sm text-center font-body text-body-sm text-error"
+              >
+                {loadError}
+                <Button variant="secondary" size="compact" onClick={retry}>
+                  다시 시도
+                </Button>
+              </div>
+            ) : !rows ? (
               <p className="p-gutter-lg text-center font-body text-body-sm text-on-surface-variant">
-                급간 정보를 불러오는 중...
+                {grade}학년 급간을 불러오는 중...
               </p>
             ) : rows.length === 0 ? (
               <p className="p-gutter-lg text-center font-body text-body-sm text-on-surface-variant">
-                표시할 인증 영역이 없습니다.
+                {grade}학년에 등록된 인증 영역이 없습니다. 영역을 먼저 추가하세요.
               </p>
             ) : (
               <table className="w-full border-collapse text-left">
                 <thead className="bg-surface-container-low/70 border-b border-outline-variant/40">
-                  <tr>
-                    {columns.map((item) => (
-                      <th
-                        key={item.caption}
-                        scope="col"
-                        className={cn(
-                          "py-gutter-xs font-label text-label-md text-on-surface-variant whitespace-nowrap",
-                          item.className,
-                        )}
-                      >
-                        {item.caption}
-                        {["S", "A", "B"].includes(item.caption) ? ` (${unit})` : ""}
+                  <tr className="font-label text-label-md text-on-surface-variant whitespace-nowrap">
+                    <th scope="col" className="px-gutter-sm md:px-gutter-md py-gutter-xs">
+                      영역 (만점)
+                    </th>
+                    {bandFields.map((field) => (
+                      <th key={field} scope="col" className="px-gutter-xs md:px-gutter-sm text-right">
+                        {field.toUpperCase()} ({unit})
                       </th>
                     ))}
+                    <th scope="col" className="px-gutter-sm text-right max-md:hidden">
+                      미달성
+                    </th>
+                    <th scope="col">
+                      <span className="sr-only">삭제</span>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-outline-variant/30">
-                  {rows.map((item) => (
-                    <tr key={item.area_id}>
-                      <td className="px-gutter-md py-gutter-xs font-title text-title-md text-on-surface whitespace-nowrap">
-                        {item.area_name}
+                  {rows.map((row) => (
+                    <tr key={row.area_id}>
+                      <td className="px-gutter-sm md:px-gutter-md py-gutter-xs font-label md:font-title text-label-lg md:text-title-md text-on-surface">
+                        {row.area_name}{" "}
+                        <span className="font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">
+                          ({row.max_score}점)
+                        </span>
                       </td>
-                      <td className="px-gutter-sm py-gutter-xs text-right font-body text-body-md text-on-surface-variant tabular-nums">
-                        {item.max_score}
-                      </td>
-                      {(["s", "a", "b"] as const).map((field) => (
-                        <td key={field} className="px-gutter-sm py-gutter-xs text-right">
-                          <input
-                            type="number"
-                            min={0}
-                            max={mode === "RAW_SCORE" ? item.max_score : 100}
-                            step="0.01"
-                            required
-                            value={item[field]}
-                            onChange={(event) => updateCell(item.area_id, field, event.target.value)}
-                            aria-label={`${item.area_name} ${field.toUpperCase()}`}
-                            className="w-20 px-gutter-sm py-gutter-xs rounded-sm border border-outline-variant/50 bg-surface-container-low font-body text-body-sm text-on-surface text-right tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-                          />
-                        </td>
-                      ))}
-                      <td className="px-gutter-md py-gutter-xs text-right font-body text-body-sm text-error tabular-nums whitespace-nowrap">
-                        {item.b || "0"}
-                        {unit} 미만
-                      </td>
-                      <td className="px-gutter-sm py-gutter-xs text-center whitespace-nowrap">
-                        {item.hasSaved ? (
-                          <button
-                            type="button"
-                            disabled={deletingAreaId === item.area_id || isSubmitting}
-                            onClick={() => void handleDeleteThreshold(item)}
-                            className="px-gutter-xs py-0.5 rounded-sm font-label text-label-sm text-error hover:bg-error-container/50 disabled:opacity-50"
+                      {row.bands ? (
+                        <>
+                          {bandFields.map((field) => (
+                            <td
+                              key={field}
+                              className="px-gutter-xs md:px-gutter-sm py-gutter-xs text-right"
+                            >
+                              <input
+                                type="number"
+                                min={0}
+                                max={mode === "RAW_SCORE" ? row.max_score : 100}
+                                step="0.01"
+                                required
+                                value={row.bands?.[field] ?? ""}
+                                onChange={(event) => {
+                                  setDirty(true);
+                                  updateRow(row.area_id, {
+                                    bands: { ...row.bands!, [field]: event.target.value },
+                                  });
+                                }}
+                                aria-label={`${row.area_name} ${field.toUpperCase()} 최저 기준`}
+                                className="w-14 md:w-20 min-h-10 px-gutter-xs md:px-gutter-sm rounded-sm border border-outline-variant/50 bg-surface-container-low font-body text-body-sm text-on-surface text-right tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                              />
+                            </td>
+                          ))}
+                          <td className="px-gutter-sm py-gutter-xs text-right font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap max-md:hidden">
+                            {row.bands.b ? `${row.bands.b}${unit} 미만` : "—"}
+                          </td>
+                          <td className="md:px-gutter-xs py-gutter-xs text-center">
+                            <button
+                              type="button"
+                              aria-label={`${row.area_name} 급간 삭제`}
+                              onClick={() => void removeBands(row)}
+                              className="w-10 h-10 inline-flex items-center justify-center rounded-sm text-on-surface-variant hover:text-error"
+                            >
+                              <Icon name="delete" className="text-[18px]" />
+                            </button>
+                          </td>
+                        </>
+                      ) : (
+                        <td colSpan={5} className="px-gutter-sm py-gutter-xs text-right">
+                          <span className="font-body text-body-sm text-on-surface-variant">
+                            정하지 않음
+                          </span>
+                          <Button
+                            variant="text"
+                            size="compact"
+                            label="md"
+                            aria-label={`${row.area_name} 급간 정하기`}
+                            onClick={() => addBands(row)}
                           >
-                            {deletingAreaId === item.area_id ? "삭제 중" : "삭제"}
-                          </button>
-                        ) : (
-                          <span className="font-label text-label-sm text-on-surface-variant">—</span>
-                        )}
-                      </td>
+                            급간 정하기
+                          </Button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
             )}
           </div>
-          <p className="font-body text-body-sm text-on-surface-variant">
+          <p className={cn("font-body text-body-sm text-on-surface-variant", !hasBands && "hidden")}>
             {mode === "RAW_SCORE"
-              ? "원점수 모드는 각 영역 만점 기준으로 백분율을 자동 산출해 함께 저장합니다."
-              : "백분율 모드로 저장하면 기존 원점수 하한값은 초기화(NULL)됩니다."}
+              ? "영역 만점 안에서 점수로 정합니다."
+              : "영역 만점에 대한 비율로 정합니다. 백분율로 저장하면 원점수로 정해 둔 기준은 지워집니다."}
           </p>
           <DialogFooter>
             <Button variant="text" size="compact" pill closesDialog>
@@ -363,7 +427,7 @@ export default function GradeBandsDialog() {
               size="md"
               pill
               type="submit"
-              disabled={loading || rows.length === 0 || isSubmitting}
+              disabled={!hasBands}
               className="gap-gutter-sm"
             >
               <Icon name="save" className="text-[18px]" />
