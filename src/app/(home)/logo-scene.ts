@@ -22,6 +22,12 @@ const FADE_TIME = 0.35;
 /** 다 모인 뒤에 알갱이가 제자리 둘레를 떠다니는 거리. 로고 좌표계의 길이다. */
 const DRIFT = 9;
 
+/** 커서가 알갱이를 미는 범위와 밀리는 거리. 로고 좌표계의 길이다. */
+const POINTER_REACH = 420;
+const POINTER_PUSH = 95;
+/** 밀리고 돌아오는 빠르기. 클수록 커서를 바짝 따라간다. */
+const POINTER_EASE = 9;
+
 /** 옅은 알갱이를 몇 단계로 나눠 그릴지. 같은 단계끼리 한 번에 칠한다. */
 const ALPHA_STEPS = 6;
 
@@ -39,6 +45,9 @@ type Particle = {
   /** 다 모인 뒤에 저마다 다르게 떠다니게 하는 값과 그 빠르기 */
   phase: number;
   pace: number;
+  /** 커서에 밀리는 정도와 비껴 나는 각도. 저마다 달라야 가장자리에 뭉치지 않고 흩어진다. */
+  loose: number;
+  swerve: number;
   size: number;
   color: number;
 };
@@ -83,6 +92,8 @@ function createParticles(random: () => number): Particle[] {
         depth: random() ** 2 * 2.4 - 0.4,
         phase: random() * TAU,
         pace: 0.8 + 0.8 * random(),
+        loose: 0.35 + 1.3 * random(),
+        swerve: (random() - 0.5) * 2.4,
         size: 0.68 + 0.53 * random(),
         color: random() < 0.65 ? 0 : 1,
       });
@@ -95,11 +106,14 @@ function createParticles(random: () => number): Particle[] {
 export type LogoPlacement = { x: number; y: number; scale: number };
 
 type Frame = {
-  /** 장면이 시작된 뒤 흐른 시간(초) */
+  /** 장면이 시작된 뒤 흐른 시간과, 앞 장면에서 흐른 시간(초) */
   time: number;
+  delta: number;
   logo: LogoPlacement;
   /** 알갱이가 보이는 정도. 로고 이미지로 바뀌는 동안 1에서 0이 된다. */
   alpha: number;
+  /** 화면에서 커서가 있는 곳 */
+  pointer: { x: number; y: number } | null;
   /** 다 모인 뒤의 잔잔한 움직임. 움직임을 줄인 환경에서는 끈다. */
   alive: boolean;
 };
@@ -116,6 +130,9 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
   const drawY = new Float32Array(count);
   const drawRadius = new Float32Array(count);
   const drawStep = new Uint8Array(count);
+  // 커서에 밀려난 거리. 맨 끝은 노란 점이다.
+  const pushedX = new Float32Array(count + 1);
+  const pushedY = new Float32Array(count + 1);
 
   let width = 0;
   let height = 0;
@@ -129,12 +146,15 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
   }
 
-  function draw({ time, logo, alpha, alive }: Frame) {
+  function draw({ time, delta, logo, alpha, pointer, alive }: Frame) {
     g.clearRect(0, 0, width, height);
     if (alpha <= 0) return;
 
     const { scale } = logo;
     const { dot } = LOGO;
+    const pointerX = pointer ? (pointer.x - logo.x) / scale : 0;
+    const pointerY = pointer ? (pointer.y - logo.y) / scale : 0;
+    const follow = 1 - Math.exp(-delta * POINTER_EASE);
     // 화면 가운데에서 모서리까지의 거리
     const edge = Math.hypot(width, height) / 2 / scale;
     const baseRadius = Math.max(0.68, PARTICLE_RADIUS * scale);
@@ -162,8 +182,25 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
       const x = homeX + fromX * cos + fromY * sin;
       const y = homeY + fromY * cos - fromX * sin;
 
-      drawX[i] = logo.x + x * scale;
-      drawY[i] = logo.y + y * scale;
+      let targetX = 0;
+      let targetY = 0;
+      if (pointer) {
+        const dx = x - pointerX;
+        const dy = y - pointerY;
+        const distance = Math.hypot(dx, dy);
+        if (distance < POINTER_REACH && distance > 0.01) {
+          const push = (POINTER_PUSH * p.loose * (1 - distance / POINTER_REACH) ** 2) / distance;
+          const cosPush = push * Math.cos(p.swerve);
+          const sinPush = push * Math.sin(p.swerve);
+          targetX = dx * cosPush - dy * sinPush;
+          targetY = dy * cosPush + dx * sinPush;
+        }
+      }
+      pushedX[i] += (targetX - pushedX[i]) * follow;
+      pushedY[i] += (targetY - pushedY[i]) * follow;
+
+      drawX[i] = logo.x + (x + pushedX[i]) * scale;
+      drawY[i] = logo.y + (y + pushedY[i]) * scale;
       drawRadius[i] = baseRadius * p.size * (1 + p.depth * Math.sqrt(away));
       const fade = smooth((time - p.lag) / FADE_TIME);
       const step = Math.round(ALPHA_STEPS * fade * (1 - 0.6 * Math.sqrt(away)));
@@ -194,13 +231,29 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
       Math.hypot(dot.x, dot.y) + edge * away + wave * (1 - away) * 6 * Math.sin(0.9 * waveTime);
     const x = distance * Math.cos(angle);
     const y = distance * Math.sin(angle);
+    let targetX = 0;
+    let targetY = 0;
+    if (pointer) {
+      const dx = x - pointerX;
+      const dy = y - pointerY;
+      const near = Math.hypot(dx, dy);
+      const reach = dot.r + POINTER_REACH * 0.45;
+      if (near < reach && near > 0.01) {
+        // 점의 한가운데에서는 밀 방향이 없으므로 서서히 0이 되게 한다.
+        const push = (40 * (1 - near / reach) * Math.min(1, near / dot.r)) / near;
+        targetX = dx * push;
+        targetY = dy * push;
+      }
+    }
+    pushedX[count] += (targetX - pushedX[count]) * follow;
+    pushedY[count] += (targetY - pushedY[count]) * follow;
 
     g.fillStyle = LOGO.gold;
     g.globalAlpha = alpha;
     g.beginPath();
     g.arc(
-      logo.x + x * scale,
-      logo.y + y * scale,
+      logo.x + (x + pushedX[count]) * scale,
+      logo.y + (y + pushedY[count]) * scale,
       dot.r * (1 - 0.6 * Math.sqrt(away)) * scale,
       0,
       TAU,

@@ -15,7 +15,7 @@ type LogoParticlesProps = {
   logoRef: React.RefObject<SVGSVGElement | null>;
   /** 로고가 들어오면 오른쪽으로 비켜 주는 서비스 이름 */
   nameRef: React.RefObject<HTMLElement | null>;
-  /** 움직임을 줄인 환경에서는 처음부터 다 모인 모양을 보인다. */
+  /** 움직임을 줄인 환경에서는 처음부터 다 모인 모양을 보이고, 커서에도 반응하지 않는다. */
   reducedMotion: boolean;
 };
 
@@ -25,7 +25,7 @@ const TRAVEL = 0.55;
 const NAME_GAP = 10;
 
 /**
- * 알갱이가 모여 만든 로고. 다 모인 뒤에도 잔잔하게 움직인다.
+ * 알갱이가 모여 만든 로고. 다 모인 뒤에도 잔잔하게 움직이고, 커서가 다가오면 그 둘레가 비켜난다.
  * 스크롤하면 좌상단으로 옮겨 가면서 로고 이미지로 바뀐다.
  * 매 프레임 바뀌는 값이라 React 상태를 거치지 않고 스타일을 바로 고친다.
  */
@@ -55,6 +55,7 @@ export function LogoParticles({
     let from = { x: 0, y: 0, size: 1 };
     let to = { x: 0, y: 0, size: 1 };
     let travelDistance = 1;
+    let pointer: { x: number; y: number } | null = null;
 
     function measure() {
       if (!canvas || !stage || !slot || !logo) return;
@@ -79,7 +80,7 @@ export function LogoParticles({
     }
 
     /** 한 장면을 그리고, 알갱이가 보이는지 알려 준다. */
-    function render() {
+    function render(delta: number) {
       if (!logo || !name || !header) return false;
       const scrollY = Math.max(0, window.scrollY);
       const progress = Math.min(1, scrollY / travelDistance);
@@ -107,8 +108,10 @@ export function LogoParticles({
 
       scene?.draw({
         time: timeRef.current,
+        delta,
         logo: { x, y, scale: size / (LOGO.outer * 2) },
         alpha: particleAlpha,
+        pointer,
         alive: !reducedMotion,
       });
       return particleAlpha > 0;
@@ -125,25 +128,40 @@ export function LogoParticles({
     function tick(now: number) {
       request = 0;
       // 다른 탭에 다녀와도 장면이 건너뛰지 않게 한 번에 흐르는 시간을 제한한다.
-      if (!reducedMotion) timeRef.current += Math.min(0.04, Math.max(0, now - last) / 1000);
+      const delta = Math.min(0.04, Math.max(0, now - last) / 1000);
       last = now;
-      if (render() && !reducedMotion) request = requestAnimationFrame(tick);
+      if (!reducedMotion) timeRef.current += delta;
+      if (render(delta) && !reducedMotion) request = requestAnimationFrame(tick);
+    }
+
+    function movePointer(event: PointerEvent) {
+      // 손가락은 스크롤할 때 지나가므로 마우스와 펜에만 반응한다.
+      pointer = event.pointerType === "touch" ? null : { x: event.clientX, y: event.clientY };
+    }
+    function releasePointer() {
+      pointer = null;
     }
 
     // 관찰을 시작할 때도 한 번 불리므로 첫 장면도 여기서 그려진다.
     const observer = new ResizeObserver(() => {
       measure();
-      render();
+      render(0);
       play();
     });
     observer.observe(canvas);
     observer.observe(stage);
     observer.observe(slot);
     window.addEventListener("scroll", play, { passive: true });
+    if (!reducedMotion) {
+      window.addEventListener("pointermove", movePointer, { passive: true });
+      document.documentElement.addEventListener("pointerleave", releasePointer);
+    }
     return () => {
       cancelAnimationFrame(request);
       observer.disconnect();
       window.removeEventListener("scroll", play);
+      window.removeEventListener("pointermove", movePointer);
+      document.documentElement.removeEventListener("pointerleave", releasePointer);
     };
   }, [stageRef, headerRef, slotRef, logoRef, nameRef, reducedMotion]);
 
