@@ -1,92 +1,50 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
+import { ErrorNotice } from "@/components/ui/error-notice";
+import { formatKstDate, formatScore } from "@/lib/certification";
+import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { apiGet, useAuth } from "@/lib/api";
+import { studentApi, useAcademicYear, useAuth } from "@/lib/api";
+import type { CertificateType, CertificateView } from "@/lib/api/endpoints/student";
 
-export type CertificateData = {
-  studentId?: number;
-  student: string;
-  score: string;
-  grade: string;
-};
+/** 비워 두면 로그인한 학생 본인의 인증서를 연다. */
+export type CertificateData = { studentId?: number };
 
-type CertificateResponse = {
-  certificate_no: string | null;
-  student_name: string;
-  grade: number;
-  class_no: number;
-  number: number;
-  awarded_date: string | null;
-  principal_name: string;
-  scores: {
-    job_basic: number;
-    major_tech: number;
-    personality: number;
-    humanities: number;
-    language: number;
-    total: number;
-  };
-};
-
-const fallback: CertificateData = {
-  student: "학생",
-  score: "—",
-  grade: "—",
-};
+const types: Array<{ value: CertificateType; label: string }> = [
+  { value: "yearly", label: "연간 평가서" },
+  { value: "graduation", label: "졸업 인증서" },
+];
 
 export default function CertificatePrintDialog() {
-  const input = useDialogData<CertificateData>(fallback);
+  const input = useDialogData<CertificateData>({});
   const { user } = useAuth();
-  const targetStudentId = input.studentId ?? user?.student_id ?? null;
+  const { year } = useAcademicYear();
+  const studentId = input.studentId ?? user?.student_id ?? null;
 
-  const [certType, setCertType] = useState<"yearly" | "graduation">("yearly");
+  const [type, setType] = useState<CertificateType>("yearly");
   const [includeAreas, setIncludeAreas] = useState(true);
-  const [cert, setCert] = useState<CertificateResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    data: cert,
+    error,
+    reload,
+  } = useKeyedLoad(`${studentId}:${type}:${year}`, async () => {
+    if (studentId === null) throw new Error("학생 번호가 없는 계정입니다.");
+    return studentApi.certificate(studentId, type === "yearly" ? { type, year } : { type });
+  });
 
-  useEffect(() => {
-    let active = true;
-    if (!targetStudentId) return;
-    queueMicrotask(() => {
-      if (!active) return;
-      setLoading(true);
-      setError(null);
-      setCert(null);
-    });
-    void apiGet<CertificateResponse>(`/students/${targetStudentId}/certificate`, {
-      type: certType,
-    })
-      .then((res) => {
-        if (active) setCert(res);
-      })
-      .catch((err) => {
-        if (active) {
-          setError(err instanceof Error ? err.message : "인증서 데이터를 불러오지 못했습니다.");
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [targetStudentId, certType]);
-
-  const areaItems = cert
-    ? [
-        { label: "직업기초능력", value: cert.scores.job_basic },
-        { label: "전문기술역량", value: cert.scores.major_tech },
-        { label: "인성/직업의식", value: cert.scores.personality },
-        { label: "인문학적 소양", value: cert.scores.humanities },
-        { label: "외국어 능력", value: cert.scores.language },
-      ]
-    : [];
+  const sheet = cert ? (
+    <CertificateSheet
+      cert={cert}
+      title={type === "graduation" ? "마이스터 졸업 인증서" : `${year}학년도 마이스터 연간 평가서`}
+      includeAreas={includeAreas}
+    />
+  ) : null;
 
   return (
     <DialogFrame
@@ -98,101 +56,39 @@ export default function CertificatePrintDialog() {
         titleId="cert-print-title"
         title="인증서 인쇄"
         descriptionId="cert-print-desc"
-        description="발급 기준과 포함 항목을 선택해 공식 인증서 인쇄용 데이터를 확인합니다"
+        description="종류를 고르고 내용을 확인한 뒤 인쇄하세요"
       />
-      <div className="grid md:grid-cols-12 gap-gutter-md md:gap-gutter-lg items-stretch">
-        <div className="md:col-span-6 rounded-md bg-surface-container-lowest border border-outline-variant/50 p-gutter-md flex flex-col justify-between gap-gutter-md print:border-0">
-          {loading ? (
-            <div className="flex-1 min-h-48 flex items-center justify-center font-body text-body-sm text-on-surface-variant">
-              인증서 정보를 불러오는 중...
-            </div>
-          ) : error ? (
-            <div
-              role="alert"
-              className="flex-1 min-h-48 flex flex-col items-center justify-center gap-gutter-xs text-center p-gutter-md text-error"
-            >
-              <Icon name="info" className="text-[28px]" />
-              <p className="font-body text-body-sm text-pretty">{error}</p>
-            </div>
-          ) : (
-            <div className="border border-primary/30 rounded-sm p-gutter-md flex flex-col items-center text-center gap-gutter-sm">
-              <div className="w-8 h-8 rounded-full bg-serenity-soft text-on-serenity-soft flex items-center justify-center">
-                <Icon name="workspace_premium" className="text-[18px]" />
-              </div>
-              <span className="font-label text-label-sm text-primary tabular-nums">
-                {cert?.certificate_no ?? "연간 평가 확인서"}
-              </span>
-              <h2 className="font-title text-title-md text-on-surface">
-                {certType === "graduation" ? "마이스터 졸업 인증서" : "마이스터 연간 평가서"}
-              </h2>
-              <div className="w-full border-t border-outline-variant/30 pt-gutter-sm flex flex-col gap-gutter-xs text-left">
-                <div className="flex items-center justify-between">
-                  <span className="font-label text-label-sm text-on-surface-variant">성명</span>
-                  <span className="font-label text-label-md text-on-surface">
-                    {cert?.student_name ?? input.student}
-                    {cert ? ` (${cert.grade}-${cert.class_no} ${cert.number}번)` : ""}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="font-label text-label-sm text-on-surface-variant">총점</span>
-                  <span className="font-label text-label-md text-primary tabular-nums">
-                    {cert ? `${cert.scores.total}점` : input.score}
-                  </span>
-                </div>
-                {includeAreas && areaItems.length > 0 ? (
-                  <div className="mt-1 pt-1 border-t border-outline-variant/20 flex flex-col gap-1">
-                    {areaItems.map((area) => (
-                      <div key={area.label} className="flex items-center justify-between">
-                        <span className="font-body text-body-sm text-on-surface-variant">
-                          {area.label}
-                        </span>
-                        <span className="font-label text-label-sm text-on-surface tabular-nums">
-                          {area.value}점
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              <div className="w-full pt-gutter-sm border-t border-outline-variant/30 flex flex-col items-center gap-gutter-xs">
-                <span className="font-label text-label-sm text-on-surface-variant tabular-nums">
-                  {cert?.awarded_date ?? "발급 예정"}
-                </span>
-                <span className="font-label text-label-md text-on-surface">
-                  {cert?.principal_name ?? "부산소프트웨어마이스터고등학교장"}
-                </span>
-              </div>
-            </div>
-          )}
+      <div className="grid md:grid-cols-2 gap-gutter-md md:gap-gutter-lg">
+        <div className="max-md:order-last rounded-md bg-white text-black border border-outline-variant/50 p-gutter-lg min-h-48 flex flex-col justify-center">
+          {sheet ??
+            (error ? (
+              <ErrorNotice onRetry={reload}>{error}</ErrorNotice>
+            ) : (
+              <p role="status" className="text-center font-body text-body-sm">
+                인증서를 불러오는 중입니다...
+              </p>
+            ))}
         </div>
-        <div className="md:col-span-6 flex flex-col justify-between gap-gutter-md">
-          <div className="flex flex-col gap-gutter-md">
-            <div className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-on-surface">발급 기준</span>
-              <SegmentedControl
-                label="발급 기준"
-                defaultIndex={0}
-                items={[{ label: "당해 학년도" }, { label: "졸업 공식 인증서" }]}
-                onChange={(index) => setCertType(index === 0 ? "yearly" : "graduation")}
-              />
-            </div>
-            <label className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer">
-              <input
-                type="checkbox"
-                checked={includeAreas}
-                onChange={(event) => setIncludeAreas(event.target.checked)}
-                className="rounded border-outline-variant text-primary focus:ring-primary"
-              />
-              <span className="font-body text-body-md text-on-surface">영역별 점수 포함</span>
-            </label>
-          </div>
-          <div className="rounded-md bg-tertiary-container/60 text-on-tertiary-container px-gutter-md py-gutter-sm flex items-start gap-gutter-sm">
-            <Icon name="info" className="text-[18px] shrink-0 mt-0.5" />
-            <p className="font-body text-body-sm text-pretty">
-              연간 평가서는 인증 기준 충족 시, 졸업 공식 인증서는 인증 상태가 8 · 수여일 때만
-              발급됩니다.
-            </p>
-          </div>
+        <div className="flex flex-col gap-gutter-md">
+          <SegmentedControl
+            label="인증서 종류"
+            items={types}
+            onChange={(index) => setType(types[index].value)}
+          />
+          <label className="min-h-11 rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={includeAreas}
+              onChange={(event) => setIncludeAreas(event.target.checked)}
+              className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+            />
+            <span className="font-body text-body-md text-on-surface">영역별 점수 넣기</span>
+          </label>
+          <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+            {type === "graduation"
+              ? "졸업 인증서는 학교장 수여가 끝난 뒤에 나옵니다."
+              : "학년도는 화면 위쪽에서 바꿀 수 있습니다."}
+          </p>
         </div>
       </div>
       <DialogFooter>
@@ -200,10 +96,9 @@ export default function CertificatePrintDialog() {
           닫기
         </Button>
         <Button
-          variant="primary"
           size="md"
           pill
-          disabled={!cert || loading}
+          disabled={!cert}
           onClick={() => window.print()}
           className="gap-gutter-sm"
         >
@@ -211,6 +106,83 @@ export default function CertificatePrintDialog() {
           인쇄
         </Button>
       </DialogFooter>
+      {sheet ? createPortal(<PrintSheet>{sheet}</PrintSheet>, document.body) : null}
     </DialogFrame>
+  );
+}
+
+/**
+ * 인쇄할 때만 보이는 사본. 다이얼로그 안의 미리보기는 스크롤 상자에 갇혀 잘릴 수 있어서
+ * body 바로 아래에 따로 두고, 인쇄하는 동안 나머지 화면을 모두 감춘다.
+ */
+function PrintSheet({ children }: { children: React.ReactNode }) {
+  return (
+    <div data-print-sheet className="hidden print:block bg-white text-black p-gutter-xl">
+      <style>
+        {`@media print { body > :not([data-print-sheet]) { display: none !important; } html, body { background: #fff !important; } }`}
+      </style>
+      {children}
+    </div>
+  );
+}
+
+type CertificateSheetProps = {
+  cert: CertificateView;
+  title: string;
+  includeAreas: boolean;
+};
+
+/** 화면 테마와 상관없이 흰 종이에 검은 글씨로 보인다. */
+function CertificateSheet({ cert, title, includeAreas }: CertificateSheetProps) {
+  const { scores } = cert;
+  const areas = [
+    { label: "직업기초능력", value: scores.job_basic },
+    { label: "전문기술역량", value: scores.major_tech },
+    { label: "인성/직업의식", value: scores.personality },
+    { label: "인문학적 소양", value: scores.humanities },
+    { label: "외국어 능력", value: scores.language },
+  ];
+
+  return (
+    <article className="flex flex-col gap-gutter-md">
+      <header className="flex flex-col items-center gap-gutter-xs text-center">
+        {cert.certificate_no ? (
+          <span className="font-label text-label-md tabular-nums">{cert.certificate_no}</span>
+        ) : null}
+        <h2 className="font-headline text-headline-md text-balance">{title}</h2>
+      </header>
+      <dl className="flex flex-col gap-gutter-xs border-t border-black/20 pt-gutter-sm">
+        <SheetRow label="성명">
+          {cert.student_name} ({cert.grade}학년 {cert.class_no}반 {cert.number}번)
+        </SheetRow>
+        <SheetRow label="총점">{formatScore(scores.total)}</SheetRow>
+        {includeAreas
+          ? areas.map((area) => (
+              <SheetRow key={area.label} label={area.label}>
+                {formatScore(area.value)}
+              </SheetRow>
+            ))
+          : null}
+      </dl>
+      <footer className="flex flex-col items-center gap-gutter-xs border-t border-black/20 pt-gutter-sm text-center">
+        {cert.awarded_date ? (
+          <span className="font-label text-label-md tabular-nums">
+            {formatKstDate(cert.awarded_date)}
+          </span>
+        ) : null}
+        <span className="font-title text-title-md">
+          부산소프트웨어마이스터고등학교장 {cert.principal_name}
+        </span>
+      </footer>
+    </article>
+  );
+}
+
+function SheetRow({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-gutter-md font-body text-body-md">
+      <dt className="shrink-0">{label}</dt>
+      <dd className="text-right font-label text-label-lg tabular-nums">{children}</dd>
+    </div>
   );
 }
