@@ -208,7 +208,13 @@ export const volunteerApi = {
 
   // 실적
   listRecords: (
-    query?: PageQuery & { status?: string; student_id?: number; year?: number; source?: string },
+    query?: PageQuery & {
+      status?: string;
+      student_id?: number;
+      year?: number;
+      source?: string;
+      scope?: "mine" | "all";
+    },
   ) => apiGetEnvelope<VolunteerRecordList>("/volunteer/records", query),
   getRecord: (recordId: number) => apiGet<VolunteerRecordView>(`/volunteer/records/${recordId}`),
   createRecord: (body: FormData | Record<string, unknown>) =>
@@ -246,8 +252,9 @@ export const volunteerApi = {
   myStats: (query?: { year?: number }) => apiGet<VolunteerStats>("/volunteer/stats/me", query),
   studentStats: (studentId: number, query?: { year?: number }) =>
     apiGet<VolunteerStats>(`/volunteer/stats/students/${studentId}`, query),
-  summary: (query?: PageQuery & { year?: number; grade?: number; class_no?: number }) =>
-    apiGetEnvelope<VolunteerSummaryPage>("/volunteer/stats/summary", query),
+  summary: (
+    query?: PageQuery & { year?: number; grade?: number; class_no?: number; scope?: "mine" | "all" },
+  ) => apiGetEnvelope<VolunteerSummaryPage>("/volunteer/stats/summary", query),
   getCriteria: (query?: { year?: number }) =>
     apiGet<VolunteerCriteriaView>("/volunteer/criteria", query),
   updateCriteria: (body: VolunteerCriteriaInput) =>
