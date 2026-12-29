@@ -73,8 +73,8 @@ export function UserDirectory() {
   const [invitations, setInvitations] = useState<InvitationInfo[]>([]);
   const [inviteMeta, setInviteMeta] = useState<PageMetadata | null>(null);
   const [inviteRole, setInviteRole] = useState<"student" | "teacher">("student");
-  const [inviteCount, setInviteCount] = useState(10);
-  const [inviteDays, setInviteDays] = useState(14);
+  const [inviteCount, setInviteCount] = useState("10");
+  const [inviteDays, setInviteDays] = useState("14");
   const [inviteMemo, setInviteMemo] = useState("");
   const [issuedList, setIssuedList] = useState<IssuedInvitation[]>([]);
   const [isCreatingInvite, setIsCreatingInvite] = useState(false);
@@ -240,14 +240,24 @@ export function UserDirectory() {
   async function handleCreateInvitations(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isCreatingInvite) return;
+    const parsedCount = Number(inviteCount);
+    const parsedDays = Number(inviteDays);
+    if (!Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 200) {
+      setError("발급 개수는 1 ~ 200 사이의 정수여야 합니다.");
+      return;
+    }
+    if (!Number.isInteger(parsedDays) || parsedDays < 1 || parsedDays > 365) {
+      setError("유효 일수는 1 ~ 365 사이의 정수여야 합니다.");
+      return;
+    }
     setIsCreatingInvite(true);
     setError(null);
     try {
       // 실제 BE 계약(POST /admin/users/invitations): 응답은 list[Issued] 배열
       const created = await apiPost<IssuedInvitation[]>("/admin/users/invitations", {
         role: inviteRole,
-        count: inviteCount,
-        expires_days: inviteDays,
+        count: parsedCount,
+        expires_days: parsedDays,
         memo: inviteMemo.trim() || null,
       });
       setIssuedList(Array.isArray(created) ? created : []);
@@ -371,7 +381,7 @@ export function UserDirectory() {
                   min={1}
                   max={200}
                   value={inviteCount}
-                  onChange={(e) => setInviteCount(Number(e.target.value) || 1)}
+                  onChange={(e) => setInviteCount(e.target.value)}
                   className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm tabular-nums"
                 />
               </div>
@@ -385,7 +395,7 @@ export function UserDirectory() {
                   min={1}
                   max={365}
                   value={inviteDays}
-                  onChange={(e) => setInviteDays(Number(e.target.value) || 14)}
+                  onChange={(e) => setInviteDays(e.target.value)}
                   className="min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm tabular-nums"
                 />
               </div>
@@ -467,8 +477,20 @@ export function UserDirectory() {
                       </td>
                       <td className={cellClass}>{inv.expires_at}</td>
                       <td className={cellClass}>
-                        <Badge tone={inv.is_expired ? "error" : "success"}>
-                          {inv.is_expired ? "만료" : "유효"}
+                        <Badge
+                          tone={
+                            inv.is_expired
+                              ? "error"
+                              : inv.used_count >= inv.max_uses
+                                ? "neutral"
+                                : "success"
+                          }
+                        >
+                          {inv.is_expired
+                            ? "만료"
+                            : inv.used_count >= inv.max_uses
+                              ? "사용 완료"
+                              : "유효"}
                         </Badge>
                       </td>
                       <td className={cellClass}>
