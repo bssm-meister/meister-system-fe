@@ -65,6 +65,7 @@ export const roles: Record<Role, RoleConfig> = {
       { href: "/admin/promotion", label: "진급·졸업", icon: "school", tab: "진급" },
       { href: "/admin/users", label: "사용자·명단", icon: "manage_accounts", tab: "사용자" },
       { href: "/admin/points", label: "상벌점 관리", icon: "stars" },
+      { href: "/admin/volunteer", label: "봉사시간 관리", icon: "volunteer_activism" },
       { href: "/admin/import", label: "일괄 등록", icon: "upload_file" },
       { href: "/admin/audit", label: "감사 로그", icon: "history" },
       { href: "/admin/ai", label: "AI 분석", icon: "smart_toy" },
