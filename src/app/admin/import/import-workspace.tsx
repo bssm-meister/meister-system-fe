@@ -1,21 +1,20 @@
 "use client";
 
-import { Breadcrumb } from "@/components/shell/breadcrumb";
+import { useState } from "react";
 import { PageTitle } from "@/components/shell/page-layout";
 import { AttendanceListSection } from "./attendance-list-section";
 import { ExcelSections } from "./excel-sections";
 
 export function ImportWorkspace() {
+  const [attendanceVersion, setAttendanceVersion] = useState(0);
+
   return (
     <>
-      <div className="flex flex-col gap-gutter-sm">
-        <Breadcrumb items={["관리자", "일괄 등록"]} />
-        <PageTitle>일괄 등록</PageTitle>
+      <PageTitle>일괄 등록</PageTitle>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-gutter-md items-start">
+        <ExcelSections onAttendanceImported={() => setAttendanceVersion((prev) => prev + 1)} />
       </div>
-      <div className="grid lg:grid-cols-3 gap-gutter-md items-start">
-        <ExcelSections />
-      </div>
-      <AttendanceListSection />
+      <AttendanceListSection version={attendanceVersion} />
     </>
   );
 }

@@ -1,48 +1,67 @@
 "use client";
 
 import { useState } from "react";
+import { useDialog } from "@/components/dialogs/dialog-provider";
+import { checkXlsxFile } from "@/components/dialogs/import-parts";
+import { ErrorNotice } from "@/components/ui/error-notice";
 import NeisAttendanceImportDialog from "@/components/dialogs/neis-attendance-import-dialog";
 import NeisGradeImportDialog from "@/components/dialogs/neis-grade-import-dialog";
 import SubmissionExcelImportDialog from "@/components/dialogs/submission-excel-import-dialog";
-import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { adminApi, ApiError, useAcademicYear } from "@/lib/api";
+import { useRosterResults, type RosterKind, type RosterResult } from "./roster-results";
 
-export type SessionBatchEntry = {
-  taskId: string;
-  label: string;
-  kind: string;
-  unit: string;
-};
+type RecordImport = "grade" | "attendance" | "volunteer" | "submission";
 
-type IssuedCredential = {
-  email: string;
-  name: string;
-  initial_password: string;
-  role?: string;
-  id?: string;
-  student_uid?: string;
-};
+const rosterLabels: Record<RosterKind, string> = { student: "학생 명단", teacher: "교사 명단" };
 
-type ImportSummary = {
-  kind: string;
-  total_rows: number;
-  created_count: number;
-  failed_count: number;
-  academic_records_created?: number;
-  issued_credentials?: IssuedCredential[];
-};
+const recordImports: Array<{
+  id: RecordImport;
+  title: string;
+  icon: string;
+  description: string;
+  file: string;
+}> = [
+  {
+    id: "grade",
+    title: "성적 종합일람표",
+    icon: "grading",
+    description: "과목과 채점 기준을 골라 학생 점수로 반영합니다.",
+    file: "나이스 학기말 성적 종합일람표",
+  },
+  {
+    id: "attendance",
+    title: "출결상황",
+    icon: "event_available",
+    description: "출결 기록을 저장하고, 원하면 점수로도 반영합니다.",
+    file: "나이스 학교생활기록부 출결상황",
+  },
+  {
+    id: "volunteer",
+    title: "봉사활동상황",
+    icon: "volunteer_activism",
+    description: "학생별 봉사시간을 한 번에 등록합니다.",
+    file: "1365 봉사 실적 또는 나이스 봉사활동상황",
+  },
+  {
+    id: "submission",
+    title: "실적 점수",
+    icon: "upload_file",
+    description: "평가 항목 하나를 골라 학생별 점수를 등록합니다.",
+    file: "‘양식 받기’의 실적 점수 양식을 채운 파일",
+  },
+];
 
-const templates: Array<{ name: string; file: string; headers: string; fields: string }> = [
+const templates = [
   {
     name: "학생 명단 양식",
     file: "student_template.csv",
     headers: "email,name,student_uid,grade,class_no,number,id,department,admission_year",
-    fields: "이메일 · 이름 · 학생고유번호 · 학년 · 반 · 번호 · 아이디(선택)",
+    fields: "이메일 · 이름 · 학생 고유번호 · 학년 · 반 · 번호 · 아이디(선택) · 학과 · 입학 연도",
   },
   {
     name: "교사 명단 양식",
@@ -51,41 +70,24 @@ const templates: Array<{ name: string; file: string; headers: string; fields: st
     fields: "이메일 · 이름 · 아이디(선택)",
   },
   {
-    name: "실적 일괄 등록 양식",
+    name: "실적 점수 양식",
     file: "submission_template.csv",
     headers: "student_id,score",
-    fields: "학생 ID · 점수 (.xlsx 저장 후 업로드)",
+    fields: "학생 ID(학번이 아닌 시스템 번호) · 점수",
   },
 ];
 
-function escapeCsvCell(value: string): string {
-  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-  if (/[",\r\n]/.test(safe)) {
-    return `"${safe.replace(/"/g, '""')}"`;
-  }
-  return safe;
+function quoteCsvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
-function downloadCredentialsCsv(kind: string, credentials: IssuedCredential[]) {
-  const lines = [
-    "이름,이메일,초기비밀번호",
-    ...credentials.map((item) =>
-      [item.name, item.email, item.initial_password].map((v) => escapeCsvCell(String(v ?? ""))).join(","),
-    ),
-  ];
-  const blob = new Blob([`\uFEFF${lines.join("\n")}\n`], {
-    type: "text/csv;charset=utf-8;",
-  });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = `${kind === "교사 명단" ? "teacher" : "student"}_initial_passwords.csv`;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** 엑셀이 수식으로 실행하지 않게 막는다. 값이 바뀌므로 비밀번호에는 쓰지 않는다. */
+function neutralizeFormula(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }
 
-function downloadCsvTemplate(filename: string, headers: string) {
-  const blob = new Blob([`\uFEFF${headers}\n`], { type: "text/csv;charset=utf-8;" });
+function downloadCsv(filename: string, lines: string[]) {
+  const blob = new Blob([`\uFEFF${lines.join("\n")}\n`], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
@@ -94,310 +96,308 @@ function downloadCsvTemplate(filename: string, headers: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function ExcelSections() {
+function downloadCredentials({ kind, credentials }: RosterResult) {
+  downloadCsv(`${kind}_initial_passwords.csv`, [
+    "이름,이메일,초기비밀번호",
+    ...credentials.map((item) =>
+      [
+        neutralizeFormula(item.name ?? ""),
+        neutralizeFormula(item.email ?? ""),
+        item.initial_password,
+      ]
+        .map(quoteCsvCell)
+        .join(","),
+    ),
+  ]);
+}
+
+/** 엑셀이 수식이나 숫자로 읽어 다르게 보일 수 있는 비밀번호 */
+function looksDifferentInExcel(password: string): boolean {
+  return /^[=+\-@]/.test(password) || /^[\d.,eE+-]+$/.test(password);
+}
+
+function RosterResultCard({
+  result,
+  onDownload,
+  onDismiss,
+}: {
+  result: RosterResult;
+  onDownload: () => void;
+  onDismiss: () => void;
+}) {
+  const { counts, credentials, isDownloaded } = result;
+  const failed = counts.failed_count ?? 0;
+  const isNothingCreated = counts.created_count === 0;
+  const hasUnsavedPasswords = credentials.length > 0 && !isDownloaded;
+
+  return (
+    <section
+      aria-label={`${result.title} 결과`}
+      className="rounded-md border border-outline-variant/60 px-gutter-md py-gutter-sm flex flex-col gap-gutter-sm"
+    >
+      <div role="status" className="flex flex-wrap items-center gap-gutter-xs tabular-nums">
+        <Icon
+          name={failed > 0 || isNothingCreated ? "warning" : "check_circle"}
+          className={`text-[18px] ${failed > 0 || isNothingCreated ? "text-warning" : "text-success"}`}
+        />
+        <strong className="font-title text-title-md text-on-surface">
+          {result.title}{" "}
+          {isNothingCreated ? "등록된 사람 없음" : failed > 0 ? "일부만 등록" : "등록"}
+        </strong>
+        {counts.total_rows !== undefined ? (
+          <Badge tone="pending">전체 {counts.total_rows}명</Badge>
+        ) : null}
+        {counts.created_count !== undefined ? (
+          <Badge tone="success">등록 {counts.created_count}명</Badge>
+        ) : null}
+        {counts.failed_count !== undefined ? (
+          <Badge tone={failed > 0 ? "error" : "pending"}>실패 {failed}명</Badge>
+        ) : null}
+        {!hasUnsavedPasswords ? (
+          <Button variant="text" size="sm" onClick={onDismiss} className="ml-auto">
+            닫기
+          </Button>
+        ) : null}
+      </div>
+      {failed > 0 ? (
+        <p className="font-body text-body-sm text-on-surface-variant">
+          사용자·명단 화면에서 빠진 사람을 확인한 뒤, 그 사람만 담은 파일을 다시 올려 주세요.
+        </p>
+      ) : null}
+      {credentials.length > 0 ? (
+        <div
+          className={`rounded-md px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm ${
+            isDownloaded
+              ? "bg-surface-container-low text-on-surface"
+              : "bg-warning-container/70 text-on-warning-container"
+          }`}
+        >
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <span className="font-title text-label-lg tabular-nums">
+              초기 비밀번호 {credentials.length}개
+              {isDownloaded ? " · 내려받음" : " · 아직 내려받지 않음"}
+            </span>
+            <span className="font-body text-body-sm text-pretty">
+              창을 닫거나 새로고침하거나 로그아웃하면 다시 볼 수 없습니다. 파일로 내려받아 본인에게만 전달해
+              주세요. 처음 로그인할 때 비밀번호를 바꿔야 합니다.
+            </span>
+            {credentials.some((item) => looksDifferentInExcel(item.initial_password)) ? (
+              <span className="font-body text-body-sm text-pretty">
+                엑셀에서 다르게 보이는 비밀번호가 있을 수 있습니다. 메모장으로 열면 발급된 그대로
+                보입니다.
+              </span>
+            ) : null}
+          </div>
+          <Button
+            variant={isDownloaded ? "secondary" : "primary"}
+            size="compact"
+            onClick={onDownload}
+            className="gap-gutter-xs shrink-0"
+          >
+            <Icon name="download" className="text-[18px]" />
+            {isDownloaded ? "다시 내려받기" : "초기 비밀번호 내려받기"}
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function ExcelSections({ onAttendanceImported }: { onAttendanceImported: () => void }) {
   const { open } = useDialog();
-  const { year: activeYear } = useAcademicYear();
+  const { year } = useAcademicYear();
 
-  const [targetYear, setTargetYear] = useState<number>(activeYear);
-  const [studentFile, setStudentFile] = useState<File | null>(null);
-  const [teacherFile, setTeacherFile] = useState<File | null>(null);
-  const [submissionModalOpen, setSubmissionModalOpen] = useState(false);
-  const [gradeModalOpen, setGradeModalOpen] = useState(false);
-  const [attendanceModalOpen, setAttendanceModalOpen] = useState(false);
-
-  const [lastResult, setLastResult] = useState<ImportSummary | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [openImport, setOpenImport] = useState<Exclude<RecordImport, "volunteer"> | null>(null);
+  const [files, setFiles] = useState<Record<RosterKind, File | null>>({
+    student: null,
+    teacher: null,
+  });
+  const [results, setResults] = useRosterResults();
+  const [uploading, setUploading] = useState<RosterKind | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function uploadStudents() {
-    if (!studentFile || isUploading) return;
-    setIsUploading(true);
+  const closeImport = () => setOpenImport(null);
+
+  function selectFile(kind: RosterKind, selected: File | null) {
+    const problem = selected ? checkXlsxFile(selected) : null;
+    setError(problem);
+    setFiles((prev) => ({ ...prev, [kind]: problem ? null : selected }));
+  }
+
+  async function uploadRoster(kind: RosterKind) {
+    const file = files[kind];
+    if (!file || uploading) return;
+    setUploading(kind);
     setError(null);
-    setLastResult(null);
     try {
-      const res = (await adminApi.batchImportStudents(studentFile, targetYear)) as Record<
-        string,
-        unknown
-      >;
-      const rawCreds = Array.isArray(res.issued_credentials)
-        ? (res.issued_credentials as IssuedCredential[])
-        : undefined;
-      setLastResult({
-        kind: "학생 명단",
-        total_rows: Number(res.total_rows ?? 0),
-        created_count: Number(res.created_count ?? 0),
-        failed_count: Number(res.failed_count ?? 0),
-        academic_records_created: Number(res.academic_records_created ?? 0),
-        issued_credentials: rawCreds && rawCreds.length > 0 ? rawCreds : undefined,
-      });
-      setStudentFile(null);
+      const counts =
+        kind === "student"
+          ? await adminApi.batchImportStudents(file, year)
+          : await adminApi.batchImportTeachers(file);
+      setResults((prev) => [
+        {
+          id: Date.now(),
+          kind,
+          title: kind === "student" ? `${year}학년도 학생 명단` : rosterLabels.teacher,
+          counts,
+          credentials: counts.issued_credentials ?? [],
+          isDownloaded: false,
+        },
+        ...prev,
+      ]);
+      setFiles((prev) => ({ ...prev, [kind]: null }));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "학생 명단 업로드에 실패했습니다.");
+      setError(
+        `${rosterLabels[kind]}: ${err instanceof ApiError ? err.message : "등록하지 못했습니다. 잠시 후 다시 시도해 주세요."}`,
+      );
     } finally {
-      setIsUploading(false);
+      setUploading(null);
     }
   }
 
-  async function uploadTeachers() {
-    if (!teacherFile || isUploading) return;
-    setIsUploading(true);
-    setError(null);
-    setLastResult(null);
-    try {
-      const res = (await adminApi.batchImportTeachers(teacherFile)) as Record<string, unknown>;
-      const rawCreds = Array.isArray(res.issued_credentials)
-        ? (res.issued_credentials as IssuedCredential[])
-        : undefined;
-      setLastResult({
-        kind: "교사 명단",
-        total_rows: Number(res.total_rows ?? 0),
-        created_count: Number(res.created_count ?? 0),
-        failed_count: Number(res.failed_count ?? 0),
-        issued_credentials: rawCreds && rawCreds.length > 0 ? rawCreds : undefined,
-      });
-      setTeacherFile(null);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "교사 명단 업로드에 실패했습니다.");
-    } finally {
-      setIsUploading(false);
-    }
+  function rosterPicker(kind: RosterKind) {
+    return (
+      <div className="mt-auto flex flex-col gap-gutter-sm">
+        <FilePicker
+          id={`${kind}-xlsx`}
+          accept=".xlsx"
+          file={files[kind]}
+          onChange={(selected) => selectFile(kind, selected)}
+          disabled={uploading !== null}
+          surface="lowest"
+          placeholder={`${rosterLabels[kind]} 선택`}
+          hint=".xlsx · 최대 2MB"
+        />
+        <Button
+          variant="primary"
+          size="compact"
+          disabled={!files[kind] || uploading !== null}
+          onClick={() => void uploadRoster(kind)}
+        >
+          {uploading === kind
+            ? "등록하는 중..."
+            : kind === "student"
+              ? `${year}학년도 학생 명단 등록`
+              : "교사 명단 등록"}
+        </Button>
+      </div>
+    );
   }
 
   return (
     <>
-      <div className="lg:col-span-2 flex flex-col gap-gutter-md">
-        <Card aria-label="성적·출결·봉사·실적 Excel 일괄 등록" className="gap-gutter-md">
-          <CardHeader title="성적 · 출결 · 봉사 · 실적 일괄 등록" />
+      <div className="lg:col-span-2 min-w-0 flex flex-col gap-gutter-md">
+        <Card aria-label="성적 · 출결 · 봉사 · 실적" className="gap-gutter-md">
+          <CardHeader title="성적 · 출결 · 봉사 · 실적" />
           <div className="grid sm:grid-cols-2 gap-gutter-sm">
-            <button
-              type="button"
-              onClick={() => setGradeModalOpen(true)}
-              className="text-left rounded-md bg-surface-container-low hover:bg-surface-container p-gutter-md flex flex-col gap-gutter-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <div className="flex items-center gap-gutter-xs">
-                <Icon name="grading" className="text-[20px] text-primary" />
-                <span className="font-title text-title-md text-on-surface">성적 종합일람표</span>
-              </div>
-              <span className="font-body text-body-sm text-on-surface-variant">
-                학기말 성적 종합일람표(.xlsx)를 올려 과목·채점 기준을 선택해 반영합니다.
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setAttendanceModalOpen(true)}
-              className="text-left rounded-md bg-surface-container-low hover:bg-surface-container p-gutter-md flex flex-col gap-gutter-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <div className="flex items-center gap-gutter-xs">
-                <Icon name="event_available" className="text-[20px] text-primary" />
-                <span className="font-title text-title-md text-on-surface">출결상황</span>
-              </div>
-              <span className="font-body text-body-sm text-on-surface-variant">
-                학교생활기록부 출결상황(.xlsx)을 저장하고 인증제 점수에 연동합니다.
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => open("volunteer-import")}
-              className="text-left rounded-md bg-surface-container-low hover:bg-surface-container p-gutter-md flex flex-col gap-gutter-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <div className="flex items-center gap-gutter-xs">
-                <Icon name="volunteer_activism" className="text-[20px] text-primary" />
-                <span className="font-title text-title-md text-on-surface">봉사활동상황</span>
-              </div>
-              <span className="font-body text-body-sm text-on-surface-variant">
-                1365 표준 양식 및 학교생활기록부 봉사활동상황(.xlsx)을 자동 인식합니다.
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSubmissionModalOpen(true)}
-              className="text-left rounded-md bg-surface-container-low hover:bg-surface-container p-gutter-md flex flex-col gap-gutter-xs transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <div className="flex items-center gap-gutter-xs">
-                <Icon name="upload_file" className="text-[20px] text-primary" />
-                <span className="font-title text-title-md text-on-surface">실적 점수 일괄 업로드</span>
-              </div>
-              <span className="font-body text-body-sm text-on-surface-variant">
-                평가 항목을 선택해 학생별 점수를 엑셀 파일로 한 번에 등록합니다.
-              </span>
-            </button>
+            {recordImports.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-haspopup="dialog"
+                onClick={() =>
+                  item.id === "volunteer" ? open("volunteer-import") : setOpenImport(item.id)
+                }
+                className="group min-w-0 text-left rounded-md border border-outline-variant/60 bg-surface-container-lowest hover:border-primary hover:bg-primary-soft/40 p-gutter-md flex items-start gap-gutter-sm transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <Icon name={item.icon} className="text-[20px] text-primary shrink-0 mt-0.5" />
+                <span className="flex-1 min-w-0 flex flex-col gap-gutter-xs">
+                  <span className="font-title text-title-md text-on-surface">{item.title}</span>
+                  <span className="font-body text-body-sm text-on-surface-variant">
+                    {item.description}
+                  </span>
+                  <span className="font-body text-body-sm text-on-surface">
+                    필요한 파일: {item.file} (.xlsx)
+                  </span>
+                </span>
+                <Icon
+                  name="chevron_right"
+                  className="text-[20px] text-on-surface-variant group-hover:text-primary shrink-0 mt-0.5"
+                />
+              </button>
+            ))}
           </div>
         </Card>
 
-        <Card aria-label="명단 Excel 일괄 등록" className="gap-gutter-md">
-          <CardHeader title="학생 · 교사 명단 일괄 등록" />
+        <Card aria-label="학생 · 교사 명단" className="gap-gutter-md">
+          <CardHeader title="학생 · 교사 명단" />
 
-          {error ? (
-            <div
-              role="alert"
-              className="rounded-md bg-error-container px-gutter-md py-gutter-sm text-error font-body text-body-sm"
-            >
-              {error}
-            </div>
-          ) : null}
+          {error ? <ErrorNotice>{error}</ErrorNotice> : null}
 
-          {lastResult ? (
-            <div
-              role="status"
-              className="rounded-md bg-success-container/50 px-gutter-md py-gutter-sm flex flex-wrap items-center gap-gutter-xs font-body text-body-sm tabular-nums"
-            >
-              <strong>{lastResult.kind} 등록 완료:</strong>
-              <Badge tone="pending">전체 {lastResult.total_rows}</Badge>
-              <Badge tone="success">성공 {lastResult.created_count}</Badge>
-              <Badge tone={lastResult.failed_count > 0 ? "error" : "pending"}>
-                실패 {lastResult.failed_count}
-              </Badge>
-              {lastResult.academic_records_created !== undefined ? (
-                <Badge tone="info">학적 생성 {lastResult.academic_records_created}</Badge>
-              ) : null}
-            </div>
-          ) : null}
+          {results.map((result) => (
+            <RosterResultCard
+              key={result.id}
+              result={result}
+              onDownload={() => {
+                downloadCredentials(result);
+                setResults((prev) =>
+                  prev.map((item) =>
+                    item.id === result.id ? { ...item, isDownloaded: true } : item,
+                  ),
+                );
+              }}
+              onDismiss={() =>
+                setResults((prev) => prev.filter((item) => item.id !== result.id))
+              }
+            />
+          ))}
 
-          {lastResult?.issued_credentials && lastResult.issued_credentials.length > 0 ? (
-            <div
-              role="alert"
-              className="rounded-md bg-warning-container/70 text-on-warning-container px-gutter-md py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-sm"
-            >
-              <div className="flex items-start gap-gutter-sm min-w-0">
-                <Icon name="warning" className="text-[18px] shrink-0 mt-0.5" />
-                <div className="flex flex-col gap-0.5 min-w-0">
-                  <span className="font-title text-label-lg tabular-nums">
-                    초기 비밀번호 {lastResult.issued_credentials.length}건 발급 완료
-                  </span>
-                  <span className="font-body text-body-sm text-pretty">
-                    페이지를 벗어나면 초기 비밀번호는 다시 조회할 수 없습니다. 지금 CSV를 내려받아
-                    안전하게 배포해 주세요. (첫 로그인 시 비밀번호 변경 필수)
-                  </span>
-                </div>
-              </div>
-              <Button
-                type="button"
-                variant="primary"
-                size="compact"
-                onClick={() =>
-                  downloadCredentialsCsv(lastResult.kind, lastResult.issued_credentials ?? [])
-                }
-                className="gap-gutter-xs shrink-0"
-              >
-                <Icon name="download" className="text-[18px]" />
-                초기 비밀번호 CSV 다운로드
-              </Button>
-            </div>
-          ) : null}
-
-          <div className="grid md:grid-cols-2 gap-gutter-md">
-            <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
-              <span className="font-title text-title-md text-on-surface">
-                신입생 · 학생 명단 일괄 등록
-              </span>
-              <span className="font-body text-body-sm text-on-surface-variant">
-                <strong>NEIS 포트폴리오 업로드 양식(.xlsx)</strong>을 아이디·이메일 없이 그대로
-                올리면 사전 등록되어 <code className="font-mono">/signup</code>에서 이메일로 계정을
-                활성화할 수 있습니다. 불필요한 개인정보 열은 자동 제외되고 동명이인 번호{" "}
-                <code className="font-mono">(1)</code>는 자동 정리됩니다.
-              </span>
-              <label className="flex flex-col gap-1 font-label text-label-sm text-on-surface">
-                대상 학년도
-                <input
-                  type="number"
-                  value={targetYear}
-                  onChange={(e) => setTargetYear(Number(e.target.value))}
-                  className="min-h-9 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest tabular-nums"
-                />
-              </label>
-              <FilePicker
-                id="student-xlsx"
-                accept=".xlsx"
-                file={studentFile}
-                onChange={setStudentFile}
-                surface="lowest"
-                placeholder="학생 명단(.xlsx) 선택"
-                hint="최대 2MB"
-              />
-              <Button
-                variant="primary"
-                size="compact"
-                disabled={!studentFile || isUploading}
-                onClick={() => void uploadStudents()}
-              >
-                학생 XLSX 업로드
-              </Button>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
+            <div className="min-w-0 rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
+              <h3 className="font-title text-title-md text-on-surface">학생 명단</h3>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                나이스에서 받은 학생 명단 파일을 그대로 올리거나 학생 명단 양식을 채워 올리세요.
+                이메일이 없는 학생은 명단에만 등록되며, 본인이 회원가입 화면에서 계정을 만듭니다.
+              </p>
+              <p className="font-body text-body-sm text-on-surface">
+                화면 위에서 고른 <strong className="tabular-nums">{year}학년도</strong> 명단에
+                등록합니다.
+              </p>
+              {rosterPicker("student")}
             </div>
 
-            <div className="rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
-              <span className="font-title text-title-md text-on-surface">교사 명단 일괄 등록</span>
-              <span className="font-body text-body-sm text-on-surface-variant">
-                아이디 · 이름 · 이메일 열이 포함된 .xlsx 파일 (최대 2MB)
-              </span>
-              <div className="mt-auto flex flex-col gap-gutter-sm">
-                <FilePicker
-                  id="teacher-xlsx"
-                  accept=".xlsx"
-                  file={teacherFile}
-                  onChange={setTeacherFile}
-                  surface="lowest"
-                  placeholder="교사 명단(.xlsx) 선택"
-                  hint="최대 2MB"
-                />
-                <Button
-                  variant="primary"
-                  size="compact"
-                  disabled={!teacherFile || isUploading}
-                  onClick={() => void uploadTeachers()}
-                >
-                  교사 XLSX 업로드
-                </Button>
-              </div>
+            <div className="min-w-0 rounded-md bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm">
+              <h3 className="font-title text-title-md text-on-surface">교사 명단</h3>
+              <p className="font-body text-body-sm text-on-surface-variant">
+                교사 명단 양식에 이메일과 이름을 채워 올리세요. 아이디는 비워 두어도 됩니다.
+              </p>
+              {rosterPicker("teacher")}
             </div>
           </div>
         </Card>
       </div>
 
-      <Card aria-label="양식 다운로드 및 안내" className="gap-gutter-md">
+      <Card aria-label="양식 받기" className="min-w-0 gap-gutter-md">
         <CardHeader title="양식 받기" />
         <ul className="divide-y divide-outline-variant/30">
           {templates.map(({ name, file, headers, fields }) => (
-            <li
-              key={name}
-              className="py-gutter-xs flex items-center justify-between gap-gutter-sm"
-            >
+            <li key={name} className="py-gutter-xs flex items-center justify-between gap-gutter-sm">
               <div className="flex flex-col min-w-0">
                 <span className="font-body text-body-md text-on-surface">{name}</span>
                 <span className="font-label text-label-sm text-on-surface-variant">{fields}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => downloadCsvTemplate(file, headers)}
-                className="px-gutter-sm py-1 rounded-md text-primary hover:bg-primary-soft font-label text-label-md shrink-0 whitespace-nowrap"
+              <Button
+                variant="text"
+                size="compact"
+                aria-label={`${name} 받기`}
+                onClick={() => downloadCsv(file, [headers])}
+                className="shrink-0"
               >
                 받기
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
-        <div
-          role="note"
-          className="rounded-md bg-surface-container-low px-gutter-md py-gutter-sm flex items-start gap-gutter-xs"
-        >
-          <Icon name="info" className="text-[18px] text-primary shrink-0 mt-0.5" />
-          <p className="font-body text-body-sm text-on-surface-variant leading-relaxed">
-            학교생활기록부(봉사·출결) 및 학기말 성적 종합일람표는 별도 편집 없이 원본{" "}
-            <code className="font-mono">.xlsx</code> 그대로 올리면 자동 인식됩니다.
-          </p>
-        </div>
+        <p className="font-body text-body-sm text-on-surface-variant">
+          양식은 .csv 파일입니다. 엑셀에서 열어 첫 줄은 그대로 두고 내용을 채운 뒤, 다른 이름으로
+          저장에서 <strong>.xlsx</strong>를 골라 저장해 올리세요.
+        </p>
       </Card>
 
-      {submissionModalOpen ? (
-        <SubmissionExcelImportDialog onClose={() => setSubmissionModalOpen(false)} />
-      ) : null}
-      {gradeModalOpen ? (
-        <NeisGradeImportDialog onClose={() => setGradeModalOpen(false)} />
-      ) : null}
-      {attendanceModalOpen ? (
-        <NeisAttendanceImportDialog onClose={() => setAttendanceModalOpen(false)} />
+      {openImport === "submission" ? <SubmissionExcelImportDialog onClose={closeImport} /> : null}
+      {openImport === "grade" ? <NeisGradeImportDialog onClose={closeImport} /> : null}
+      {openImport === "attendance" ? (
+        <NeisAttendanceImportDialog onClose={closeImport} onImported={onAttendanceImported} />
       ) : null}
     </>
   );
