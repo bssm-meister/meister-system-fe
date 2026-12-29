@@ -24,6 +24,26 @@ export default function GlobalError({ retry }: { error: unknown; retry: () => vo
           <p style={{ margin: "0 0 24px" }}>잠시 후 다시 시도해 주세요.</p>
           <button
             type="button"
+            // 화면 전체가 실패한 상태라 라우터 대신 새로 불러온다.
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+            onClick={() => window.location.assign("/")}
+            style={{
+              minHeight: 44,
+              marginRight: 8,
+              padding: "0 24px",
+              border: "1px solid #c5c6d0",
+              borderRadius: 12,
+              font: "inherit",
+              fontWeight: 600,
+              color: "inherit",
+              background: "#fff",
+              cursor: "pointer",
+            }}
+          >
+            처음 화면으로
+          </button>
+          <button
+            type="button"
             onClick={() => retry()}
             style={{
               minHeight: 44,

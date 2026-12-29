@@ -1,31 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Suspense } from "react";
 import { buttonClass } from "@/components/ui/button";
-import { findRole, roles, type Role } from "@/lib/roles";
+import { roleHomePath, useAuth } from "@/lib/api/auth-store";
 
-function HomeLinkView({ role }: { role?: Role }) {
+/** 로그인했으면 자기 대시보드로, 아니면 처음 화면으로 보낸다. */
+export function HomeLink() {
+  const { user } = useAuth();
   return (
     <Link
-      href={role ? roles[role].home : "/"}
+      href={user ? roleHomePath(user.role) : "/"}
       className={buttonClass({ size: "cta", className: "px-gutter-xl" })}
     >
-      {role ? "대시보드로 돌아가기" : "처음 화면으로"}
+      {user ? "대시보드로 돌아가기" : "처음 화면으로"}
     </Link>
-  );
-}
-
-function CurrentHomeLink() {
-  return <HomeLinkView role={findRole(usePathname())} />;
-}
-
-/** 주소에서 역할을 알 수 있으면 그 역할의 대시보드로, 아니면 처음 화면으로 보낸다. */
-export function HomeLink() {
-  return (
-    <Suspense fallback={<HomeLinkView />}>
-      <CurrentHomeLink />
-    </Suspense>
   );
 }
