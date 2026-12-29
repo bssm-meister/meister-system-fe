@@ -72,7 +72,7 @@ export function Landing() {
   const ready = !isLoading && !user;
 
   return (
-    <div className="min-h-svh bg-surface-container-low text-on-surface">
+    <div className="isolate min-h-svh bg-surface-container-low text-on-surface">
       {ready ? null : (
         <p role="status" className="sr-only">
           불러오는 중입니다…
@@ -138,7 +138,7 @@ export function Landing() {
         </header>
 
         <main>
-          <section className="relative isolate flex flex-col h-svh min-h-[600px] pt-18 overflow-hidden">
+          <section className="flex flex-col h-svh min-h-[600px] pt-18">
             {ready ? (
               <LogoParticles
                 stageRef={stageRef}

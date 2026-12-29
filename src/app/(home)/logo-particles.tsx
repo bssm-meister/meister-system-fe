@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { LOGO } from "@/lib/logo";
-import { createLogoScene, LOGO_COMPLETE_AT, logoReveal, smooth, type LogoPlacement } from "./logo-scene";
+import { createLogoScene, LOGO_COMPLETE_AT, smooth } from "./logo-scene";
 
 type LogoParticlesProps = {
   /** 메인 화면에서 로고가 크게 놓일 자리 */
@@ -11,11 +11,11 @@ type LogoParticlesProps = {
   headerRef: React.RefObject<HTMLElement | null>;
   /** 상단바에서 로고가 작게 들어갈 자리 */
   slotRef: React.RefObject<HTMLElement | null>;
-  /** 두 자리 사이를 오가는 로고 */
+  /** 상단바로 올라가며 입자를 대신할 로고 이미지 */
   logoRef: React.RefObject<SVGSVGElement | null>;
   /** 로고가 들어오면 오른쪽으로 비켜 주는 서비스 이름 */
   nameRef: React.RefObject<HTMLElement | null>;
-  /** 움직임을 줄인 환경에서는 완성된 로고만 보인다. */
+  /** 움직임을 줄인 환경에서는 처음부터 다 모인 모양을 보인다. */
   reducedMotion: boolean;
 };
 
@@ -23,11 +23,11 @@ type LogoParticlesProps = {
 const TRAVEL = 0.55;
 /** 상단바에서 로고와 이름 사이의 간격 */
 const NAME_GAP = 10;
-/** 장면을 트는 빠르기. 로고가 4초 만에 완성된다. */
+/** 장면을 트는 빠르기. 3초쯤이면 다 모인다. */
 const SPEED = 1.5;
 
 /**
- * 입자 캔버스와, 스크롤에 따라 가운데에서 좌상단으로 옮겨 가는 로고.
+ * 입자가 모여 만든 로고. 스크롤하면 좌상단으로 옮겨 가면서 로고 이미지로 바뀐다.
  * 매 프레임 바뀌는 값이라 React 상태를 거치지 않고 스타일을 바로 고친다.
  */
 export function LogoParticles({
@@ -56,16 +56,14 @@ export function LogoParticles({
     // 가운데 자리는 문서 기준, 상단바 자리는 화면 기준 좌표다.
     let from = { x: 0, y: 0, size: 1 };
     let to = { x: 0, y: 0, size: 1 };
-    let heroHeight = 1;
     let travelDistance = 1;
 
     function measure() {
       if (!canvas || !stage || !slot || !logo) return;
       const stageBox = stage.getBoundingClientRect();
       const slotBox = slot.getBoundingClientRect();
-      heroHeight = canvas.clientHeight;
       const scrollable = document.documentElement.scrollHeight - window.innerHeight;
-      travelDistance = Math.max(1, Math.min(heroHeight * TRAVEL, scrollable * 0.9));
+      travelDistance = Math.max(1, Math.min(window.innerHeight * TRAVEL, scrollable * 0.9));
       from = {
         x: stageBox.left + stageBox.width / 2,
         y: stageBox.top + window.scrollY + stageBox.height / 2,
@@ -84,7 +82,6 @@ export function LogoParticles({
 
     function render() {
       if (!logo || !name || !header) return;
-      const time = timeRef.current;
       const scrollY = Math.max(0, window.scrollY);
       const progress = Math.min(1, scrollY / travelDistance);
       // 움직임을 줄인 환경에서는 날아가지 않고, 큰 로고가 화면을 벗어날 때 상단바에 나타난다.
@@ -95,11 +92,13 @@ export function LogoParticles({
       const x = to.x + (from.x - to.x) * (1 - travel) ** 2;
       const y = mix(reducedMotion ? from.y - scrollY : from.y, to.y);
       const size = to.size + (from.size - to.size) * (1 - travel) ** 1.5;
-      // 입자가 다 모이기 전에 내려가도 상단바에는 완성된 로고가 놓인다.
-      const reveal = Math.max(scene ? logoReveal(time) : 1, smooth((travel - 0.75) / 0.25));
+      // 가운데에서는 입자 모양 그대로 있다가 상단바에 닿기 전에 로고 이미지로 바뀐다.
+      // 둘 다 옅어지는 순간이 없도록 로고가 진해진 다음에 입자를 지운다.
+      const logoAlpha = scene ? smooth((travel - 0.58) / 0.22) : 1;
+      const particleAlpha = 1 - smooth((travel - 0.78) / 0.12);
 
       logo.style.transform = `translate(${x - from.size / 2}px, ${y - from.size / 2}px) scale(${size / from.size})`;
-      logo.style.opacity = String(reveal);
+      logo.style.opacity = String(logoAlpha);
       // 이름은 로고가 없을 때 왼쪽 끝에 있다가, 올라오는 로고에 밀려 오른쪽으로 비켜난다.
       const besideLogo = x + size / 2 + NAME_GAP;
       const alone = to.x - to.size / 2;
@@ -107,10 +106,12 @@ export function LogoParticles({
       name.style.transform = `translateX(${nameX - (to.x + to.size / 2 + NAME_GAP)}px)`;
       header.toggleAttribute("data-docked", travel > 0.97);
 
-      if (scene && scrollY < heroHeight) {
-        const placement: LogoPlacement = { x, y: y + scrollY, scale: size / (LOGO.outer * 2) };
-        scene.draw(time, from, placement, reveal);
-      }
+      scene?.draw(
+        timeRef.current,
+        { x: from.x, y: from.y - scrollY },
+        { x, y, scale: size / (LOGO.outer * 2) },
+        particleAlpha,
+      );
     }
     renderRef.current = render;
 
@@ -143,11 +144,12 @@ export function LogoParticles({
     return () => cancelAnimationFrame(request);
   }, [reducedMotion]);
 
+  // 스크롤과 어긋나 떨리지 않게 화면에 고정한다. 높이는 주소창이 접혀도 변하지 않는 lvh로 둔다.
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 -z-10 w-full h-full"
+      className="pointer-events-none fixed inset-x-0 top-0 -z-10 w-full h-lvh"
     />
   );
 }
