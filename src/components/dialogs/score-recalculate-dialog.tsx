@@ -48,6 +48,7 @@ export default function ScoreRecalculateDialog() {
 
   return (
     <DialogFrame
+      confirmDiscard={false}
       labelledBy="recalc-title"
       describedBy="recalc-desc"
       role="alertdialog"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { cn } from "@/lib/cn";
 import { useRevealAlerts } from "@/lib/hooks/use-reveal-alerts";
 import { Icon } from "@/components/ui/icon";
@@ -13,13 +13,13 @@ type DismissOptions = {
   busy?: boolean;
   /** 바깥을 눌러도 닫히지 않게 한다 */
   requireAction?: boolean;
-  /** 입력한 뒤 Esc를 누르면 닫을지 묻는다 */
+  /** 입력한 뒤 닫으려 하면 버려도 되는지 묻는다 */
   confirmDiscard?: boolean;
 };
 
 /**
- * `<dialog>`를 모달로 열고 Esc·바깥 클릭으로 닫는다.
- * 무언가 입력한 뒤에는 실수로 내용을 잃지 않도록 바깥 클릭을 무시하고 Esc는 한 번 확인한다.
+ * `<dialog>`를 모달로 열고 Esc·바깥 클릭·닫기 버튼으로 닫는다.
+ * 무언가 입력한 뒤에는 실수로 내용을 잃지 않도록 바깥 클릭을 무시하고, 나머지는 한 번 확인한다.
  */
 function useModalDialog({
   onClose,
@@ -28,7 +28,8 @@ function useModalDialog({
   confirmDiscard = true,
 }: DismissOptions) {
   const ref = useRef<HTMLDialogElement>(null);
-  const dirtyRef = useRef(false);
+  /** 값을 바꾼 입력칸. 결과 화면으로 넘어가 사라진 칸은 잃을 내용이 없다. */
+  const changedRef = useRef(new Set<Node>());
   const pressedBackdropRef = useRef(false);
 
   useEffect(() => {
@@ -37,6 +38,27 @@ function useModalDialog({
     if (!dialog.open) dialog.showModal();
     return () => dialog.close();
   }, []);
+
+  const hasUnsavedInput = () =>
+    confirmDiscard && [...changedRef.current].some((field) => field.isConnected);
+
+  useEffect(() => {
+    if (!confirmDiscard) return;
+    const changed = changedRef.current;
+    const warn = (event: BeforeUnloadEvent) => {
+      if ([...changed].some((field) => field.isConnected)) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [confirmDiscard]);
+
+  useRevealAlerts(ref);
+
+  function requestClose() {
+    if (busy) return;
+    if (hasUnsavedInput() && !window.confirm("입력한 내용을 저장하지 않고 닫을까요?")) return;
+    onClose();
+  }
 
   /** 여백도 `<dialog>` 자신이라 target으로는 바깥과 구분되지 않는다. 좌표로 판단한다. */
   const isBackdrop = (event: React.PointerEvent | React.MouseEvent) => {
@@ -50,26 +72,19 @@ function useModalDialog({
     );
   };
 
-  useRevealAlerts(ref);
-
-  return {
+  const dialogProps = {
     ref,
     onCancel: (event: React.SyntheticEvent<HTMLDialogElement>) => {
       // 파일 선택 창을 취소해도 cancel 이벤트가 여기까지 올라온다.
       if (event.target !== event.currentTarget) return;
       event.preventDefault();
-      if (busy) return;
-      if (
-        confirmDiscard &&
-        dirtyRef.current &&
-        !window.confirm("입력한 내용을 저장하지 않고 닫을까요?")
-      ) {
-        return;
-      }
-      onClose();
+      requestClose();
     },
-    onChange: () => {
-      dirtyRef.current = true;
+    onChange: (event: React.FormEvent<HTMLDialogElement>) => {
+      const field = event.target;
+      // 검색어는 저장할 내용이 아니다.
+      if (field instanceof HTMLInputElement && field.type === "search") return;
+      if (field instanceof Node) changedRef.current.add(field);
     },
     onPointerDown: (event: React.PointerEvent<HTMLDialogElement>) => {
       pressedBackdropRef.current = isBackdrop(event);
@@ -78,10 +93,11 @@ function useModalDialog({
       // 글자를 끌어 선택하다 바깥에서 손을 뗀 경우는 닫지 않는다.
       const pressedBackdrop = pressedBackdropRef.current;
       pressedBackdropRef.current = false;
-      if (busy || requireAction || dirtyRef.current) return;
+      if (busy || requireAction || hasUnsavedInput()) return;
       if (pressedBackdrop && isBackdrop(event)) onClose();
     },
   };
+  return { dialogProps, requestClose };
 }
 
 type DialogFrameProps = {
@@ -93,7 +109,7 @@ type DialogFrameProps = {
   busy?: boolean;
   /** `useDialog().open`이 아니라 화면의 상태로 여닫는 다이얼로그에서 닫는 방법 */
   onClose?: () => void;
-  /** 저장할 내용이 없는 창이면 꺼서, 입력한 뒤에도 Esc로 바로 닫히게 한다 */
+  /** 조건만 고르는 창처럼 잃을 내용이 없으면 꺼서 바로 닫히게 한다 */
   confirmDiscard?: boolean;
   /** 머리글과 본문이 가장자리까지 닿아야 하면 끄고 안쪽에서 여백을 준다 */
   padded?: boolean;
@@ -116,13 +132,13 @@ export function DialogFrame({
   const { close, isSubmitting } = useDialog();
   const isBusy = busy || isSubmitting;
   const handleClose = onClose ?? close;
-  const dialogProps = useModalDialog({
+  const { dialogProps, requestClose } = useModalDialog({
     onClose: handleClose,
     busy: isBusy,
     requireAction: role === "alertdialog",
     confirmDiscard,
   });
-  const frame = useMemo(() => ({ onClose: handleClose, busy: isBusy }), [handleClose, isBusy]);
+  const frame = { onClose: requestClose, busy: isBusy };
 
   return (
     <dialog
