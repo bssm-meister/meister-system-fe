@@ -3,8 +3,8 @@ import type { DelegatedPermission } from "@/lib/api";
 import type { AdminAccount } from "@/lib/api/endpoints/admin";
 
 export const DELEGATION_LABELS: Record<DelegatedPermission, string> = {
-  EXCEL_UPLOAD: "실적 Excel 업로드",
-  BATCH_CONFIRM: "2단계 일괄 확정",
+  EXCEL_UPLOAD: "실적 엑셀 등록",
+  BATCH_CONFIRM: "심사 일괄 확정",
   COMMITTEE_DELIBERATE: "인증위원회 심의",
   DEMERIT_ALERT_RECEIVER: "벌점 알림 수신",
 };

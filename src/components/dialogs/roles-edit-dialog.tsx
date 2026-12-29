@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { DELEGATION_LABELS } from "@/app/admin/users/accounts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
@@ -14,93 +15,44 @@ import {
   type DelegatedPermission,
   type TeacherPosition,
 } from "@/lib/api";
-import type { TeacherRoleView } from "@/lib/api/endpoints/admin";
 
-const delegations: Array<{ label: string; code: DelegatedPermission }> = [
-  { label: "실적 Excel 업로드", code: "EXCEL_UPLOAD" },
-  { label: "2단계 일괄 확정", code: "BATCH_CONFIRM" },
-  { label: "인증위원회 심의", code: "COMMITTEE_DELIBERATE" },
-  { label: "벌점 알림 수신", code: "DEMERIT_ALERT_RECEIVER" },
-];
-
+const delegationCodes = Object.keys(DELEGATION_LABELS) as DelegatedPermission[];
 const positions: TeacherPosition[] = ["정담임", "부담임", "일반교사"];
 
 export type RolesEditDialogData = {
-  uuid?: string;
+  uuid: string;
   loginId: string;
   name: string;
   email: string | null;
-  position?: TeacherPosition | null;
-  grade?: number | null;
-  class_no?: number | null;
-  classroom?: string;
-  delegated_permissions?: DelegatedPermission[];
-  delegations?: string[];
-  year?: number | null;
-  onSaved?: (updated: TeacherRoleView) => void;
+  position: TeacherPosition;
+  grade: number | null;
+  class_no: number | null;
+  delegated_permissions: DelegatedPermission[];
+  onSaved?: () => void;
 };
-
-const fallbackData: RolesEditDialogData = {
-  loginId: "",
-  name: "교사",
-  email: null,
-  position: "일반교사",
-  grade: null,
-  class_no: null,
-  delegated_permissions: [],
-};
-
-function parseClassroom(classroom?: string): { grade: string; classNo: string } {
-  const match = classroom?.match(/(\d+)\s*학년\s*(\d+)\s*반/);
-  return { grade: match?.[1] ?? "", classNo: match?.[2] ?? "" };
-}
-
-function initialPermissions(data: RolesEditDialogData): DelegatedPermission[] {
-  if (Array.isArray(data.delegated_permissions)) {
-    return data.delegated_permissions;
-  }
-  const byLabel = new Map(delegations.map((d) => [d.label, d.code]));
-  const result: DelegatedPermission[] = [];
-  for (const item of data.delegations ?? []) {
-    const matched =
-      byLabel.get(item) ?? (delegations.find((d) => d.code === item)?.code as DelegatedPermission | undefined);
-    if (matched && !result.includes(matched)) result.push(matched);
-  }
-  return result;
-}
 
 export default function RolesEditDialog() {
-  const data = useDialogData<RolesEditDialogData>(fallbackData);
+  const data = useDialogData<RolesEditDialogData>({
+    uuid: "",
+    loginId: "",
+    name: "",
+    email: null,
+    position: "일반교사",
+    grade: null,
+    class_no: null,
+    delegated_permissions: [],
+  });
   const { close } = useDialog();
-  const { year: activeYear } = useAcademicYear();
+  const { year } = useAcademicYear();
 
-  const parsedClass = parseClassroom(data.classroom);
-  const initialPosition: TeacherPosition =
-    data.position && positions.includes(data.position) ? data.position : "일반교사";
-
-  const [position, setPosition] = useState<TeacherPosition>(initialPosition);
-  const [grade, setGrade] = useState<string>(
-    initialPosition === "일반교사"
-      ? ""
-      : data.grade != null
-        ? String(data.grade)
-        : parsedClass.grade,
-  );
-  const [classNo, setClassNo] = useState<string>(
-    initialPosition === "일반교사"
-      ? ""
-      : data.class_no != null
-        ? String(data.class_no)
-        : parsedClass.classNo,
-  );
-  const [selectedPermissions, setSelectedPermissions] = useState<DelegatedPermission[]>(() =>
-    initialPermissions(data),
-  );
+  const [position, setPosition] = useState<TeacherPosition>(data.position);
+  const [grade, setGrade] = useState(data.grade === null ? "" : String(data.grade));
+  const [classNo, setClassNo] = useState(data.class_no === null ? "" : String(data.class_no));
+  const [selectedPermissions, setSelectedPermissions] = useState(data.delegated_permissions);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isRegularTeacher = position === "일반교사";
-  const targetYear = data.year ?? activeYear;
 
   function handlePositionChange(index: number) {
     const next = positions[index] ?? "일반교사";
@@ -123,11 +75,6 @@ export default function RolesEditDialog() {
     if (isSaving) return;
     setError(null);
 
-    if (!data.uuid) {
-      setError("대상 교사 UUID 정보가 없습니다. 목록을 새로고침한 뒤 다시 시도해 주세요.");
-      return;
-    }
-
     let gradeNum: number | null = null;
     let classNum: number | null = null;
 
@@ -135,31 +82,31 @@ export default function RolesEditDialog() {
       gradeNum = Number(grade);
       classNum = Number(classNo);
       if (!Number.isInteger(gradeNum) || gradeNum < 1 || gradeNum > 3) {
-        setError("정담임/부담임은 학년(1~3)을 입력해야 합니다.");
+        setError("담임을 맡은 학년을 1~3으로 입력해 주세요.");
         return;
       }
       if (!Number.isInteger(classNum) || classNum < 1 || classNum > 127) {
-        setError("정담임/부담임은 반(1~127)을 입력해야 합니다.");
+        setError("담임을 맡은 반을 숫자로 입력해 주세요.");
         return;
       }
     }
 
     setIsSaving(true);
     try {
-      const updated = await adminApi.updateTeacherRole(data.uuid, {
-        year: targetYear,
+      await adminApi.updateTeacherRole(data.uuid, {
+        year,
         position,
         grade: isRegularTeacher ? null : gradeNum,
         class_no: isRegularTeacher ? null : classNum,
         delegated_permissions: selectedPermissions,
       });
-      data.onSaved?.(updated);
+      data.onSaved?.();
       close();
     } catch (err) {
       setError(
         err instanceof ApiError
           ? err.message
-          : "직책 및 위임 권한 저장 중 오류가 발생했습니다.",
+          : "직책과 권한을 저장하지 못했습니다.",
       );
     } finally {
       setIsSaving(false);
@@ -170,13 +117,14 @@ export default function RolesEditDialog() {
     <DialogFrame
       labelledBy="teacher-role-title"
       describedBy="teacher-role-desc"
+      busy={isSaving}
       className="max-w-[560px]"
     >
       <DialogHeader
         titleId="teacher-role-title"
-        title="직책 · 위임 권한"
+        title="직책과 맡은 권한"
         descriptionId="teacher-role-desc"
-        description={`${targetYear}학년도 기준 교사의 담임 직책과 위임 권한을 설정합니다`}
+        description={`${year}학년도의 담임 직책과 권한으로 저장합니다`}
       />
       <form
         aria-busy={isSaving}
@@ -218,60 +166,60 @@ export default function RolesEditDialog() {
             items={positions.map((label) => ({ label }))}
             onChange={handlePositionChange}
           />
-          <div className="grid grid-cols-2 gap-gutter-md">
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="role-grade" className="font-label text-label-md text-on-surface">
-                학년
-              </label>
-              <input
-                id="role-grade"
-                name="grade"
-                type="number"
-                min={1}
-                max={3}
-                disabled={isRegularTeacher}
-                value={grade}
-                onChange={(e) => setGrade(e.target.value)}
-                placeholder={isRegularTeacher ? "지정 불가" : "1~3"}
-                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-surface-container disabled:text-on-surface-variant disabled:cursor-not-allowed"
-              />
+          {isRegularTeacher ? null : (
+            <div className="grid grid-cols-2 gap-gutter-md">
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="role-grade" className="font-label text-label-md text-on-surface">
+                  학년
+                </label>
+                <input
+                  id="role-grade"
+                  name="grade"
+                  type="number"
+                  min={1}
+                  max={3}
+                  required
+                  value={grade}
+                  onChange={(e) => setGrade(e.target.value)}
+                  placeholder="1~3"
+                  className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="role-class" className="font-label text-label-md text-on-surface">
+                  반
+                </label>
+                <input
+                  id="role-class"
+                  name="class_no"
+                  type="number"
+                  min={1}
+                  max={127}
+                  required
+                  value={classNo}
+                  onChange={(e) => setClassNo(e.target.value)}
+                  className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                />
+              </div>
             </div>
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="role-class" className="font-label text-label-md text-on-surface">
-                반
-              </label>
-              <input
-                id="role-class"
-                name="class_no"
-                type="number"
-                min={1}
-                max={127}
-                disabled={isRegularTeacher}
-                value={classNo}
-                onChange={(e) => setClassNo(e.target.value)}
-                placeholder={isRegularTeacher ? "지정 불가" : "1~127"}
-                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:bg-surface-container disabled:text-on-surface-variant disabled:cursor-not-allowed"
-              />
-            </div>
-          </div>
+          )}
           <fieldset className="flex flex-col gap-gutter-xs">
-            <legend className="font-label text-label-md text-on-surface mb-1">위임 권한</legend>
+            <legend className="font-label text-label-md text-on-surface mb-1">맡은 권한</legend>
             <div className="divide-y divide-outline-variant/40 border-t border-outline-variant/40">
-              {delegations.map(({ label, code }) => (
+              {delegationCodes.map((code) => (
                 <label
                   key={code}
-                  className="px-gutter-md py-gutter-sm flex items-center justify-between gap-gutter-md cursor-pointer"
+                  className="min-h-11 px-gutter-md py-gutter-sm flex items-center gap-gutter-sm cursor-pointer"
                 >
-                  <div className="flex items-center gap-gutter-sm">
-                    <input
-                      type="checkbox"
-                      checked={selectedPermissions.includes(code)}
-                      onChange={() => togglePermission(code)}
-                      className="rounded border-outline-variant text-primary focus:ring-primary"
-                    />
-                    <span className="font-body text-body-md text-on-surface">{label}</span>
-                  </div>
-                  <span className="font-mono text-mono-sm text-on-surface-variant">{code}</span>
+                  <input
+                    type="checkbox"
+                    checked={selectedPermissions.includes(code)}
+                    onChange={() => togglePermission(code)}
+                    className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                  />
+                  <span className="font-body text-body-md text-on-surface">
+                    {DELEGATION_LABELS[code]}
+                  </span>
                 </label>
               ))}
             </div>

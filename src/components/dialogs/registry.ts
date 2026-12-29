@@ -19,7 +19,6 @@ export const dialogRegistry = {
   "evidence-submit": dynamic(() => import("./evidence-submit-dialog")),
   "grade-bands": dynamic(() => import("./grade-bands-dialog")),
   "graduate-cleanup": dynamic(() => import("./graduate-cleanup-dialog")),
-  "invite-code": dynamic(() => import("./invite-code-dialog")),
   "item-edit": dynamic(() => import("./item-edit-dialog")),
   "monthly-close": dynamic(() => import("./monthly-close-dialog")),
   "more-menu": dynamic(() => import("./more-menu-dialog")),
