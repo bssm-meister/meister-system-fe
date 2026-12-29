@@ -52,3 +52,11 @@ export function signedInPath(
 ): string {
   return user.must_change_password ? "/change-password" : resolveAfterLogin(user.role, next);
 }
+
+/** 이미 로그인된 사용자가 이동할 목적지. 비밀번호 변경 필수 계정은 /change-password로 보낸다. */
+export function resolveAuthenticatedDestination(
+  user: { role: AuthRole; must_change_password?: boolean },
+  next?: string | null,
+): string {
+  return signedInPath(user, next ?? null);
+}

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Button, buttonClass } from "@/components/ui/button";
 import { roleHomePath, useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
+import { resolveAuthenticatedDestination } from "@/lib/login-redirect";
 
 const documents = [
   { href: "/help", label: "도움말" },
@@ -40,6 +41,8 @@ function AccountButton() {
 
 export function PublicNav() {
   const pathname = usePathname();
+  const { user, isLoading } = useAuth();
+  const homeDestination = !isLoading && user ? resolveAuthenticatedDestination(user) : null;
 
   return (
     <nav aria-label="공개 메뉴" className="flex items-center gap-gutter-lg">
@@ -65,10 +68,15 @@ export function PublicNav() {
 
 export function PublicFooterNav() {
   const pathname = usePathname();
+  const { user, isLoading } = useAuth();
+  const homeDestination = !isLoading && user ? resolveAuthenticatedDestination(user) : null;
+  const tailLink = homeDestination
+    ? { href: homeDestination, label: "홈으로" }
+    : { href: "/login", label: "로그인" };
 
   return (
     <nav aria-label="하단 메뉴" className="flex flex-wrap items-center gap-x-gutter-md">
-      {[...documents, { href: "/", label: "처음 화면" }].map(({ href, label }) => (
+      {[...documents, homeDestination ? tailLink : { href: "/", label: "처음 화면" }].map(({ href, label }) => (
         <Link
           key={href}
           href={href}

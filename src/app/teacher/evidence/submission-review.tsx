@@ -2,6 +2,11 @@
 
 import { useId, useRef, useState } from "react";
 import {
+  getFixedScoreValue,
+  getLookupTableOptions,
+  toScoringTypeCode,
+} from "@/app/admin/criteria/areas";
+import {
   formatKstDate,
   formatScore,
   submissionStatusText,
@@ -28,7 +33,7 @@ import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { notifyDataChanged } from "@/lib/data-events";
 import { Field, fieldClass, FormError } from "../form-parts";
 import { SubmissionAttachments } from "./submission-attachments";
-import { checkScore, SCORE_LIMIT, type useMaxScores } from "./scores";
+import { checkScore, SCORE_LIMIT, type CriteriaItemScoreMeta, type useMaxScores } from "./scores";
 import {
   isAppeal,
   isPending,
@@ -44,6 +49,29 @@ const decisions = [
 ] as const;
 
 type Decision = (typeof decisions)[number]["value"];
+
+type DetailWithScoring = SubmissionDetailView & {
+  scoring_type?: number | string | null;
+  rule_config?: Record<string, unknown> | null;
+  achieved_value?: string | null;
+};
+
+function resolveItemMeta(
+  detail: SubmissionDetailView | null,
+  maxScores: ReturnType<typeof useMaxScores>,
+): CriteriaItemScoreMeta | null {
+  if (!detail) return null;
+  const fallback = maxScores.ofItemMeta(detail.item_id);
+  const ext = detail as DetailWithScoring;
+  const scoringType =
+    ext.scoring_type !== undefined && ext.scoring_type !== null
+      ? toScoringTypeCode(ext.scoring_type)
+      : (fallback?.scoringType ?? null);
+  const ruleConfig = ext.rule_config ?? fallback?.ruleConfig ?? null;
+  const maxScore = fallback?.maxScore ?? maxScores.ofItem(detail.item_id);
+  if (scoringType === null) return null;
+  return { maxScore, scoringType, ruleConfig };
+}
 
 /** 아직 저장하지 않은 심사 내용. 다른 증빙을 보고 와도 남도록 여는 화면이 갖고 있는다. */
 export type ReviewDraft = {
@@ -98,7 +126,8 @@ export function SubmissionReview({
   const statusCode = detail?.status_code ?? submission.status_code;
   const status = detail?.status ?? submission.status;
   const score = detail ? detail.granted_score : submission.granted_score;
-  const maxScore = detail ? maxScores.ofItem(detail.item_id) : null;
+  const itemMeta = resolveItemMeta(detail, maxScores);
+  const maxScore = itemMeta?.maxScore ?? (detail ? maxScores.ofItem(detail.item_id) : null);
   const appeal = detail && isAppeal(statusCode) ? latestAppeal(detail) : undefined;
 
   function openAppeal() {
@@ -158,6 +187,7 @@ export function SubmissionReview({
           submission={submission}
           detail={detail}
           maxScore={maxScore}
+          itemMeta={itemMeta}
           draft={draft}
           onDraftChange={onDraftChange}
           onBusyChange={onBusyChange}
@@ -177,6 +207,7 @@ export function SubmissionReview({
           submission={submission}
           detail={detail}
           maxScore={maxScore}
+          itemMeta={itemMeta}
           onBusyChange={onBusyChange}
           onDone={onDone}
           onConflict={(message) => {
@@ -202,6 +233,7 @@ function ApprovedRecordActions({
   submission,
   detail,
   maxScore,
+  itemMeta,
   onBusyChange,
   onDone,
   onConflict,
@@ -209,6 +241,7 @@ function ApprovedRecordActions({
   submission: SubmissionItem;
   detail: SubmissionDetailView;
   maxScore: number | null;
+  itemMeta: CriteriaItemScoreMeta | null;
   onBusyChange?: (busy: boolean) => void;
   onDone: (message: string, stays?: boolean) => void;
   onConflict: (message: string) => void;
@@ -222,8 +255,16 @@ function ApprovedRecordActions({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isFixedItem = itemMeta?.scoringType === 1;
+  const fixedScore = isFixedItem ? getFixedScoreValue(itemMeta?.ruleConfig, maxScore) : null;
+  const fixedScoreStr = fixedScore !== null ? String(fixedScore) : "";
+  const lookupOptions =
+    itemMeta?.scoringType === 3 ? getLookupTableOptions(itemMeta?.ruleConfig) : [];
+  const isLookupDropdown = itemMeta?.scoringType === 3 && lookupOptions.length > 0;
+  const effectiveScore = isFixedItem && fixedScoreStr ? fixedScoreStr : score;
+
   const target = `${submission.student_name} 학생의 ‘${submissionTitle(submission)}’`;
-  const scoreProblem = checkScore(score, maxScore);
+  const scoreProblem = checkScore(effectiveScore, maxScore);
 
   async function handleSaveScore(event: React.FormEvent) {
     event.preventDefault();
@@ -241,7 +282,7 @@ function ApprovedRecordActions({
     onBusyChange?.(true);
     setError(null);
     try {
-      const value = parseNormalizedNumber(score);
+      const value = parseNormalizedNumber(effectiveScore);
       await submissionsApi.updateScore(detail.submission_id, {
         score: value,
         reason: trimmed,
@@ -303,22 +344,53 @@ function ApprovedRecordActions({
           <fieldset disabled={busy} className="contents">
             <Field
               label={
-                maxScore === null ? "새 인정 점수 (필수)" : `새 인정 점수 (필수, 최대 ${maxScore}점)`
+                isFixedItem
+                  ? "새 인정 점수 (고정 배점)"
+                  : isLookupDropdown
+                    ? "새 인정 점수 (급간 선택)"
+                    : maxScore === null
+                      ? "새 인정 점수 (필수)"
+                      : `새 인정 점수 (필수, 최대 ${maxScore}점)`
               }
               htmlFor={`${id}-edit-score`}
             >
-              <input
-                id={`${id}-edit-score`}
-                type="number"
-                inputMode="decimal"
-                min={0}
-                max={maxScore ?? SCORE_LIMIT}
-                step="0.01"
-                required
-                value={score}
-                onChange={(event) => setScore(event.target.value)}
-                className={fieldClass}
-              />
+              {isFixedItem ? (
+                <input
+                  id={`${id}-edit-score`}
+                  type="number"
+                  disabled
+                  value={effectiveScore}
+                  className={`${fieldClass} disabled:opacity-75`}
+                />
+              ) : isLookupDropdown ? (
+                <select
+                  id={`${id}-edit-score`}
+                  required
+                  value={score}
+                  onChange={(event) => setScore(event.target.value)}
+                  className={fieldClass}
+                >
+                  <option value="">급간·등급 선택</option>
+                  {lookupOptions.map((opt) => (
+                    <option key={opt.value} value={String(opt.score)}>
+                      {opt.displayText}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={`${id}-edit-score`}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={maxScore ?? SCORE_LIMIT}
+                  step="0.01"
+                  required
+                  value={score}
+                  onChange={(event) => setScore(event.target.value)}
+                  className={fieldClass}
+                />
+              )}
             </Field>
             <Field label="정정 사유 (필수)" htmlFor={`${id}-edit-reason`}>
               <textarea
@@ -407,6 +479,7 @@ type DecisionFormProps = {
   submission: SubmissionItem;
   detail: SubmissionDetailView | null;
   maxScore: number | null;
+  itemMeta: CriteriaItemScoreMeta | null;
   draft: ReviewDraft;
   onDraftChange: (patch: Partial<ReviewDraft>) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -418,6 +491,7 @@ function DecisionForm({
   submission,
   detail,
   maxScore,
+  itemMeta,
   draft,
   onDraftChange,
   onBusyChange,
@@ -430,8 +504,23 @@ function DecisionForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const isFixedItem = itemMeta?.scoringType === 1;
+  const fixedScore = isFixedItem ? getFixedScoreValue(itemMeta?.ruleConfig, maxScore) : null;
+  const fixedScoreStr = fixedScore !== null ? String(fixedScore) : "";
+  const lookupOptions =
+    itemMeta?.scoringType === 3 ? getLookupTableOptions(itemMeta?.ruleConfig) : [];
+  const isLookupDropdown = itemMeta?.scoringType === 3 && lookupOptions.length > 0;
+  const achievedValue = (detail as DetailWithScoring | null)?.achieved_value?.trim() || "";
+  const achievedMatch =
+    isLookupDropdown && achievedValue
+      ? lookupOptions.find((opt) => opt.label.toLowerCase() === achievedValue.toLowerCase())
+      : undefined;
+  const effectiveScore = isFixedItem && fixedScoreStr
+    ? fixedScoreStr
+    : score || (achievedMatch ? String(achievedMatch.score) : "");
+
   const needsComment = decision !== "approve";
-  const scoreProblem = checkScore(score, maxScore);
+  const scoreProblem = checkScore(effectiveScore, maxScore);
 
   async function handleDraft() {
     if (isDrafting) return;
@@ -468,7 +557,7 @@ function DecisionForm({
       const target = `${submission.student_name} 학생의 ‘${submissionTitle(submission)}’`;
       let message: string;
       if (decision === "approve") {
-        const value = parseNormalizedNumber(score);
+        const value = parseNormalizedNumber(effectiveScore);
         await submissionsApi.approve(submission.submission_id, {
           score: value,
           comment: trimmed || null,
@@ -531,21 +620,54 @@ function DecisionForm({
         </fieldset>
         {decision === "approve" ? (
           <Field
-            label={maxScore === null ? "인정 점수 (필수)" : `인정 점수 (필수, 최대 ${maxScore}점)`}
+            label={
+              isFixedItem
+                ? "인정 점수 (고정 배점)"
+                : isLookupDropdown
+                  ? "인정 점수 (급간 선택)"
+                  : maxScore === null
+                    ? "인정 점수 (필수)"
+                    : `인정 점수 (필수, 최대 ${maxScore}점)`
+            }
             htmlFor={`${id}-score`}
           >
-            <input
-              id={`${id}-score`}
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={maxScore ?? SCORE_LIMIT}
-              step="0.01"
-              required
-              value={score}
-              onChange={(event) => onDraftChange({ score: event.target.value })}
-              className={fieldClass}
-            />
+            {isFixedItem ? (
+              <input
+                id={`${id}-score`}
+                type="number"
+                disabled
+                value={effectiveScore}
+                className={`${fieldClass} disabled:opacity-75`}
+              />
+            ) : isLookupDropdown ? (
+              <select
+                id={`${id}-score`}
+                required
+                value={effectiveScore}
+                onChange={(event) => onDraftChange({ score: event.target.value })}
+                className={fieldClass}
+              >
+                <option value="">급간·등급 선택</option>
+                {lookupOptions.map((opt) => (
+                  <option key={opt.value} value={String(opt.score)}>
+                    {opt.displayText}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                id={`${id}-score`}
+                type="number"
+                inputMode="decimal"
+                min={0}
+                max={maxScore ?? SCORE_LIMIT}
+                step="0.01"
+                required
+                value={score}
+                onChange={(event) => onDraftChange({ score: event.target.value })}
+                className={fieldClass}
+              />
+            )}
           </Field>
         ) : null}
         <Field
@@ -611,7 +733,7 @@ function DecisionForm({
               : decision === "approve"
                 ? scoreProblem
                   ? "승인"
-                  : `${parseNormalizedNumber(score)}점으로 승인`
+                  : `${parseNormalizedNumber(effectiveScore)}점으로 승인`
                 : decision === "reject"
                   ? "반려"
                   : "보완 요청 보내기"}

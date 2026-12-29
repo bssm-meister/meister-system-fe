@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useRef, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useRef, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import { LogoMark } from "@/components/shell/logo-mark";
 import { Wordmark } from "@/components/shell/wordmark";
 import { commonAnswers } from "@/components/help/common-answers";
+import { buttonClass } from "@/components/ui/button";
 import { useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
+import { resolveAuthenticatedDestination } from "@/lib/login-redirect";
 import { HomeLogin } from "./home-login";
 import { LogoParticles } from "./logo-particles";
 import { MainNav } from "./main-nav";
@@ -59,7 +62,8 @@ const sectionTitleClass = "font-headline text-headline-lg text-on-surface";
 
 /** 로그인 전에 보이는 메인 화면. 로그인 창도 이 위에 띄운다. */
 export function Landing() {
-  const { user, isLoading } = useAuth();
+  const { user, isLoading, connectionFailed, retryConnection } = useAuth();
+  const router = useRouter();
   const stageRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const slotRef = useRef<HTMLSpanElement>(null);
@@ -67,15 +71,52 @@ export function Landing() {
   const nameRef = useRef<HTMLSpanElement>(null);
   const reducedMotion = useReducedMotion();
 
-  // 로그인 여부를 알기 전에는 배경만 보여, 대시보드로 가는 사용자에게 메인 화면이 번쩍이지 않게 한다.
-  const ready = !isLoading && !user;
+  useEffect(() => {
+    if (isLoading || !user) return;
+    router.replace(resolveAuthenticatedDestination(user));
+  }, [isLoading, user, router]);
+
+  // 로그인 여부를 알기 전이나 연결 복구 중에는 비로그인 랜딩을 노출하지 않는다.
+  const ready = !isLoading && !user && !connectionFailed;
+
+  if (connectionFailed && !user && !isLoading) {
+    return (
+      <div className="min-h-svh bg-surface-container-low text-on-surface flex items-center justify-center px-5">
+        <main className="max-w-[440px] w-full rounded-lg bg-surface-container-lowest p-gutter-xl text-center flex flex-col items-center gap-gutter-md">
+          <h1 className="font-headline text-headline-md text-on-surface">
+            로그인 상태를 확인하지 못했습니다
+          </h1>
+          <p className="font-body text-body-md text-on-surface-variant text-pretty">
+            서버와 연결이 원활하지 않습니다. 다시 시도하거나 로그인 화면으로 이동해 주세요.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-gutter-sm">
+            <button
+              type="button"
+              onClick={retryConnection}
+              className={buttonClass({ variant: "primary", size: "cta" })}
+            >
+              다시 시도
+            </button>
+            <Link href="/login" className={buttonClass({ variant: "secondary", size: "cta" })}>
+              로그인 화면으로
+            </Link>
+          </div>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="isolate min-h-svh bg-surface-container-low text-on-surface">
       {ready ? null : (
-        <p role="status" className="sr-only">
-          불러오는 중입니다…
-        </p>
+        <div
+          role="status"
+          className="fixed inset-0 z-30 flex items-center justify-center px-5 pointer-events-none"
+        >
+          <p className="font-body text-body-md text-on-surface-variant">
+            {user ? "홈 화면으로 이동하는 중입니다…" : "로그인 상태를 확인하는 중입니다…"}
+          </p>
+        </div>
       )}
       <Suspense fallback={null}>
         <HomeLogin />

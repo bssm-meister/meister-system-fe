@@ -150,9 +150,9 @@ export function RuleConfigEditor({ scoringType, draft, onChange }: RuleConfigEdi
           </div>
           <div className="flex flex-col gap-1.5">
             <div className="grid grid-cols-[1fr_1fr_1fr_auto] md:grid-cols-[1.2fr_0.9fr_0.9fr_0.9fr_auto] gap-1 px-0.5 font-label text-label-sm text-on-surface-variant">
-              <span className="max-md:hidden">구간명(선택)</span>
-              <span className="text-right">최소(이상)</span>
-              <span className="text-right">최대(이하)</span>
+              <span className="max-md:hidden">등급·구간명(선택)</span>
+              <span className="text-right">최소(선택)</span>
+              <span className="text-right">최대(선택)</span>
               <span className="text-right">배점</span>
               <span className="w-10" aria-hidden="true" />
             </div>
@@ -172,7 +172,7 @@ export function RuleConfigEditor({ scoringType, draft, onChange }: RuleConfigEdi
                       ),
                     })
                   }
-                  placeholder="구간명(선택)"
+                  placeholder="등급·구간명 (예: 대상)"
                   className={cn(inputBase, "max-md:col-span-full")}
                 />
                 <input
@@ -235,7 +235,7 @@ export function RuleConfigEditor({ scoringType, draft, onChange }: RuleConfigEdi
             ))}
           </div>
           <span className="font-label text-label-sm text-on-surface-variant">
-            최소값 이상 ~ 최대값 이하 구간에 해당하는 배점을 줍니다. 비워 두면 그쪽은 제한이 없습니다.
+            등급·구간명과 배점만 입력해도 저장됩니다. 최소·최대값을 입력하면 해당 범위로 자동 환산하며, 비워 둔 쪽은 제한이 없습니다.
           </span>
         </div>
       ) : null}

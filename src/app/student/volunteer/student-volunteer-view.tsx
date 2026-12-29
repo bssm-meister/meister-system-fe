@@ -1,46 +1,42 @@
 "use client";
 
 import { useState } from "react";
-import type { DeleteConfirmData } from "@/components/dialogs/delete-confirm-dialog";
-import { useDialog } from "@/components/dialogs/dialog-provider";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Icon } from "@/components/ui/icon";
+import { ErrorNotice } from "@/components/ui/error-notice";
 import { EmptyCard } from "@/components/ui/list-card";
 import { EmptyRow } from "@/components/ui/table-rows";
 import {
   ApiError,
   downloadWithTicket,
   fetchAllPages,
-  isTransientError,
   useAcademicYear,
   volunteerApi,
 } from "@/lib/api";
 import type {
   VolunteerCriteriaView,
-  VolunteerPlanView,
   VolunteerRecordView,
   VolunteerStats,
 } from "@/lib/api/endpoints/volunteer";
-import { cn } from "@/lib/cn";
-import { notifyDataChanged, useDataChanged } from "@/lib/data-events";
 import { formatHours, formatKstDate } from "@/lib/certification";
-import { ErrorNotice } from "@/components/ui/error-notice";
+import { cn } from "@/lib/cn";
+import { useDataChanged } from "@/lib/data-events";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import {
-  appliedHours,
-  isPending,
-  planHours,
-  planPeriod,
   recordHoursLabel,
   recordId,
   recordPlace,
   recordSource,
   volunteerStatus,
 } from "./volunteer-activity";
-import { VolunteerEditDialog, type VolunteerEditTarget } from "./volunteer-edit-dialog";
+import {
+  VOLUNTEER_MAX_CERT_SCORE,
+  VOLUNTEER_MAX_RECOGNIZED_HOURS,
+  calculateVolunteerCertScore,
+  simulateVolunteerScore,
+} from "./volunteer-simulator";
 import { WaveProgress } from "./wave-progress";
 
 const columns: Array<{ caption: string; className?: string }> = [
@@ -53,8 +49,6 @@ const columns: Array<{ caption: string; className?: string }> = [
 
 export function StudentVolunteerView() {
   const { year } = useAcademicYear();
-  const { open } = useDialog();
-  const [editing, setEditing] = useState<VolunteerEditTarget | null>(null);
 
   const stats = useKeyedLoad("me", () => volunteerApi.myStats());
   const criteria = useKeyedLoad(String(year), () => volunteerApi.getCriteria({ year }));
@@ -68,97 +62,49 @@ export function StudentVolunteerView() {
       items: result.items.sort((a, b) => b.activity_date.localeCompare(a.activity_date)),
     };
   });
-  const plans = useKeyedLoad(String(year), async () => {
-    const result = await fetchAllPages(
-      async (page, size) => (await volunteerApi.listPlans({ year, page, size })).data,
-      { key: (plan) => plan.plan_id },
-    );
-    return {
-      ...result,
-      items: result.items.sort((a, b) => b.start_date.localeCompare(a.start_date)),
-    };
-  });
+
   useDataChanged("volunteer", () => {
     stats.reload();
     records.reload();
-    plans.reload();
   });
 
-  function confirmRemove(title: string, kind: string, remove: () => Promise<unknown>) {
-    const data: DeleteConfirmData = {
-      title: `${kind}을 삭제할까요?`,
-      target: title,
-      description: `‘${title}’ ${kind}을 삭제합니다. 다시 승인을 받으려면 새로 신청해야 합니다.`,
-    };
-    open("delete-confirm", {
-      data,
-      onSubmit: async () => {
-        try {
-          await remove();
-        } catch (err) {
-          // 그 사이 승인되었거나 이미 지워졌으면 뒤의 목록도 최신으로 바꾼다.
-          if (!isTransientError(err)) notifyDataChanged("volunteer");
-          throw err;
-        }
-        notifyDataChanged("volunteer");
-      },
-    });
-  }
-
-  const recordActions = {
-    onEdit: (record: VolunteerRecordView) => setEditing({ kind: "record", record }),
-    onRemove: (record: VolunteerRecordView) =>
-      confirmRemove(record.title, "봉사활동 신청", () =>
-        volunteerApi.deleteRecord(recordId(record), record.version),
-      ),
-  };
   const items = records.data?.items ?? [];
-  const pendingHours = items
-    .filter((record) => isPending(record.status))
-    .reduce((sum, record) => sum + (appliedHours(record) ?? 0), 0);
-  const emptyMessage = `${year}학년도 봉사활동 내역이 없습니다. ‘봉사활동 신청’에서 활동한 내용을 올려 주세요.`;
+  const emptyMessage = `${year}학년도에 연계·등록된 봉사활동 내역이 없습니다. 봉사활동은 1365 및 NEIS 연계로 자동 반영됩니다.`;
 
   return (
     <PageMain>
       <div className="flex flex-wrap items-center justify-between gap-gutter-md">
         <PageTitle>봉사시간</PageTitle>
-        <div className="max-lg:w-full max-lg:grid max-lg:grid-cols-2 lg:flex lg:items-center gap-gutter-sm shrink-0">
-          <Button
-            variant="secondary"
-            size="cta"
-            onClick={() => open("volunteer-apply", { data: { mode: "plan" } })}
-            className="max-lg:px-gutter-sm"
-          >
-            사전 계획서 신청
-          </Button>
-          <Button
-            size="cta"
-            onClick={() => open("volunteer-apply", { data: { mode: "record" } })}
-            className="max-lg:order-first max-lg:px-gutter-sm gap-gutter-xs"
-          >
-            <Icon name="add" className="text-[18px]" />
-            봉사활동 신청
-          </Button>
-        </div>
+        <Badge tone="info" className="shrink-0">
+          1365 · NEIS 자동 연계
+        </Badge>
       </div>
+
+      <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+        봉사활동 실적은 1365 및 나이스(NEIS)에서 연계되어 반영되므로 별도로 신청하거나 증빙을
+        제출하지 않아도 됩니다.
+      </p>
+
       {stats.error ? <ErrorNotice onRetry={stats.reload}>{stats.error}</ErrorNotice> : null}
       {stats.data ? (
         <HoursSummary stats={stats.data} criteria={criteria.data} />
       ) : stats.isLoading ? (
         <EmptyCard>누적 봉사시간을 불러오는 중입니다...</EmptyCard>
       ) : null}
+
+      <VolunteerSimulatorCard baseHours={stats.data?.cumulative_hours ?? 0} />
+
       <section aria-labelledby="vol-records" className="flex flex-col gap-gutter-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-x-gutter-md gap-y-gutter-xs">
           <h2
             id="vol-records"
             className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface"
           >
-            {year}학년도 봉사활동
+            {year}학년도 연계·등록 봉사활동
           </h2>
           {items.length > 0 ? (
             <span className="font-label text-label-md text-on-surface-variant tabular-nums">
               {records.data?.truncated ? `${items.length}건만 표시` : `${items.length}건`}
-              {pendingHours > 0 ? ` · 승인 대기 ${formatHours(pendingHours)}` : ""}
             </span>
           ) : null}
         </div>
@@ -181,7 +127,9 @@ export function StudentVolunteerView() {
                     ]}
                     note={<RecordNotes record={record} />}
                     status={record.status}
-                    actions={<RecordActions record={record} {...recordActions} />}
+                    actions={
+                      record.attachment_path ? <CertificateDownload record={record} /> : null
+                    }
                   />
                 ))
               )}
@@ -203,7 +151,7 @@ export function StudentVolunteerView() {
                       </th>
                     ))}
                     <th scope="col">
-                      <span className="sr-only">할 일</span>
+                      <span className="sr-only">첨부</span>
                     </th>
                   </tr>
                 </thead>
@@ -237,7 +185,9 @@ export function StudentVolunteerView() {
                           </td>
                           <td className="pr-gutter-sm py-gutter-sm">
                             <div className="flex items-center justify-end">
-                              <RecordActions record={record} {...recordActions} />
+                              {record.attachment_path ? (
+                                <CertificateDownload record={record} />
+                              ) : null}
                             </div>
                           </td>
                         </tr>
@@ -250,53 +200,108 @@ export function StudentVolunteerView() {
           </>
         ) : null}
       </section>
-      <section aria-labelledby="vol-plans" className="flex flex-col gap-gutter-sm">
-        <h2
-          id="vol-plans"
-          className="font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface"
-        >
-          사전 계획서
-        </h2>
-        {plans.error ? <ErrorNotice onRetry={plans.reload}>{plans.error}</ErrorNotice> : null}
-        {plans.isLoading ? <EmptyCard>사전 계획서를 불러오는 중입니다...</EmptyCard> : null}
-        {plans.data?.items.length === 0 ? (
-          <EmptyCard>
-            {year}학년도에 낸 사전 계획서가 없습니다. 1365·VMS 확인번호가 없는 봉사활동은 시작하기
-            전에 계획서를 내 주세요.
-          </EmptyCard>
-        ) : null}
-        {plans.data?.items.map((plan) => (
-          <ActivityCard
-            key={plan.plan_id}
-            title={plan.title}
-            captions={[
-              `${planPeriod(plan)} · 예정 ${formatHours(planHours(plan))}`,
-              plan.organization,
-            ]}
-            note={<RejectReason item={plan} />}
-            status={plan.status}
-            actions={
-              isPending(plan.status) ? (
-                <PendingActions
-                  title={plan.title}
-                  onEdit={() => setEditing({ kind: "plan", plan })}
-                  onRemove={() =>
-                    confirmRemove(plan.title, "사전 계획서 신청", () =>
-                      volunteerApi.deletePlan(plan.plan_id, plan.version),
-                    )
-                  }
-                />
-              ) : null
-            }
-          />
-        ))}
-      </section>
-      {editing ? <VolunteerEditDialog target={editing} onClose={() => setEditing(null)} /> : null}
     </PageMain>
   );
 }
 
-/** 입학 후 인정받은 시간과 졸업까지 남은 시간. 목표를 받지 못하면 인정받은 시간만 보인다. */
+function VolunteerSimulatorCard({ baseHours }: { baseHours: number }) {
+  const [additionalInput, setAdditionalInput] = useState("");
+  const parsed = Number(additionalInput);
+  const additionalHours =
+    additionalInput.trim() === "" || !Number.isFinite(parsed) || parsed < 0 ? 0 : parsed;
+  const sim = simulateVolunteerScore(baseHours, additionalHours);
+
+  return (
+    <Card aria-labelledby="vol-sim-title" className="gap-gutter-md">
+      <div className="flex flex-wrap items-start justify-between gap-gutter-sm">
+        <div className="flex flex-col gap-gutter-xs">
+          <h2 id="vol-sim-title" className="font-title text-title-md lg:text-title-lg text-on-surface">
+            봉사시간 인증 점수 모의 계산기
+          </h2>
+          <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+            나이스플러스(neisplus.kr)에서 확인한 내 봉사시간을 입력해 누적 시간과 인증 점수 변화를
+            미리 확인해 보세요.
+          </p>
+        </div>
+        <Badge tone="neutral" className="shrink-0">
+          시간당 0.3점 · 최대 {VOLUNTEER_MAX_RECOGNIZED_HOURS}시간({VOLUNTEER_MAX_CERT_SCORE}점)
+        </Badge>
+      </div>
+
+      <div className="grid md:grid-cols-[minmax(0,220px)_1fr] gap-gutter-md items-start">
+        <div className="flex flex-col gap-gutter-xs">
+          <label htmlFor="sim-additional-hours" className="font-label text-label-md text-on-surface">
+            추가 봉사시간 (시간)
+          </label>
+          <input
+            id="sim-additional-hours"
+            type="number"
+            inputMode="decimal"
+            min={0}
+            max={999.5}
+            step="0.5"
+            value={additionalInput}
+            onChange={(event) => setAdditionalInput(event.target.value)}
+            placeholder="예: 12"
+            className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+          />
+          <span className="font-label text-label-sm text-on-surface-variant">
+            입력 즉시 계산되며 저장·제출되지 않습니다.
+          </span>
+        </div>
+
+        <dl className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-sm rounded-md bg-surface-container-low p-gutter-md tabular-nums">
+          <div className="flex flex-col">
+            <dt className="font-label text-label-sm text-on-surface-variant">기존 연계 시간</dt>
+            <dd className="font-title text-title-md text-on-surface">
+              {formatHours(sim.current_hours)}
+            </dd>
+          </div>
+          <div className="flex flex-col">
+            <dt className="font-label text-label-sm text-on-surface-variant">예상 누적 시간</dt>
+            <dd className="font-title text-title-md text-on-surface">
+              {formatHours(sim.projected_hours)}
+            </dd>
+          </div>
+          <div className="flex flex-col">
+            <dt className="font-label text-label-sm text-on-surface-variant">
+              인증 인정 시간 (최대 {sim.recognized_hours_cap}h)
+            </dt>
+            <dd className="font-title text-title-md text-on-surface">
+              {formatHours(sim.projected_recognized_hours)}
+            </dd>
+          </div>
+          <div className="flex flex-col">
+            <dt className="font-label text-label-sm text-on-surface-variant">현재 인증 점수</dt>
+            <dd className="font-title text-title-md text-on-surface">
+              {sim.current_score}점
+            </dd>
+          </div>
+          <div className="flex flex-col">
+            <dt className="font-label text-label-sm text-on-surface-variant">
+              예상 인증 점수 (최대 {sim.max_cert_score}점)
+            </dt>
+            <dd className="font-title text-title-md text-primary">
+              {sim.projected_score}점
+            </dd>
+          </div>
+          <div className="flex flex-col">
+            <dt className="font-label text-label-sm text-on-surface-variant">예상 점수 변화</dt>
+            <dd className="font-title text-title-md text-primary">
+              {sim.score_delta >= 0 ? `+${sim.score_delta}점` : `${sim.score_delta}점`}
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+        실제 저장·제출되지 않는 모의 계산 결과입니다.
+      </p>
+    </Card>
+  );
+}
+
+/** 입학 후 인정받은 시간과 졸업/인증 기준. */
 function HoursSummary({
   stats,
   criteria,
@@ -307,6 +312,8 @@ function HoursSummary({
   const hours = stats.cumulative_hours;
   const goal = stats.goal_hours || criteria?.graduation_goal_hours || 0;
   const assistantCap = criteria?.assistant_semester_cap_hours;
+  const certScore = calculateVolunteerCertScore(hours);
+  const recognizedHours = Math.min(hours, VOLUNTEER_MAX_RECOGNIZED_HOURS);
 
   return (
     <Card aria-labelledby="vol-total" className="gap-gutter-sm">
@@ -333,8 +340,9 @@ function HoursSummary({
         </>
       ) : null}
       <p className="font-body text-body-sm text-on-surface-variant tabular-nums text-pretty">
-        이번 학기 교내 도우미 {formatHours(stats.semester_assistant_hours)}
-        {assistantCap ? ` (한 학기 ${formatHours(assistantCap)}까지 인정)` : ""}
+        인증제 봉사 점수 {certScore}점 / {VOLUNTEER_MAX_CERT_SCORE}점 (인정{" "}
+        {formatHours(recognizedHours)} / 최대 {formatHours(VOLUNTEER_MAX_RECOGNIZED_HOURS)})
+        {assistantCap ? ` · 교내 도우미 한 학기 ${formatHours(assistantCap)}까지 인정` : ""}
         {stats.disciplinary_hours > 0
           ? ` · 징계 봉사 ${formatHours(stats.disciplinary_hours)}은 누적 시간에 들어가지 않습니다.`
           : ""}
@@ -343,7 +351,7 @@ function HoursSummary({
   );
 }
 
-function RejectReason({ item }: { item: VolunteerRecordView | VolunteerPlanView }) {
+function RejectReason({ item }: { item: VolunteerRecordView }) {
   if (item.status !== "REJECTED" || !item.review_comment) return null;
   return (
     <p className="font-body text-body-sm text-error text-pretty">
@@ -399,54 +407,6 @@ function ActivityCard({ title, captions, note, status, actions }: ActivityCardPr
   );
 }
 
-function PendingActions({
-  title,
-  onEdit,
-  onRemove,
-}: {
-  title: string;
-  onEdit: () => void;
-  onRemove: () => void;
-}) {
-  return (
-    <>
-      <Button variant="text" size="compact" label="md" aria-label={`수정, ${title}`} onClick={onEdit}>
-        수정
-      </Button>
-      <Button
-        variant="dangerText"
-        size="compact"
-        label="md"
-        aria-label={`삭제, ${title}`}
-        onClick={onRemove}
-      >
-        삭제
-      </Button>
-    </>
-  );
-}
-
-type RecordActionsProps = {
-  record: VolunteerRecordView;
-  onEdit: (record: VolunteerRecordView) => void;
-  onRemove: (record: VolunteerRecordView) => void;
-};
-
-function RecordActions({ record, onEdit, onRemove }: RecordActionsProps) {
-  return (
-    <>
-      {record.attachment_path ? <CertificateDownload record={record} /> : null}
-      {isPending(record.status) ? (
-        <PendingActions
-          title={record.title}
-          onEdit={() => onEdit(record)}
-          onRemove={() => onRemove(record)}
-        />
-      ) : null}
-    </>
-  );
-}
-
 function CertificateDownload({ record }: { record: VolunteerRecordView }) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -477,7 +437,7 @@ function CertificateDownload({ record }: { record: VolunteerRecordView }) {
         variant="text"
         size="compact"
         label="md"
-        aria-label={`확인서 받기, ${record.title}`}
+        aria-label={`${record.title} 확인서 받기`}
         disabled={isDownloading}
         onClick={() => void handleDownload()}
       >

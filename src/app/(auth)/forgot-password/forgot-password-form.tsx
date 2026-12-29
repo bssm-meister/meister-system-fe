@@ -1,18 +1,25 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthActions } from "@/components/auth/auth-actions";
 import { Note } from "@/components/auth/note";
 import { TextField } from "@/components/auth/text-field";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Icon } from "@/components/ui/icon";
-import { ApiError, authApi } from "@/lib/api";
+import { ApiError, authApi, useAuth } from "@/lib/api";
+import { resolveAuthenticatedDestination } from "@/lib/login-redirect";
 import { maskEmailAddress, writeResetFlow } from "../auth-flow-storage";
 
 export function ForgotPasswordForm() {
   const router = useRouter();
   const { open } = useDialog();
+  const { user, isLoading } = useAuth();
+
+  useEffect(() => {
+    if (isLoading || !user) return;
+    router.replace(resolveAuthenticatedDestination(user));
+  }, [isLoading, user, router]);
 
   const [email, setEmail] = useState("");
   const [isSending, setIsSending] = useState(false);

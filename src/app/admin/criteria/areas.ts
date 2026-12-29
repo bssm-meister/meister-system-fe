@@ -69,6 +69,38 @@ export function toScoringTypeLabel(value: number | string | undefined | null): s
   return SCORING_TYPE_LABELS[toScoringTypeCode(value)];
 }
 
+export function isDesignatedHourlyItem(
+  areaName?: string | null,
+  itemName?: string | null,
+): boolean {
+  const normalizedItem = (itemName ?? "").trim();
+  if (!normalizedItem) return false;
+  if (normalizedItem.includes("봉사")) return true;
+  const normalizedArea = (areaName ?? "").trim();
+  return normalizedArea === "인성/직업의식" && normalizedItem.includes("봉사");
+}
+
+export function getAvailableScoringTypes(
+  areaName?: string | null,
+  itemName?: string | null,
+  currentType?: ScoringTypeCode | null,
+): ScoringTypeCode[] {
+  const allowed: ScoringTypeCode[] = isDesignatedHourlyItem(areaName, itemName) ? [1, 3, 4] : [1, 3];
+  if (currentType && !allowed.includes(currentType)) {
+    return [currentType, ...allowed];
+  }
+  return allowed;
+}
+
+export function isVolunteerSubmissionItem(
+  areaName?: string | null,
+  item?: { name?: string | null; scoring_type?: number | string | null } | null,
+): boolean {
+  if (!item) return false;
+  if (toScoringTypeCode(item.scoring_type) === 4) return true;
+  return isDesignatedHourlyItem(areaName, item.name);
+}
+
 export type RuleTableRow = {
   label: string;
   score: number;
@@ -84,8 +116,8 @@ function normalizeRuleTable(raw: unknown): RuleTableRow[] {
   if (Array.isArray(raw)) {
     return raw
       .filter((row): row is Record<string, unknown> => !!row && typeof row === "object")
-      .map((row, index) => ({
-        label: String(row.label ?? row.level ?? row.grade ?? row.name ?? `구간 ${index + 1}`),
+      .map((row) => ({
+        label: String(row.label ?? row.level ?? row.grade ?? row.name ?? ""),
         score: Number(row.score ?? row.points ?? 0),
         ...(row.min !== undefined && row.min !== null ? { min: Number(row.min) } : {}),
         ...(row.max !== undefined && row.max !== null ? { max: Number(row.max) } : {}),
@@ -98,6 +130,45 @@ function normalizeRuleTable(raw: unknown): RuleTableRow[] {
     }));
   }
   return [];
+}
+
+export function getFixedScoreValue(
+  rawConfig: Record<string, unknown> | null | undefined,
+  maxScore?: number | null,
+): number | null {
+  const raw = rawConfig?.score ?? rawConfig?.fixed_score ?? maxScore;
+  if (raw === undefined || raw === null || raw === "") return null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+export type LookupTableOption = {
+  value: string;
+  label: string;
+  displayText: string;
+  score: number;
+};
+
+export function getLookupTableOptions(
+  rawConfig: Record<string, unknown> | null | undefined,
+): LookupTableOption[] {
+  if (!rawConfig) return [];
+  return normalizeRuleTable(rawConfig.table ?? rawConfig.brackets)
+    .filter((row) => Number.isFinite(row.score))
+    .map((row, idx) => {
+      const trimmedLabel = row.label.trim();
+      const rangeLabel =
+        row.min !== undefined || row.max !== undefined
+          ? `${row.min ?? ""}~${row.max ?? ""}`
+          : "";
+      const label = trimmedLabel || rangeLabel || `구간 ${idx + 1}`;
+      return {
+        value: String(idx),
+        label,
+        displayText: `${label} (${row.score}점)`,
+        score: row.score,
+      };
+    });
 }
 
 /** 저장된 회차별 반영 비율을 "100 · 50 · 25"로 적는다. 정한 비율이 없으면 빈 문자열이다. */
@@ -247,7 +318,10 @@ export function createRuleConfigDraft(
   const normalizedRubric = normalizeRuleTable(rawRubric);
   const rubricRows: RubricRowDraft[] =
     normalizedRubric.length > 0
-      ? normalizedRubric.map((row) => ({ level: row.label, score: String(row.score ?? 0) }))
+      ? normalizedRubric.map((row, idx) => ({
+          level: row.label || `등급 ${idx + 1}`,
+          score: String(row.score ?? 0),
+        }))
       : [
           { level: "상", score: String(maxScore || 20) },
           { level: "중", score: String(Math.round((maxScore || 20) * 0.6)) },
@@ -530,11 +604,11 @@ export function summarizeRuleConfig(
   }
   if (scoringType === 3) {
     return summarizeRows(
-      normalizeRuleTable(cfg.table ?? cfg.brackets).map((row) => {
+      normalizeRuleTable(cfg.table ?? cfg.brackets).map((row, idx) => {
         const range =
           row.min !== undefined || row.max !== undefined
             ? `${row.min ?? ""}~${row.max ?? ""}`
-            : row.label;
+            : row.label || `구간 ${idx + 1}`;
         return `${range} ${row.score}점`;
       }),
     );
@@ -576,7 +650,9 @@ export function summarizeRuleConfig(
     );
   }
   return summarizeRows(
-    normalizeRuleTable(cfg.rubric ?? cfg.table).map((row) => `${row.label} ${row.score}점`),
+    normalizeRuleTable(cfg.rubric ?? cfg.table).map(
+      (row, idx) => `${row.label || `등급 ${idx + 1}`} ${row.score}점`,
+    ),
   );
 }
 
