@@ -55,7 +55,6 @@ type StatTileProps = {
   label: string;
   value: string;
   size?: "md" | "lg";
-  className?: string;
   valueClass?: string;
 };
 
@@ -64,11 +63,10 @@ export function StatTile({
   label,
   value,
   size = "md",
-  className = "bg-surface-container-low",
   valueClass = "text-on-surface",
 }: StatTileProps) {
   return (
-    <div className={cn("rounded-sm p-gutter-sm flex flex-col", className)}>
+    <div className="rounded-sm bg-surface-container-low p-gutter-sm flex flex-col">
       <span className="font-label text-label-sm text-on-surface-variant">{label}</span>
       <span
         className={cn(

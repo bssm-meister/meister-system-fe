@@ -23,7 +23,6 @@ export {
 } from "./client";
 
 export {
-  normalizeDate,
   normalizeMinus,
   parseNormalizedNumber,
   todayKstIso,
