@@ -1,15 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AuthActions } from "@/components/auth/auth-actions";
 import { TextField } from "@/components/auth/text-field";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { ApiError, authApi } from "@/lib/api";
+import { ApiError, authApi, useAuth } from "@/lib/api";
 import type { SendOtpInput } from "@/lib/api/endpoints/auth";
+import { resolveAuthenticatedDestination } from "@/lib/login-redirect";
 import { maskEmailAddress, writeSignupFlow, type SignupFlowState } from "../auth-flow-storage";
 
 const ROSTER_ROLES: ReadonlyArray<{ id: "student" | "teacher"; label: string }> = [
@@ -23,6 +24,12 @@ const INVITATION_CODE_PREFIX = /^INV-/i;
 export function SignupForm() {
   const router = useRouter();
   const { open } = useDialog();
+  const { user, isLoading } = useAuth();
+
+  useEffect(() => {
+    if (isLoading || !user) return;
+    router.replace(resolveAuthenticatedDestination(user));
+  }, [isLoading, user, router]);
 
   const [codeMode, setCodeMode] = useState(false);
   const [rosterRole, setRosterRole] = useState<"student" | "teacher">("student");

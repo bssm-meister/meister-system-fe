@@ -7,7 +7,7 @@ import { Note } from "@/components/auth/note";
 import { TextField } from "@/components/auth/text-field";
 import { Button, buttonClass } from "@/components/ui/button";
 import { ApiError, useAuth } from "@/lib/api";
-import { resolveAfterLogin } from "@/lib/login-redirect";
+import { resolveAuthenticatedDestination } from "@/lib/login-redirect";
 
 function extractRemainingAttempts(error: ApiError): number | null {
   const details = error.details;
@@ -22,7 +22,7 @@ function extractRemainingAttempts(error: ApiError): number | null {
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, login } = useAuth();
+  const { user, isLoading, login } = useAuth();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -30,11 +30,9 @@ export function LoginForm() {
   // 이미 로그인했거나 방금 로그인했다면 갈 곳으로 보낸다. 다른 탭에서 로그인한 경우도 여기서 처리한다.
   const next = searchParams.get("next");
   useEffect(() => {
-    if (!user) return;
-    router.replace(
-      user.must_change_password ? "/change-password" : resolveAfterLogin(user.role, next),
-    );
-  }, [user, next, router]);
+    if (isLoading || !user) return;
+    router.replace(resolveAuthenticatedDestination(user, next));
+  }, [isLoading, user, next, router]);
 
   const registered = searchParams.get("registered") === "1";
   const passwordReset = searchParams.get("passwordReset") === "1";

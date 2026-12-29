@@ -1,35 +1,232 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { Icon } from "@/components/ui/icon";
+import { ApiError, useAcademicYear } from "@/lib/api";
 import { cn } from "@/lib/cn";
-import type { StudentOption } from "./students";
+import { useLatestRequest } from "@/lib/hooks/use-latest-request";
+import { filterSelectClass } from "./class-filter";
+import {
+  STUDENT_PICKER_PAGE_SIZE,
+  filterStudentOptions,
+  getClassOptionsForGrade,
+  loadStudentPickerServerPage,
+  mergeUniqueStudents,
+  sliceStudentPage,
+  type PickerStudentOption,
+  type StudentOption,
+} from "./students";
 import type { StudentDirectory } from "./use-student-directory";
 
-/** 한 번에 보이는 검색 결과 수. 나머지는 몇 명인지 알리고 검색으로 좁히게 한다. */
-const RESULT_LIMIT = 30;
-
-type StudentPickerProps = {
+export type StudentPickerProps = {
   directory: StudentDirectory;
   selected: StudentOption[];
   onChange: (students: StudentOption[]) => void;
+  year?: number;
 };
 
-/** 전교생 가운데 이름이나 학번으로 찾아 여러 명을 고르는 입력 */
-export function StudentPicker({ directory, selected, onChange }: StudentPickerProps) {
-  const id = useId();
-  const [query, setQuery] = useState("");
+type ServerPagedState = {
+  items: PickerStudentOption[];
+  page: number;
+  total: number | null;
+  hasMore: boolean;
+  isLoading: boolean;
+  isLoadingMore: boolean;
+  error: string | null;
+};
 
-  const keyword = query.trim().toLowerCase();
-  const matches = directory.students.filter(
-    (student) =>
-      !keyword ||
-      student.name.toLowerCase().includes(keyword) ||
-      student.code.includes(keyword) ||
-      `${student.grade}-${student.class_no}`.includes(keyword),
+const INITIAL_SERVER_STATE: ServerPagedState = {
+  items: [],
+  page: 1,
+  total: null,
+  hasMore: false,
+  isLoading: false,
+  isLoadingMore: false,
+  error: null,
+};
+
+/** 전교생 가운데 학년·반 필터와 검색으로 찾아 여러 명을 고르는 입력 */
+export function StudentPicker({
+  directory,
+  selected,
+  onChange,
+  year: yearProp,
+}: StudentPickerProps) {
+  const id = useId();
+  const { year: contextYear, isReady: yearReady } = useAcademicYear();
+  const begin = useLatestRequest();
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const resolvedYear =
+    yearProp ??
+    (directory as StudentDirectory & { year?: number }).year ??
+    (yearReady ? contextYear : 0);
+
+  const [grade, setGrade] = useState<number | null>(null);
+  const [classNo, setClassNo] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
+  const [fallbackPageState, setFallbackPageState] = useState<{ key: string; page: number }>({
+    key: "",
+    page: 1,
+  });
+  const [serverState, setServerState] = useState<ServerPagedState>(INITIAL_SERVER_STATE);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQuery(query), 150);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+
+  const filterKey = `${resolvedYear}|${grade ?? ""}|${classNo ?? ""}|${debouncedQuery.trim()}`;
+  const fallbackFilterKey = `${resolvedYear}|${grade ?? ""}|${classNo ?? ""}|${query.trim()}`;
+  const fallbackPage = fallbackPageState.key === fallbackFilterKey ? fallbackPageState.page : 1;
+
+  const loadFirstPage = useCallback(async () => {
+    if (resolvedYear <= 0) return;
+    const isCurrent = begin();
+    setServerState((prev) => ({
+      ...prev,
+      items: [],
+      page: 1,
+      total: null,
+      hasMore: false,
+      isLoading: true,
+      isLoadingMore: false,
+      error: null,
+    }));
+    try {
+      const res = await loadStudentPickerServerPage({
+        year: resolvedYear,
+        grade,
+        classNo,
+        query: debouncedQuery,
+        page: 1,
+        size: STUDENT_PICKER_PAGE_SIZE,
+      });
+      if (!isCurrent()) return;
+      setServerState({
+        items: mergeUniqueStudents([], res.items),
+        page: 1,
+        total: res.total,
+        hasMore: res.hasMore,
+        isLoading: false,
+        isLoadingMore: false,
+        error: null,
+      });
+    } catch (err) {
+      if (!isCurrent()) return;
+      setServerState({
+        items: [],
+        page: 1,
+        total: null,
+        hasMore: false,
+        isLoading: false,
+        isLoadingMore: false,
+        error: err instanceof ApiError ? err.message : "학생 목록을 불러오지 못했습니다.",
+      });
+    }
+  }, [begin, classNo, debouncedQuery, grade, resolvedYear]);
+
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = 0;
+    }
+    if (resolvedYear > 0) {
+      void Promise.resolve().then(loadFirstPage);
+    }
+  }, [filterKey, loadFirstPage, resolvedYear]);
+
+  const useDirectoryFallback =
+    resolvedYear <= 0 || (serverState.error !== null && directory.students.length > 0);
+
+  const fallbackMatches = filterStudentOptions(directory.students, {
+    grade,
+    classNo,
+    query,
+  });
+  const fallbackSlice = sliceStudentPage(fallbackMatches, fallbackPage, STUDENT_PICKER_PAGE_SIZE);
+
+  const shown: StudentOption[] = useDirectoryFallback ? fallbackSlice.items : serverState.items;
+  const totalCount = useDirectoryFallback ? fallbackSlice.total : serverState.total;
+  const hasMore = useDirectoryFallback ? fallbackSlice.hasMore : serverState.hasMore;
+  const isInitialLoading = useDirectoryFallback ? directory.isLoading : serverState.isLoading;
+  const isLoadingMore = useDirectoryFallback ? false : serverState.isLoadingMore;
+  const visibleError = useDirectoryFallback
+    ? directory.error
+    : serverState.error ?? (directory.students.length === 0 ? directory.error : null);
+
+  const classOptions = getClassOptionsForGrade(
+    [...directory.students, ...serverState.items],
+    grade,
   );
-  const shown = matches.slice(0, RESULT_LIMIT);
+
+  const loadMore = useCallback(async () => {
+    if (useDirectoryFallback) {
+      if (!fallbackSlice.hasMore) return;
+      setFallbackPageState({ key: fallbackFilterKey, page: fallbackPage + 1 });
+      return;
+    }
+    if (
+      resolvedYear <= 0 ||
+      serverState.isLoading ||
+      serverState.isLoadingMore ||
+      !serverState.hasMore
+    ) {
+      return;
+    }
+
+    const isCurrent = begin();
+    const nextPage = serverState.page + 1;
+    setServerState((prev) => ({ ...prev, isLoadingMore: true, error: null }));
+    try {
+      const res = await loadStudentPickerServerPage({
+        year: resolvedYear,
+        grade,
+        classNo,
+        query: debouncedQuery,
+        page: nextPage,
+        size: STUDENT_PICKER_PAGE_SIZE,
+      });
+      if (!isCurrent()) return;
+      setServerState((prev) => {
+        const merged = mergeUniqueStudents(prev.items, res.items);
+        const addedNew = merged.length > prev.items.length;
+        return {
+          items: merged,
+          page: nextPage,
+          total: res.total ?? prev.total,
+          hasMore: addedNew && res.hasMore,
+          isLoading: false,
+          isLoadingMore: false,
+          error: null,
+        };
+      });
+    } catch (err) {
+      if (!isCurrent()) return;
+      setServerState((prev) => ({
+        ...prev,
+        isLoadingMore: false,
+        error: err instanceof ApiError ? err.message : "추가 학생을 불러오지 못했습니다.",
+      }));
+    }
+  }, [
+    begin,
+    classNo,
+    debouncedQuery,
+    fallbackFilterKey,
+    fallbackPage,
+    fallbackSlice.hasMore,
+    grade,
+    resolvedYear,
+    serverState.hasMore,
+    serverState.isLoading,
+    serverState.isLoadingMore,
+    serverState.page,
+    useDirectoryFallback,
+  ]);
+
   const isSelected = (student: StudentOption) =>
     selected.some((item) => item.student_id === student.student_id);
 
@@ -39,6 +236,25 @@ export function StudentPicker({ directory, selected, onChange }: StudentPickerPr
         ? selected.filter((item) => item.student_id !== student_id)
         : [...selected, { student_id, name, code }],
     );
+  }
+
+  function handleGradeChange(nextGrade: number | null) {
+    setGrade(nextGrade);
+    setClassNo((prevClassNo) => {
+      if (prevClassNo === null || nextGrade === null) return null;
+      const nextClasses = getClassOptionsForGrade(
+        [...directory.students, ...serverState.items],
+        nextGrade,
+      );
+      return nextClasses.includes(prevClassNo) ? prevClassNo : null;
+    });
+  }
+
+  function handleScroll(event: React.UIEvent<HTMLDivElement>) {
+    const el = event.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight <= 24) {
+      void loadMore();
+    }
   }
 
   return (
@@ -66,9 +282,41 @@ export function StudentPicker({ directory, selected, onChange }: StudentPickerPr
           ))}
         </div>
       ) : null}
-      {directory.error ? (
-        <ErrorNotice onRetry={directory.reload}>{directory.error}</ErrorNotice>
+      {visibleError ? (
+        <ErrorNotice onRetry={useDirectoryFallback ? directory.reload : () => void loadFirstPage()}>
+          {visibleError}
+        </ErrorNotice>
       ) : null}
+      <div className="grid grid-cols-2 gap-gutter-xs">
+        <select
+          aria-label="학년 필터"
+          value={grade ?? ""}
+          onChange={(event) =>
+            handleGradeChange(event.target.value ? Number(event.target.value) : null)
+          }
+          className={cn(filterSelectClass, "w-full min-w-0")}
+        >
+          <option value="">전체 학년</option>
+          <option value={1}>1학년</option>
+          <option value={2}>2학년</option>
+          <option value={3}>3학년</option>
+        </select>
+        <select
+          aria-label="반 필터"
+          value={classNo ?? ""}
+          onChange={(event) =>
+            setClassNo(event.target.value ? Number(event.target.value) : null)
+          }
+          className={cn(filterSelectClass, "w-full min-w-0")}
+        >
+          <option value="">전체 반</option>
+          {classOptions.map((c) => (
+            <option key={c} value={c}>
+              {c}반
+            </option>
+          ))}
+        </select>
+      </div>
       <div className="relative">
         <Icon
           name="search"
@@ -84,22 +332,26 @@ export function StudentPicker({ directory, selected, onChange }: StudentPickerPr
             // Enter가 바깥 폼을 제출하지 않게 한다. 한 명만 남았으면 그 학생을 고른다.
             if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            if (matches.length === 1 && !isSelected(matches[0])) toggle(matches[0]);
+            if (shown.length === 1 && !isSelected(shown[0])) toggle(shown[0]);
           }}
           className="w-full min-h-10 pl-10 pr-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface placeholder:text-on-surface-variant focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
         />
       </div>
-      <div className="max-h-44 overflow-y-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest divide-y divide-outline-variant/30">
-        {directory.isLoading ? (
+      <div
+        ref={listRef}
+        onScroll={handleScroll}
+        className="max-h-52 overflow-y-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest divide-y divide-outline-variant/30"
+      >
+        {isInitialLoading ? (
           <p className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant">
             학생 명단을 불러오는 중...
           </p>
         ) : shown.length === 0 ? (
           <p className="px-gutter-sm py-gutter-sm font-body text-body-sm text-on-surface-variant">
-            {directory.error
+            {visibleError
               ? "명단을 다시 불러오면 학생을 고를 수 있습니다."
-              : keyword
-                ? "검색한 이름이나 학번의 학생이 없습니다."
+              : query.trim() || grade !== null || classNo !== null
+                ? "조건에 맞는 학생이 없습니다."
                 : "이 학년도에 등록된 학생이 없습니다."}
           </p>
         ) : (
@@ -128,12 +380,29 @@ export function StudentPicker({ directory, selected, onChange }: StudentPickerPr
           })
         )}
       </div>
-      {matches.length > shown.length || directory.truncated ? (
-        <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
-          {directory.truncated
-            ? "학생이 많아 일부만 불러왔습니다. 보이지 않는 학생은 관리자에게 문의해 주세요."
-            : `${matches.length - shown.length}명이 더 있습니다. 이름이나 학번으로 찾아 주세요.`}
-        </p>
+      {!isInitialLoading && (shown.length > 0 || hasMore) ? (
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <span
+            aria-live="polite"
+            className="font-body text-body-sm text-on-surface-variant tabular-nums"
+          >
+            {totalCount !== null
+              ? `총 ${totalCount}명 중 ${shown.length}명 표시`
+              : `${shown.length}명 표시`}
+          </span>
+          {hasMore ? (
+            <Button
+              type="button"
+              variant="text"
+              size="compact"
+              label="md"
+              disabled={isLoadingMore}
+              onClick={() => void loadMore()}
+            >
+              {isLoadingMore ? "불러오는 중..." : "더 불러오기"}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );

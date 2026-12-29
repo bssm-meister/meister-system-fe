@@ -9,11 +9,14 @@ import { FilePicker } from "@/components/ui/file-picker";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmptyRow } from "@/components/ui/table-rows";
 import { adminApi, ApiError, tasksApi, useAcademicYear, type TaskInfo } from "@/lib/api";
 import type { PromotionPreview, PromotionPreviewStudent } from "@/lib/api/endpoints/admin";
+import type { ConnectedAssignmentsResult } from "@/lib/api/endpoints/promotions";
 import { cn } from "@/lib/cn";
 import { describePromotionStatus, formatClassLabel } from "./changes";
+import { ConnectedPromotionEditor } from "./connected-promotion-editor";
 import { PromotionSteps, type PromotionStep } from "./promotion-steps";
 
 /** 올린 명단 하나와 그 명단의 미리보기. 확정은 항상 여기 있는 명단으로만 한다. */
@@ -47,6 +50,7 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
   const hasTargetYear = years.includes(targetYear);
 
   const [step, setStep] = useState(hasTargetYear ? 1 : 0);
+  const [inputMode, setInputMode] = useState<"connected" | "excel">("connected");
   const [rosterFile, setRosterFile] = useState<File | null>(null);
   const [roster, setRoster] = useState<Roster | null>(null);
   const [onlyNeedsReview, setOnlyNeedsReview] = useState(false);
@@ -140,6 +144,23 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
       if (await fetchPreview(uploaded.roster_token)) setStep(2);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "반편성 명단을 올리지 못했습니다.");
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  async function handleConnectedSubmitted(uploaded: ConnectedAssignmentsResult) {
+    setIsBusy(true);
+    setError(null);
+    setOutcome(null);
+    setRoster({
+      token: uploaded.roster_token,
+      fileName: `${targetYear}학년도 연속 연결 입력`,
+      parsedCount: uploaded.parsed_students_count,
+      preview: null,
+    });
+    try {
+      if (await fetchPreview(uploaded.roster_token)) setStep(2);
     } finally {
       setIsBusy(false);
     }
@@ -295,63 +316,105 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
 
       {currentStep === 1 ? (
         <Card aria-label="반편성 명단" className="gap-gutter-md">
-          <CardHeader title={`${targetYear}학년도 반편성 명단 올리기`}>
-            <Button
-              variant="secondary"
-              size="compact"
-              onClick={() => void downloadTemplate()}
-              className="gap-gutter-xs shrink-0"
-            >
-              <Icon name="download" className="text-[18px]" />
-              양식 받기
-            </Button>
+          <CardHeader title={`${targetYear}학년도 반편성 명단 입력`}>
+            {inputMode === "excel" ? (
+              <Button
+                variant="secondary"
+                size="compact"
+                onClick={() => void downloadTemplate()}
+                className="gap-gutter-xs shrink-0"
+              >
+                <Icon name="download" className="text-[18px]" />
+                양식 받기
+              </Button>
+            ) : null}
           </CardHeader>
-          <p className="font-body text-body-sm text-on-surface-variant text-pretty">
-            학생고유번호, 학년, 반, 번호 열은 꼭 있어야 하고 학과 열은 없어도 됩니다. 포트폴리오
-            명렬표를 올리면 민감한 정보가 든 열은 읽지 않습니다.
-          </p>
-          <form onSubmit={(e) => void handleUpload(e)} className="flex flex-col gap-gutter-md">
-            <div className="flex flex-col gap-gutter-sm">
-              <label htmlFor="roster-file" className="font-label text-label-md text-on-surface">
-                반편성 엑셀 파일
-              </label>
-              <FilePicker
-                id="roster-file"
-                accept=".xlsx"
-                file={rosterFile}
-                onChange={changeFile}
+          <SegmentedControl
+            label="반편성 입력 방식"
+            defaultIndex={inputMode === "connected" ? 0 : 1}
+            items={[{ label: "연속 연결 입력" }, { label: "엑셀 업로드" }]}
+            onChange={(index) => {
+              setError(null);
+              setInputMode(index === 0 ? "connected" : "excel");
+            }}
+          />
+          {inputMode === "connected" ? (
+            <>
+              <ConnectedPromotionEditor
+                sourceYear={sourceYear}
+                targetYear={targetYear}
                 disabled={isBusy || isLocked}
-                placeholder="반편성 명단을 선택하세요"
-                hint="엑셀(.xlsx) · 최대 50MB"
+                onSubmitted={handleConnectedSubmitted}
               />
-            </div>
-            {isLocked ? (
-              <p className="font-body text-body-sm text-on-surface-variant">
-                이미 확정을 시작해 명단을 바꿀 수 없습니다.
+              {roster && !preview && !isBusy ? (
+                <div className="flex flex-wrap items-center gap-gutter-sm">
+                  <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                    {roster.fileName}에서 학생 {roster.parsedCount}명을 처리했지만 아직 미리보기를
+                    확인하지 못했습니다.
+                  </p>
+                  <Button variant="secondary" size="compact" onClick={() => void reloadPreview()}>
+                    미리보기 다시 불러오기
+                  </Button>
+                </div>
+              ) : null}
+              {preview ? (
+                <div className="flex justify-end">
+                  <Button variant="secondary" onClick={() => setStep(2)}>
+                    다음: 변동자 검수
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+                학생고유번호, 학년, 반, 번호 열은 꼭 있어야 하고 학과 열은 없어도 됩니다. 포트폴리오
+                명렬표를 올리면 민감한 정보가 든 열은 읽지 않습니다.
               </p>
-            ) : roster && !preview && !isBusy ? (
-              <div className="flex flex-wrap items-center gap-gutter-sm">
-                <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                  {roster.fileName}에서 학생 {roster.parsedCount}명을 읽었지만 아직 미리보기를 확인하지
-                  못했습니다.
-                </p>
-                <Button variant="secondary" size="compact" onClick={() => void reloadPreview()}>
-                  미리보기 다시 불러오기
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-gutter-sm">
-                <Button
-                  type="submit"
-                  variant={preview ? "secondary" : "primary"}
-                  disabled={isBusy || !rosterFile}
-                >
-                  {isBusy ? "명단을 확인하는 중..." : preview ? "다시 올리기" : "올리고 미리보기"}
-                </Button>
-                {preview ? <Button onClick={() => setStep(2)}>다음: 변동자 검수</Button> : null}
-              </div>
-            )}
-          </form>
+              <form onSubmit={(e) => void handleUpload(e)} className="flex flex-col gap-gutter-md">
+                <div className="flex flex-col gap-gutter-sm">
+                  <label htmlFor="roster-file" className="font-label text-label-md text-on-surface">
+                    반편성 엑셀 파일
+                  </label>
+                  <FilePicker
+                    id="roster-file"
+                    accept=".xlsx"
+                    file={rosterFile}
+                    onChange={changeFile}
+                    disabled={isBusy || isLocked}
+                    placeholder="반편성 명단을 선택하세요"
+                    hint="엑셀(.xlsx) · 최대 50MB"
+                  />
+                </div>
+                {isLocked ? (
+                  <p className="font-body text-body-sm text-on-surface-variant">
+                    이미 확정을 시작해 명단을 바꿀 수 없습니다.
+                  </p>
+                ) : roster && !preview && !isBusy ? (
+                  <div className="flex flex-wrap items-center gap-gutter-sm">
+                    <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+                      {roster.fileName}에서 학생 {roster.parsedCount}명을 읽었지만 아직 미리보기를
+                      확인하지 못했습니다.
+                    </p>
+                    <Button variant="secondary" size="compact" onClick={() => void reloadPreview()}>
+                      미리보기 다시 불러오기
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-gutter-sm">
+                    <Button
+                      type="submit"
+                      variant={preview ? "secondary" : "primary"}
+                      disabled={isBusy || !rosterFile}
+                    >
+                      {isBusy ? "명단을 확인하는 중..." : preview ? "다시 올리기" : "올리고 미리보기"}
+                    </Button>
+                    {preview ? <Button onClick={() => setStep(2)}>다음: 변동자 검수</Button> : null}
+                  </div>
+                )}
+              </form>
+            </>
+          )}
         </Card>
       ) : null}
 

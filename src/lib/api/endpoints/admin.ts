@@ -90,7 +90,7 @@ export type TeacherRoleUpdateInput = {
   position: TeacherPosition;
   grade?: number | null;
   class_no?: number | null;
-  delegated_permissions: DelegatedPermission[];
+  delegated_permissions?: DelegatedPermission[];
 };
 
 export type TeacherRoleView = {

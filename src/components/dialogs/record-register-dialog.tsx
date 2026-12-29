@@ -1,7 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { mapCriteriaAreas } from "@/app/admin/criteria/areas";
+import {
+  getFixedScoreValue,
+  getLookupTableOptions,
+  mapCriteriaAreas,
+  type ScoringTypeCode,
+} from "@/app/admin/criteria/areas";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { checkScore } from "@/app/teacher/evidence/scores";
@@ -37,6 +42,8 @@ type RecordItem = {
   max_score: number;
   /** 0이면 전체 학년 */
   target_grade: number;
+  scoring_type?: ScoringTypeCode;
+  rule_config?: Record<string, unknown> | null;
 };
 
 type EntryValues = { score: string; date: string; content: string };
@@ -113,11 +120,20 @@ export default function RecordRegisterDialog() {
   }
 
   const maxScore = item && item.max_score > 0 ? item.max_score : null;
+  const isFixedItem = item?.scoring_type === 1;
+  const fixedScore = isFixedItem ? getFixedScoreValue(item?.rule_config, item?.max_score) : null;
+  const fixedScoreStr = fixedScore !== null ? String(fixedScore) : "";
+  const lookupOptions =
+    item?.scoring_type === 3 ? getLookupTableOptions(item?.rule_config) : [];
+  const isLookupDropdown = item?.scoring_type === 3 && lookupOptions.length > 0;
   const hasOverride = students.some((student) => overrides[student.student_id]);
-  const valuesOf = (student: StudentOption): EntryValues => ({
-    ...common,
-    ...overrides[student.student_id],
-  });
+  const valuesOf = (student: StudentOption): EntryValues => {
+    const merged = {
+      ...common,
+      ...overrides[student.student_id],
+    };
+    return isFixedItem && fixedScoreStr ? { ...merged, score: fixedScoreStr } : merged;
+  };
 
   function patch(next: Partial<RecordDraft>) {
     setDraft((prev) => ({ ...prev, ...next }));
@@ -291,7 +307,19 @@ export default function RecordRegisterDialog() {
                   value={item?.item_id ?? ""}
                   onChange={(event) => {
                     const next = items.find((entry) => entry.item_id === Number(event.target.value));
-                    patch({
+                    const nextFixed =
+                      next?.scoring_type === 1
+                        ? getFixedScoreValue(next.rule_config, next.max_score)
+                        : null;
+                    const cleanedOverrides: Record<number, Partial<EntryValues>> = {};
+                    for (const [idStr, ov] of Object.entries(overrides)) {
+                      const rest: Partial<EntryValues> = {};
+                      if (ov.date !== undefined) rest.date = ov.date;
+                      if (ov.content !== undefined) rest.content = ov.content;
+                      if (Object.keys(rest).length > 0) cleanedOverrides[Number(idStr)] = rest;
+                    }
+                    setDraft((prev) => ({
+                      ...prev,
                       item: next
                         ? {
                             item_id: next.item_id,
@@ -299,9 +327,23 @@ export default function RecordRegisterDialog() {
                             name: next.name,
                             max_score: next.max_score,
                             target_grade: next.target_grade,
+                            scoring_type: next.scoring_type,
+                            rule_config: next.rule_config,
                           }
                         : null,
-                    });
+                      common: {
+                        ...prev.common,
+                        score:
+                          next?.scoring_type === 1
+                            ? nextFixed !== null
+                              ? String(nextFixed)
+                              : ""
+                            : next?.scoring_type === 3
+                              ? ""
+                              : prev.common.score,
+                      },
+                      overrides: cleanedOverrides,
+                    }));
                   }}
                   className={cn(fieldClass, "disabled:opacity-60")}
                 >
@@ -338,19 +380,51 @@ export default function RecordRegisterDialog() {
 
           <div className="grid grid-cols-2 md:grid-cols-[8rem_10rem_1fr] gap-gutter-md">
             <Field
-              label={maxScore === null ? "점수 (필수)" : `점수 (최대 ${maxScore})`}
+              label={
+                isFixedItem
+                  ? "점수 (고정 배점)"
+                  : isLookupDropdown
+                    ? "점수 (급간 선택)"
+                    : maxScore === null
+                      ? "점수 (필수)"
+                      : `점수 (최대 ${maxScore})`
+              }
               htmlFor="record-score"
             >
-              <input
-                id="record-score"
-                type="number"
-                inputMode="decimal"
-                min={0}
-                step="0.01"
-                value={common.score}
-                onChange={(event) => patchCommon({ score: event.target.value })}
-                className={cn(fieldClass, "tabular-nums")}
-              />
+              {isFixedItem ? (
+                <input
+                  id="record-score"
+                  type="number"
+                  disabled
+                  value={fixedScoreStr || common.score}
+                  className={cn(fieldClass, "tabular-nums disabled:opacity-75")}
+                />
+              ) : isLookupDropdown ? (
+                <select
+                  id="record-score"
+                  value={common.score}
+                  onChange={(event) => patchCommon({ score: event.target.value })}
+                  className={cn(fieldClass, "tabular-nums")}
+                >
+                  <option value="">급간·등급 선택</option>
+                  {lookupOptions.map((opt) => (
+                    <option key={opt.value} value={String(opt.score)}>
+                      {opt.displayText}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id="record-score"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step="0.01"
+                  value={common.score}
+                  onChange={(event) => patchCommon({ score: event.target.value })}
+                  className={cn(fieldClass, "tabular-nums")}
+                />
+              )}
             </Field>
             <Field label="취득일 (필수)" htmlFor="record-date">
               <input
@@ -394,19 +468,45 @@ export default function RecordRegisterDialog() {
                       <span className="max-md:col-span-2 font-body text-body-md text-on-surface tabular-nums">
                         {name}
                       </span>
-                      <input
-                        type="number"
-                        inputMode="decimal"
-                        min={0}
-                        step="0.01"
-                        value={values.score}
-                        onChange={(event) =>
-                          patchOverride(student.student_id, { score: event.target.value })
-                        }
-                        aria-label={`${name} 점수`}
-                        placeholder="점수"
-                        className={cn(rowInputClass, "tabular-nums")}
-                      />
+                      {isFixedItem ? (
+                        <input
+                          type="number"
+                          disabled
+                          value={fixedScoreStr || values.score}
+                          aria-label={`${name} 점수`}
+                          className={cn(rowInputClass, "tabular-nums disabled:opacity-75")}
+                        />
+                      ) : isLookupDropdown ? (
+                        <select
+                          value={values.score}
+                          onChange={(event) =>
+                            patchOverride(student.student_id, { score: event.target.value })
+                          }
+                          aria-label={`${name} 점수`}
+                          className={cn(rowInputClass, "tabular-nums")}
+                        >
+                          <option value="">급간 선택</option>
+                          {lookupOptions.map((opt) => (
+                            <option key={opt.value} value={String(opt.score)}>
+                              {opt.displayText}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min={0}
+                          step="0.01"
+                          value={values.score}
+                          onChange={(event) =>
+                            patchOverride(student.student_id, { score: event.target.value })
+                          }
+                          aria-label={`${name} 점수`}
+                          placeholder="점수"
+                          className={cn(rowInputClass, "tabular-nums")}
+                        />
+                      )}
                       <input
                         type="date"
                         max={todayKstIso()}

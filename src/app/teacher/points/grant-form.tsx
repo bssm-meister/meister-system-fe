@@ -19,7 +19,7 @@ export function GrantForm({ directory }: { directory: StudentDirectory }) {
         setNotice(null);
         void grant.submit(event);
       }}
-      className="lg:w-[300px] xl:w-[340px] lg:shrink-0 bg-surface-container-lowest rounded-md lg:rounded-lg border border-outline-variant/60 lg:border-0 p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md"
+      className="lg:w-[320px] xl:w-[360px] lg:shrink-0 bg-surface-container-lowest rounded-md lg:rounded-lg border border-outline-variant/60 lg:border-0 p-gutter-md lg:p-gutter-lg flex flex-col gap-gutter-md"
     >
       <h2 id="grant-form-title" className="font-headline text-headline-md text-on-surface">
         상벌점 부여

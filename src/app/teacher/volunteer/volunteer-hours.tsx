@@ -92,6 +92,15 @@ export function VolunteerHours() {
   const records = pending.data?.records ?? [];
   const plans = pending.data?.plans ?? [];
   const pendingCount = records.length + plans.length;
+  const showPendingTab = pendingCount > 0;
+  const tabItems = showPendingTab
+    ? [
+        { label: "학생별 누적" },
+        { label: "승인 내역" },
+        { label: "신청 심사", count: String(pendingCount) },
+      ]
+    : [{ label: "학생별 누적" }, { label: "승인 내역" }];
+  const activeTab = !showPendingTab && tab === 2 ? 0 : tab;
   const rows = (summary.data?.items ?? []).filter(
     (row) =>
       classFilter.matches(directory.byId?.get(row.student_id)) &&
@@ -182,11 +191,7 @@ export function VolunteerHours() {
         label="봉사시간 보기"
         className="self-start"
         mobile="fill"
-        items={[
-          { label: "학생별 누적" },
-          { label: "신청 심사", count: pending.data ? String(pendingCount) : undefined },
-          { label: "승인 내역" },
-        ]}
+        items={tabItems}
         onChange={setTab}
       />
 
@@ -203,7 +208,7 @@ export function VolunteerHours() {
         </p>
       ) : null}
 
-      {tab === 0 ? (
+      {activeTab === 0 ? (
         <>
           {summary.error ? <ErrorNotice onRetry={summary.reload}>{summary.error}</ErrorNotice> : null}
           {criteria.error ? (
@@ -355,7 +360,7 @@ export function VolunteerHours() {
             </div>
           </section>
         </>
-      ) : tab === 2 ? (
+      ) : activeTab === 1 ? (
         <ApprovedRecords directory={directory} classFilter={classFilter} onDone={setNotice} />
       ) : pending.isLoading ? (
         <p role="status" className="font-body text-body-md text-on-surface-variant">

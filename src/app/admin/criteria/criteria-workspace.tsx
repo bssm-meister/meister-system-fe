@@ -261,6 +261,31 @@ export function CriteriaWorkspace() {
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-gutter-xs">
+          {!readOnly ? (
+            <Button
+              variant="secondary"
+              size="compact"
+              label="md"
+              onClick={() =>
+                open("ai-criteria-pdf", {
+                  data: {
+                    year,
+                    defaultGrade: grade,
+                    areas: areas.map((item) => ({
+                      area_id: item.area_id,
+                      name: item.name,
+                      max_score: item.max_score,
+                    })),
+                    onSaved: loadTree,
+                  },
+                })
+              }
+              className="gap-gutter-xs"
+            >
+              <Icon name="auto_awesome" className="text-[16px] text-primary" />
+              운영계획 PDF로 AI 기준 생성
+            </Button>
+          ) : null}
           <Button
             variant="secondary"
             size="compact"

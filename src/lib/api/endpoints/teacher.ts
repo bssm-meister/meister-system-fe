@@ -1,9 +1,11 @@
-import { apiGet, apiGetEnvelope, apiPost } from "../client";
+import { apiGet, apiGetEnvelope, apiPost } from "../client.ts";
 import type { PageQuery } from "../types";
 
 export type TeacherDashboardQuery = {
   year?: number;
 };
+
+export type TeacherStudentSortBy = "student_number" | "score_desc" | "score_asc";
 
 export type TeacherStudentsQuery = PageQuery & {
   year?: number;
@@ -12,6 +14,7 @@ export type TeacherStudentsQuery = PageQuery & {
   search?: string;
   cert_status?: string;
   scope?: "mine" | "all";
+  sort_by?: TeacherStudentSortBy;
 };
 
 export type MonthlyEvaluationQuery = {

@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { buttonClass } from "@/components/ui/button";
+import { useAuth } from "@/lib/api";
 import { cn } from "@/lib/cn";
+import { resolveAuthenticatedDestination } from "@/lib/login-redirect";
 
 const documents = [
   { href: "/terms", label: "이용약관" },
@@ -12,6 +14,8 @@ const documents = [
 
 export function PublicNav() {
   const pathname = usePathname();
+  const { user, isLoading } = useAuth();
+  const homeDestination = !isLoading && user ? resolveAuthenticatedDestination(user) : null;
 
   return (
     <nav aria-label="공개 메뉴" className="flex items-center gap-gutter-lg">
@@ -31,10 +35,10 @@ export function PublicNav() {
         </Link>
       ))}
       <Link
-        href="/login"
+        href={homeDestination ?? "/login"}
         className={buttonClass({ variant: "neutral", size: "compact", className: "rounded-sm!" })}
       >
-        로그인
+        {homeDestination ? "홈으로" : "로그인"}
       </Link>
     </nav>
   );
@@ -42,10 +46,15 @@ export function PublicNav() {
 
 export function PublicFooterNav() {
   const pathname = usePathname();
+  const { user, isLoading } = useAuth();
+  const homeDestination = !isLoading && user ? resolveAuthenticatedDestination(user) : null;
+  const tailLink = homeDestination
+    ? { href: homeDestination, label: "홈으로" }
+    : { href: "/login", label: "로그인" };
 
   return (
     <nav aria-label="하단 메뉴" className="flex items-center gap-gutter-md">
-      {[...documents, { href: "/login", label: "로그인" }].map(({ href, label }) => (
+      {[...documents, tailLink].map(({ href, label }) => (
         <Link
           key={href}
           href={href}

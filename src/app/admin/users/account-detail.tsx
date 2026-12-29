@@ -33,7 +33,11 @@ export function AccountDetail({ account, onUpdated, ref }: AccountDetailProps) {
 
   const isTeacher = account.role === "teacher";
   const classroom = formatAccountClassroom(account);
-  const permissions: DelegatedPermission[] = account.delegated_permissions ?? [];
+  const isHomeroomPosition = account.position === "정담임" || account.position === "부담임";
+  const autoPermissions = isHomeroomPosition
+    ? (Object.keys(DELEGATION_LABELS) as DelegatedPermission[])
+    : [];
+  const permissions: DelegatedPermission[] = isTeacher ? autoPermissions : (account.delegated_permissions ?? []);
 
   function editRoles() {
     open("roles-edit", {
@@ -45,7 +49,6 @@ export function AccountDetail({ account, onUpdated, ref }: AccountDetailProps) {
         position: account.position ?? "일반교사",
         grade: account.grade,
         class_no: account.class_no,
-        delegated_permissions: permissions,
         onSaved: onUpdated,
       },
     });
@@ -149,7 +152,14 @@ export function AccountDetail({ account, onUpdated, ref }: AccountDetailProps) {
 
       {isTeacher ? (
         <div className="flex flex-col gap-gutter-xs">
-          <span className="font-label text-label-md text-on-surface-variant">맡은 권한</span>
+          <div className="flex items-center justify-between gap-gutter-xs">
+            <span className="font-label text-label-md text-on-surface-variant">자동 적용 권한</span>
+            {isHomeroomPosition ? (
+              <span className="font-label text-label-sm text-on-surface-variant">
+                직책에 따라 자동 적용
+              </span>
+            ) : null}
+          </div>
           <div className="flex flex-wrap items-center gap-gutter-xs">
             {permissions.length > 0 ? (
               permissions.map((perm) => (
@@ -159,7 +169,7 @@ export function AccountDetail({ account, onUpdated, ref }: AccountDetailProps) {
               ))
             ) : (
               <span className="font-body text-body-sm text-on-surface-variant">
-                따로 맡은 권한이 없습니다.
+                일반교사는 자동 적용되는 담임 권한이 없습니다.
               </span>
             )}
           </div>
@@ -197,7 +207,7 @@ export function AccountDetail({ account, onUpdated, ref }: AccountDetailProps) {
                 className="w-full gap-gutter-xs"
               >
                 <Icon name="admin_panel_settings" className="text-[18px] text-primary" />
-                직책·권한 바꾸기
+                직책·담임 학급 바꾸기
               </Button>
             ) : null}
             <Button
