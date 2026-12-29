@@ -81,6 +81,7 @@ export type AdminUsersQuery = PageQuery & {
   search?: string;
   grade?: number;
   class_no?: number;
+  year?: number;
   /** 이름·아이디·이메일을 가리지 않고 받는다. 관리자만 쓸 수 있다. */
   unmask?: boolean;
 };
@@ -101,6 +102,25 @@ export type TeacherRoleView = {
   grade: number | null;
   class_no: number | null;
   delegated_permissions: DelegatedPermission[];
+  updated_at: string;
+};
+
+export type StudentPlacementUpdateInput = {
+  year?: number | null;
+  grade: number;
+  class_no: number;
+  number: number;
+  department?: string | null;
+};
+
+export type StudentPlacementView = {
+  user_uuid: string;
+  student_id: number;
+  year: number;
+  grade: number;
+  class_no: number;
+  number: number;
+  department?: string | null;
   updated_at: string;
 };
 
@@ -215,6 +235,9 @@ export type PromotionStudentReviewInput = {
   roster_token: string;
   enrollment_status: "ENROLLED" | "LEAVE" | "DROPOUT" | "TRANSFERRED_OUT" | "GRADUATED";
   reason?: string | null;
+  next_grade?: number | null;
+  next_class?: number | null;
+  next_number?: number | null;
 };
 
 export type PromotionPreviewStudent = {
@@ -247,7 +270,7 @@ export const adminApi = {
     apiGet<AdminOverview>("/admin/overview", query),
   recalculate: (body: RecalculateInput) =>
     apiPost<RecalculatedResult>("/admin/recalculate", body),
-  exportStats: (query: { year: number; grade?: number; format?: "xlsx" | "pdf" | "csv" }) =>
+  exportStats: (query: { year: number; grade?: number; format?: "xlsx" | "pdf" }) =>
     apiGet<DownloadTicket>("/admin/export/stats", query),
 
   // 감사 로그 · 정리
@@ -271,6 +294,8 @@ export const adminApi = {
     apiPost<CreatedAccountResult>("/admin/users/teachers", body),
   updateTeacherRole: (userUuid: string, body: TeacherRoleUpdateInput) =>
     apiPatch<TeacherRoleView>(`/admin/users/${userUuid}/teacher-role`, body),
+  updateStudentPlacement: (userUuid: string, body: StudentPlacementUpdateInput) =>
+    apiPatch<StudentPlacementView>(`/admin/users/${userUuid}/student-placement`, body),
   resetPassword: (userUuid: string, body?: AdminResetPasswordInput) =>
     apiPost<AdminResetPasswordResult>(`/admin/users/${userUuid}/reset-password`, body ?? {}),
   softDeleteUser: (userUuid: string, reason: string) =>

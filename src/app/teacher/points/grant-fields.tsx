@@ -112,7 +112,6 @@ export function usePointsGrant(
   }
 
   return {
-    year,
     rules,
     rule,
     students,
@@ -142,9 +141,15 @@ export function usePointsGrant(
 export function PointsGrantFields({
   grant,
   directory,
+  className,
+  children,
 }: {
   grant: ReturnType<typeof usePointsGrant>;
   directory: StudentDirectory;
+  /** 학생 목록과 나머지 입력칸을 놓는 방법 */
+  className?: string;
+  /** 입력칸 아래에 둘 단추 */
+  children?: React.ReactNode;
 }) {
   const id = useId();
   const { rules, rule } = grant;
@@ -154,75 +159,80 @@ export function PointsGrantFields({
       {grant.error ? <FormError message={grant.error} /> : null}
       {grant.outcome ? <BatchOutcomeNotice outcome={grant.outcome} /> : null}
       <fieldset disabled={grant.isSubmitting} className="contents">
-        <StudentPicker
-          directory={directory}
-          selected={grant.students}
-          onChange={grant.setStudents}
-          year={grant.year}
-        />
-        {rules.error ? <ErrorNotice onRetry={rules.reload}>{rules.error}</ErrorNotice> : null}
-        <Field label="생활규정 항목 (필수)" htmlFor={`${id}-rule`}>
-          <select
-            id={`${id}-rule`}
-            required
-            value={grant.ruleCode}
-            onChange={(event) => grant.setRuleCode(event.target.value)}
-            className={fieldClass}
-          >
-            <option value="">
-              {rules.isLoading
-                ? "불러오는 중..."
-                : rules.data?.length === 0
-                  ? "등록된 생활규정이 없습니다"
-                  : "항목을 골라 주세요"}
-            </option>
-            {ruleGroups.map((type) => {
-              const items = rules.data?.filter((item) => item.type === type) ?? [];
-              return items.length > 0 ? (
-                <optgroup key={type} label={pointLabel[type]}>
-                  {items.map((item) => (
-                    <option key={item.code} value={item.code}>
-                      {item.name} ({formatPoints(type, item.points)}점)
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null;
-            })}
-          </select>
-        </Field>
-        {rule ? (
-          <p className="flex items-center gap-gutter-sm font-body text-body-sm text-on-surface-variant">
-            <Badge tone={pointTone[rule.type]}>{pointLabel[rule.type]}</Badge>
-            <span
-              className={cn("font-title text-title-md tabular-nums", pointTextClass[rule.type])}
-            >
-              {formatPoints(rule.type, rule.points)}점
-            </span>
-            규정에 정해진 점수입니다.
-          </p>
-        ) : null}
-        <Field label="발생일 (필수)" htmlFor={`${id}-date`}>
-          <input
-            id={`${id}-date`}
-            type="date"
-            required
-            max={todayKstIso()}
-            value={grant.occurredAt}
-            onChange={(event) => grant.setOccurredAt(event.target.value)}
-            className={cn(fieldClass, "tabular-nums")}
+        <div className={cn("flex flex-col gap-gutter-md", className)}>
+          <StudentPicker
+            directory={directory}
+            selected={grant.students}
+            onChange={grant.setStudents}
+            withDemeritFilter
           />
-        </Field>
-        <Field label="부여 사유 (필수)" htmlFor={`${id}-reason`}>
-          <textarea
-            id={`${id}-reason`}
-            required
-            rows={2}
-            value={grant.reason}
-            onChange={(event) => grant.setReason(event.target.value)}
-            placeholder="예: 21:30 기숙사 인원 점검 미참석"
-            className={fieldClass}
-          />
-        </Field>
+          <div className="min-w-0 flex flex-col gap-gutter-md">
+            {rules.error ? <ErrorNotice onRetry={rules.reload}>{rules.error}</ErrorNotice> : null}
+            <Field label="생활규정 항목 (필수)" htmlFor={`${id}-rule`}>
+              <select
+                id={`${id}-rule`}
+                required
+                value={grant.ruleCode}
+                onChange={(event) => grant.setRuleCode(event.target.value)}
+                className={fieldClass}
+              >
+                <option value="">
+                  {rules.isLoading
+                    ? "불러오는 중..."
+                    : rules.data?.length === 0
+                      ? "등록된 생활규정이 없습니다"
+                      : "항목을 골라 주세요"}
+                </option>
+                {ruleGroups.map((type) => {
+                  const items = rules.data?.filter((item) => item.type === type) ?? [];
+                  return items.length > 0 ? (
+                    <optgroup key={type} label={pointLabel[type]}>
+                      {items.map((item) => (
+                        <option key={item.code} value={item.code}>
+                          {item.name} ({formatPoints(type, item.points)}점)
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : null;
+                })}
+              </select>
+            </Field>
+            {rule ? (
+              <p className="flex items-center gap-gutter-sm font-body text-body-sm text-on-surface-variant">
+                <Badge tone={pointTone[rule.type]}>{pointLabel[rule.type]}</Badge>
+                <span
+                  className={cn("font-title text-title-md tabular-nums", pointTextClass[rule.type])}
+                >
+                  {formatPoints(rule.type, rule.points)}점
+                </span>
+                규정에 정해진 점수입니다.
+              </p>
+            ) : null}
+            <Field label="발생일 (필수)" htmlFor={`${id}-date`}>
+              <input
+                id={`${id}-date`}
+                type="date"
+                required
+                max={todayKstIso()}
+                value={grant.occurredAt}
+                onChange={(event) => grant.setOccurredAt(event.target.value)}
+                className={cn(fieldClass, "tabular-nums")}
+              />
+            </Field>
+            <Field label="부여 사유 (필수)" htmlFor={`${id}-reason`}>
+              <textarea
+                id={`${id}-reason`}
+                required
+                rows={2}
+                value={grant.reason}
+                onChange={(event) => grant.setReason(event.target.value)}
+                placeholder="예: 21:30 기숙사 인원 점검 미참석"
+                className={fieldClass}
+              />
+            </Field>
+            {children}
+          </div>
+        </div>
       </fieldset>
     </>
   );

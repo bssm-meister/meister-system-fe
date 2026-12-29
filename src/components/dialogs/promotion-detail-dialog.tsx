@@ -25,6 +25,9 @@ export type PromotionDetailDialogData = {
   name: string;
   previousClass: string;
   nextClass: string;
+  newGrade?: number | null;
+  newClass?: number | null;
+  newNumber?: number | null;
   /** 명단에서 읽은 변동 상태 */
   status: string;
   needsReview: boolean;
@@ -34,8 +37,14 @@ export type PromotionDetailDialogData = {
 /** 전입생은 새 학년도에 재학 상태가 된다. 이름이 비슷한 전출과 헷갈리면 안 된다. */
 function resolveInitialStatus(status: string): EnrollmentStatus {
   const code = status.toUpperCase();
+  if (code === "NORMAL_PROMOTED" || code === "REPEATER" || code === "TRANSFER_IN" || code === "TRANSFERRED_IN") {
+    return "ENROLLED";
+  }
   return statusOptions.find((option) => option.value === code)?.value ?? "ENROLLED";
 }
+
+const inputClass =
+  "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 export default function PromotionDetailDialog() {
   const data = useDialogData<PromotionDetailDialogData>({
@@ -44,26 +53,60 @@ export default function PromotionDetailDialog() {
     name: "",
     previousClass: "",
     nextClass: "",
+    newGrade: null,
+    newClass: null,
+    newNumber: null,
     status: "ENROLLED",
     needsReview: false,
   });
   const { close } = useDialog();
 
   const [status, setStatus] = useState<EnrollmentStatus>(() => resolveInitialStatus(data.status));
+  const [nextGrade, setNextGrade] = useState(data.newGrade != null ? String(data.newGrade) : "");
+  const [nextClass, setNextClass] = useState(data.newClass != null ? String(data.newClass) : "");
+  const [nextNumber, setNextNumber] = useState(data.newNumber != null ? String(data.newNumber) : "");
   const [reason, setReason] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const isEnrolled = status === "ENROLLED";
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSaving) return;
     setError(null);
+
+    let placementPayload: { next_grade?: number; next_class?: number; next_number?: number } = {};
+    if (isEnrolled) {
+      const hasAny =
+        nextGrade.trim() !== "" || nextClass.trim() !== "" || nextNumber.trim() !== "";
+      if (hasAny) {
+        const g = Number(nextGrade);
+        const c = Number(nextClass);
+        const n = Number(nextNumber);
+        if (!Number.isInteger(g) || g < 1 || g > 3) {
+          setError("새 학년을 1~3으로 입력해 주세요.");
+          return;
+        }
+        if (!Number.isInteger(c) || c < 1 || c > 127) {
+          setError("새 반을 1~127 사이 숫자로 입력해 주세요.");
+          return;
+        }
+        if (!Number.isInteger(n) || n < 1 || n > 127) {
+          setError("새 번호를 1~127 사이 숫자로 입력해 주세요.");
+          return;
+        }
+        placementPayload = { next_grade: g, next_class: c, next_number: n };
+      }
+    }
+
     setIsSaving(true);
     try {
       await adminApi.reviewPromotionStudent(data.studentId, {
         roster_token: data.rosterToken,
         enrollment_status: status,
         reason: reason.trim() || null,
+        ...placementPayload,
       });
       data.onSaved?.();
       close();
@@ -83,9 +126,9 @@ export default function PromotionDetailDialog() {
     >
       <DialogHeader
         titleId="promo-review-title"
-        title="변동자 검수"
+        title="변동자 검수 · 반편성 수정"
         descriptionId="promo-review-desc"
-        description="학생의 학적 상태와 바뀐 이유를 확인해 기록합니다"
+        description="학생의 학적 상태와 새 학년·반·번호를 확인해 수정합니다"
       />
       <form
         aria-busy={isSaving}
@@ -130,7 +173,7 @@ export default function PromotionDetailDialog() {
               id="promo-status"
               value={status}
               onChange={(event) => setStatus(event.target.value as EnrollmentStatus)}
-              className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+              className={inputClass}
             >
               {statusOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -139,6 +182,55 @@ export default function PromotionDetailDialog() {
               ))}
             </select>
           </div>
+          {isEnrolled ? (
+            <div className="grid grid-cols-3 gap-gutter-sm">
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="promo-next-grade" className="font-label text-label-md text-on-surface">
+                  새 학년
+                </label>
+                <input
+                  id="promo-next-grade"
+                  type="number"
+                  min={1}
+                  max={3}
+                  value={nextGrade}
+                  onChange={(e) => setNextGrade(e.target.value)}
+                  placeholder="학년"
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="promo-next-class" className="font-label text-label-md text-on-surface">
+                  새 반
+                </label>
+                <input
+                  id="promo-next-class"
+                  type="number"
+                  min={1}
+                  max={127}
+                  value={nextClass}
+                  onChange={(e) => setNextClass(e.target.value)}
+                  placeholder="반"
+                  className={inputClass}
+                />
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <label htmlFor="promo-next-number" className="font-label text-label-md text-on-surface">
+                  새 번호
+                </label>
+                <input
+                  id="promo-next-number"
+                  type="number"
+                  min={1}
+                  max={127}
+                  value={nextNumber}
+                  onChange={(e) => setNextNumber(e.target.value)}
+                  placeholder="번호"
+                  className={inputClass}
+                />
+              </div>
+            </div>
+          ) : null}
           <div className="flex flex-col gap-gutter-xs">
             <label htmlFor="promo-memo" className="font-label text-label-md text-on-surface">
               바뀐 이유 (선택, 255자까지)

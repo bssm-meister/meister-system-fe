@@ -2,7 +2,11 @@ import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { useAcademicYear } from "@/lib/api";
 import { formatStudentCode, loadStudents, type StudentOption } from "./students";
 
-export type DirectoryStudent = StudentOption & { grade: number; class_no: number };
+export type DirectoryStudent = StudentOption & {
+  grade: number;
+  class_no: number;
+  net_demerit: number;
+};
 
 /** 전교생 명단. 학생을 고르는 입력과, 학생 번호만 있는 기록에 이름을 붙일 때 쓴다. */
 export function useStudentDirectory() {
@@ -18,6 +22,7 @@ export function useStudentDirectory() {
           code: formatStudentCode(row.grade, row.class_no, row.number),
           grade: row.grade,
           class_no: row.class_no,
+          net_demerit: row.net_demerit,
         },
       ]),
     );

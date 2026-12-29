@@ -14,6 +14,7 @@ import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { adminApi, ApiError, useAcademicYear } from "@/lib/api";
 import { formatStudentCode, loadStudents } from "@/app/teacher/students/students";
+import { downloadXlsx } from "@/lib/xlsx";
 import { useRosterResults, type RosterKind, type RosterResult } from "./roster-results";
 
 type RecordImport = "grade" | "attendance" | "volunteer" | "submission";
@@ -75,38 +76,19 @@ const templates = [
   },
 ];
 
-function quoteCsvCell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
-}
-
-/** 엑셀이 수식으로 실행하지 않게 막는다. 값이 바뀌므로 비밀번호에는 쓰지 않는다. */
-function neutralizeFormula(value: string): string {
-  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-}
-
-function downloadCsv(filename: string, lines: string[]) {
-  const blob = new Blob([`\uFEFF${lines.join("\n")}\n`], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 function downloadCredentials({ kind, credentials }: RosterResult) {
-  downloadCsv(`${kind}_initial_passwords.csv`, [
-    "이름,이메일,초기비밀번호",
-    ...credentials.map((item) =>
-      [
-        neutralizeFormula(item.name ?? ""),
-        neutralizeFormula(item.email ?? ""),
+  downloadXlsx(
+    `${kind}_initial_passwords.xlsx`,
+    [
+      ["이름", "이메일", "초기비밀번호"],
+      ...credentials.map((item) => [
+        item.name ?? "",
+        item.email ?? "",
         item.initial_password,
-      ]
-        .map(quoteCsvCell)
-        .join(","),
-    ),
-  ]);
+      ]),
+    ],
+    "초기비밀번호",
+  );
 }
 
 /** 실적 점수 양식에 적을 시스템 번호를 학번과 이름으로 찾아볼 수 있는 파일 */
@@ -125,16 +107,18 @@ function StudentNumbers() {
         setError(`${year}학년도에 등록된 학생이 없습니다.`);
         return;
       }
-      downloadCsv(`${year}_student_numbers.csv`, [
-        "시스템 번호,학번,이름",
-        ...items.map((row) =>
-          [
-            String(row.student_id),
+      downloadXlsx(
+        `${year}_student_numbers.xlsx`,
+        [
+          ["시스템 번호", "학번", "이름"],
+          ...items.map((row) => [
+            row.student_id,
             formatStudentCode(row.grade, row.class_no, row.number),
-            quoteCsvCell(neutralizeFormula(row.name)),
-          ].join(","),
-        ),
-      ]);
+            row.name,
+          ]),
+        ],
+        `${year}학년도`,
+      );
       if (truncated) setError("학생이 너무 많아 일부만 담았습니다.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "학생 명단을 불러오지 못했습니다.");

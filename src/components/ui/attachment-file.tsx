@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
+import { useEffect, useState } from "react";
 import { ApiError, downloadWithTicket, fetchWithTicket } from "@/lib/api";
 import type { DownloadTicket } from "@/lib/api/types";
 import { Button } from "./button";
 import { Icon } from "./icon";
+import { PreviewDialog, canPreview } from "./preview-dialog";
 
 /**
  * 화면에서 열어도 되는 형식. 서버가 알려 준 형식은 믿지 않고 확장자로 정한다.
@@ -21,8 +21,7 @@ const PREVIEW_TYPES: Record<string, string> = {
 
 function previewType(name: string): string | null {
   const type = PREVIEW_TYPES[name.split(".").pop()?.toLowerCase() ?? ""] ?? null;
-  // 안드로이드 크롬처럼 PDF를 화면에 띄우지 못하는 브라우저도 있다.
-  return type === "application/pdf" && !navigator.pdfViewerEnabled ? null : type;
+  return type && canPreview(type) ? type : null;
 }
 
 type AttachmentFileProps = {
@@ -106,68 +105,23 @@ export function AttachmentFile({ name, path, getTicket }: AttachmentFileProps) {
       ) : null}
       {preview ? (
         <PreviewDialog
-          name={name}
+          title={name}
           {...preview}
-          isDownloading={busy === "download"}
-          onDownload={download}
+          alt={`첨부한 이미지 ${name}`}
+          download={
+            <Button
+              variant="text"
+              size="compact"
+              pill
+              disabled={busy === "download"}
+              onClick={download}
+            >
+              {busy === "download" ? "받는 중..." : "내려받기"}
+            </Button>
+          }
           onClose={() => setPreview(null)}
         />
       ) : null}
     </div>
-  );
-}
-
-function PreviewDialog({
-  name,
-  url,
-  type,
-  isDownloading,
-  onDownload,
-  onClose,
-}: {
-  name: string;
-  url: string;
-  type: string;
-  isDownloading: boolean;
-  onDownload: () => void;
-  onClose: () => void;
-}) {
-  const titleId = useId();
-
-  return (
-    <DialogFrame labelledBy={titleId} onClose={onClose} className="max-w-[960px]">
-      <DialogHeader titleId={titleId} title={<span className="break-all">{name}</span>} />
-      {type === "application/pdf" ? (
-        <iframe
-          src={url}
-          title={`${name} 미리 보기`}
-          className="w-full h-[calc(100dvh-288px)] min-h-64 shrink-0 rounded-md bg-surface-container-lowest"
-        />
-      ) : (
-        // 방금 받은 파일이라 next/image로 줄이거나 바꿀 수 없다.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={url}
-          alt={`첨부한 이미지 ${name}`}
-          className="max-w-full max-h-[calc(100dvh-288px)] min-h-0 self-center object-contain rounded-md"
-        />
-      )}
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener"
-        className="self-start min-h-10 inline-flex items-center gap-gutter-xs font-label text-label-lg text-primary hover:underline rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        <Icon name="open_in_new" className="text-[16px]" />새 창에서 크게 보기
-      </a>
-      <DialogFooter>
-        <Button variant="text" size="compact" pill disabled={isDownloading} onClick={onDownload}>
-          {isDownloading ? "받는 중..." : "내려받기"}
-        </Button>
-        <Button size="md" pill closesDialog>
-          닫기
-        </Button>
-      </DialogFooter>
-    </DialogFrame>
   );
 }

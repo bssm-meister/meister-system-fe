@@ -20,7 +20,7 @@ function closeLogin() {
 
 /**
  * 주소에 로그인 요청(`/?login=1`)이 있으면 로그인 창을 띄운다. 주소로 여닫으므로 브라우저의 뒤로 가기로도 닫힌다.
- * 이미 로그인한 사용자는 자기 화면으로 보낸다.
+ * 로그인한 사용자는 보려던 화면(`next`)이나 자기 첫 화면으로 보낸다. 메인 화면에서 옮겨 가는 일은 여기서만 한다.
  */
 export function HomeLogin() {
   const { user, isLoading } = useAuth();

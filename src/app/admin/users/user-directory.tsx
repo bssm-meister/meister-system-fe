@@ -10,7 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { EmptyRow, SelectableRow } from "@/components/ui/table-rows";
-import { adminApi, ApiError, fetchAllPages, useAuth, type AuthRole, type PageMetadata } from "@/lib/api";
+import { adminApi, ApiError, fetchAllPages, useAcademicYear, useAuth, type AuthRole, type PageMetadata } from "@/lib/api";
 import type { AdminAccount } from "@/lib/api/endpoints/admin";
 import { cn } from "@/lib/cn";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
@@ -78,6 +78,7 @@ const cellClass = "px-gutter-xs xl:px-gutter-sm py-gutter-sm whitespace-nowrap";
 export function UserDirectory() {
   const { open } = useDialog();
   const { user } = useAuth();
+  const { year } = useAcademicYear();
   const isAdmin = user?.role === "admin";
   const begin = useLatestRequest();
   const { panelRef, scrollToPanel } = usePanelScroll();
@@ -104,7 +105,7 @@ export function UserDirectory() {
 
   /** 마지막 탭은 초대 코드라 계정 목록이 없다 */
   const userTab = userTabs.at(tab) ?? null;
-  const key = [tab, page, gradeFilter, classFilter, sortBy, unmask, search].join("|");
+  const key = [year, tab, page, gradeFilter, classFilter, sortBy, unmask, search].join("|");
 
   const load = useCallback(async () => {
     const isCurrent = begin();
@@ -113,6 +114,7 @@ export function UserDirectory() {
       const query = {
         role: userTab.role,
         is_deleted: userTab.isDeleted,
+        year,
         search: search || undefined,
         ...(isAdmin && unmask ? { unmask: true } : {}),
       };
@@ -156,7 +158,7 @@ export function UserDirectory() {
       const error = err instanceof ApiError ? err.message : "사용자 목록을 불러오지 못했습니다.";
       setResult({ key, items: [], total: 0, totalPages: 1, error });
     }
-  }, [begin, classFilter, gradeFilter, isAdmin, key, page, search, sortBy, unmask, userTab]);
+  }, [begin, classFilter, gradeFilter, isAdmin, key, page, search, sortBy, unmask, userTab, year]);
 
   useEffect(() => {
     void Promise.resolve().then(load);

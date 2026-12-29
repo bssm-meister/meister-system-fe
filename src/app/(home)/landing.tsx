@@ -1,15 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useRef, useSyncExternalStore } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useRef, useSyncExternalStore } from "react";
 import { LogoMark } from "@/components/shell/logo-mark";
 import { Wordmark } from "@/components/shell/wordmark";
 import { commonAnswers } from "@/components/help/common-answers";
 import { buttonClass } from "@/components/ui/button";
 import { useAuth } from "@/lib/api/auth-store";
 import { cn } from "@/lib/cn";
-import { resolveAuthenticatedDestination } from "@/lib/login-redirect";
+import { AreaList } from "./area-list";
+import { GradeCriteriaButtons } from "./grade-criteria";
 import { HomeLogin } from "./home-login";
 import { LogoParticles } from "./logo-particles";
 import { MainNav } from "./main-nav";
@@ -29,8 +29,6 @@ function useReducedMotion() {
     () => false,
   );
 }
-
-const areas = ["직업기초능력", "전문기술역량", "인성·직업의식", "인문학적 소양", "외국어 능력"];
 
 const steps = [
   { title: "증빙 제출", body: "학생이 활동을 증명하는 파일이나 링크를 올립니다." },
@@ -63,18 +61,12 @@ const sectionTitleClass = "font-headline text-headline-lg text-on-surface";
 /** 로그인 전에 보이는 메인 화면. 로그인 창도 이 위에 띄운다. */
 export function Landing() {
   const { user, isLoading, connectionFailed, retryConnection } = useAuth();
-  const router = useRouter();
   const stageRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const slotRef = useRef<HTMLSpanElement>(null);
   const logoRef = useRef<SVGSVGElement>(null);
   const nameRef = useRef<HTMLSpanElement>(null);
   const reducedMotion = useReducedMotion();
-
-  useEffect(() => {
-    if (isLoading || !user) return;
-    router.replace(resolveAuthenticatedDestination(user));
-  }, [isLoading, user, router]);
 
   // 로그인 여부를 알기 전이나 연결 복구 중에는 비로그인 랜딩을 노출하지 않는다.
   const ready = !isLoading && !user && !connectionFailed;
@@ -114,7 +106,7 @@ export function Landing() {
           className="fixed inset-0 z-30 flex items-center justify-center px-5 pointer-events-none"
         >
           <p className="font-body text-body-md text-on-surface-variant">
-            {user ? "홈 화면으로 이동하는 중입니다…" : "로그인 상태를 확인하는 중입니다…"}
+            {user ? "화면을 여는 중입니다…" : "로그인 상태를 확인하는 중입니다…"}
           </p>
         </div>
       )}
@@ -182,14 +174,13 @@ export function Landing() {
               인증 영역
             </h2>
             <div>
-              <ul className="flex flex-wrap gap-x-gutter-xl gap-y-gutter-sm font-title text-title-lg">
-                {areas.map((area) => (
-                  <li key={area}>{area}</li>
-                ))}
-              </ul>
+              <AreaList />
               <p className="mt-gutter-md max-w-[38em] font-body text-[1rem] leading-relaxed text-on-surface-variant text-pretty break-keep">
-                배점과 등급 기준은 학년도마다 정합니다. 로그인하면 영역별 점수와 등급을 볼 수 있습니다.
+                평가 항목과 세부 배점은 학년마다 다릅니다. 로그인하면 내 영역별 점수와 등급을 볼 수 있습니다.
               </p>
+              <div className="mt-gutter-lg">
+                <GradeCriteriaButtons />
+              </div>
             </div>
           </section>
 

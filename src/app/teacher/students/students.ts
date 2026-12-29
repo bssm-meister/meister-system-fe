@@ -8,8 +8,6 @@ import {
 export type ClassStudentRow = TeacherStudentRow;
 export type StudentSortBy = TeacherStudentSortBy;
 
-export const STUDENT_PICKER_PAGE_SIZE = 30;
-
 /** 학생을 고르거나 이름으로 보일 때 쓰는 최소 정보 */
 export type StudentOption = {
   student_id: number;
@@ -18,53 +16,52 @@ export type StudentOption = {
   code: string;
 };
 
-export type PickerStudentOption = StudentOption & {
-  grade: number;
-  class_no: number;
-};
 export function formatStudentCode(grade: number, classNo: number, num: number): string {
   return `${grade}${classNo}${String(num).padStart(2, "0")}`;
 }
 
-export function toPickerStudentOption(
-  row: Pick<TeacherStudentRow, "student_id" | "name" | "grade" | "class_no" | "number">,
-): PickerStudentOption {
-  return {
-    student_id: row.student_id,
-    name: row.name,
-    code: formatStudentCode(row.grade, row.class_no, row.number),
-    grade: row.grade,
-    class_no: row.class_no,
-  };
+/** 학번으로 만든 반 이름. 예: 2104 → 2학년 1반 */
+export function classLabelOf(code: string): string {
+  const [, grade, classNo] = /^(\d)(\d+)\d{2}$/.exec(code) ?? [];
+  return grade ? `${grade}학년 ${classNo}반` : "반 정보 없음";
 }
 
-export function mergeUniqueStudents<T extends { student_id: number }>(
-  existing: T[],
-  incoming: T[],
-): T[] {
-  const byId = new Map<number, T>();
-  for (const item of existing) byId.set(item.student_id, item);
-  for (const item of incoming) {
-    if (!byId.has(item.student_id)) {
-      byId.set(item.student_id, item);
-    }
+/** 학번 순으로 늘어놓고 반끼리 묶는다. */
+export function groupByClass<T extends StudentOption>(
+  students: T[],
+): Array<{ label: string; students: T[] }> {
+  const groups = new Map<string, T[]>();
+  const sorted = [...students].sort((a, b) =>
+    a.code.localeCompare(b.code, "ko", { numeric: true }),
+  );
+  for (const student of sorted) {
+    const label = classLabelOf(student.code);
+    groups.set(label, [...(groups.get(label) ?? []), student]);
   }
-  return [...byId.values()];
+  return [...groups].map(([label, members]) => ({ label, students: members }));
 }
 
 export function filterStudentOptions<
-  T extends StudentOption & { grade?: number; class_no?: number },
+  T extends StudentOption & { grade?: number; class_no?: number; net_demerit?: number },
 >(
   students: T[],
-  filter: { grade?: number | null; classNo?: number | null; query?: string },
+  filter: {
+    grade?: number | null;
+    classNo?: number | null;
+    /** 순벌점이 이 점수 이상인 학생만. 0이면 거르지 않는다. */
+    minDemerit?: number;
+    query?: string;
+  },
 ): T[] {
   const grade = filter.grade ?? null;
   const classNo = filter.classNo ?? null;
+  const minDemerit = filter.minDemerit ?? 0;
   const keyword = (filter.query ?? "").trim().toLowerCase();
 
   return students.filter((student) => {
     if (grade !== null && student.grade !== grade) return false;
     if (classNo !== null && student.class_no !== classNo) return false;
+    if (minDemerit > 0 && (student.net_demerit ?? 0) < minDemerit) return false;
     if (!keyword) return true;
     const classTag =
       student.grade !== undefined && student.class_no !== undefined
@@ -90,65 +87,6 @@ export function getClassOptionsForGrade(
     }
   }
   return [...classes].sort((a, b) => a - b);
-}
-
-export function sliceStudentPage<T>(
-  items: T[],
-  page: number,
-  size = STUDENT_PICKER_PAGE_SIZE,
-): { items: T[]; total: number; hasMore: boolean } {
-  const safePage = Math.max(1, Math.trunc(page));
-  const safeSize = Math.max(1, Math.trunc(size));
-  const shown = items.slice(0, safePage * safeSize);
-  return {
-    items: shown,
-    total: items.length,
-    hasMore: shown.length < items.length,
-  };
-}
-
-export async function loadStudentPickerServerPage(params: {
-  year: number;
-  grade?: number | null;
-  classNo?: number | null;
-  query?: string;
-  page: number;
-  size?: number;
-  fetcher?: typeof teacherApi.students;
-}): Promise<{
-  items: PickerStudentOption[];
-  total: number | null;
-  hasMore: boolean;
-}> {
-  const size = params.size ?? STUDENT_PICKER_PAGE_SIZE;
-  const page = Math.max(1, Math.trunc(params.page));
-  const search = params.query?.trim() || undefined;
-  const fetchStudents = params.fetcher ?? teacherApi.students;
-
-  const res = await fetchStudents({
-    year: params.year,
-    scope: "all",
-    ...(params.grade ? { grade: params.grade } : {}),
-    ...(params.classNo ? { class_no: params.classNo } : {}),
-    ...(search ? { search } : {}),
-    page,
-    size,
-  });
-
-  const rows = (res.data ?? []).map(toPickerStudentOption);
-  const metadata = res.metadata as { total_elements?: unknown; has_next?: unknown } | null | undefined;
-  const total =
-    typeof metadata?.total_elements === "number" && Number.isFinite(metadata.total_elements)
-      ? metadata.total_elements
-      : null;
-  const hasMore =
-    typeof metadata?.has_next === "boolean"
-      ? metadata.has_next
-      : total !== null
-        ? page * size < total
-        : rows.length >= size;
-
-  return { items: rows, total, hasMore };
 }
 
 export function sortStudents<
