@@ -1,9 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatTile } from "@/components/ui/stat-card";
 import { EmptyRow } from "@/components/ui/table-rows";
 import { fetchAllPages, pointsApi, useAcademicYear } from "@/lib/api";
@@ -61,8 +63,13 @@ export function StudentPointsView() {
   useDataChanged("points", points.reload);
   const rules = useKeyedLoad(String(year), () => pointsApi.listRules({ year, is_active: true }));
 
+  const [kindFilter, setKindFilter] = useState<"" | PointType>("");
   const items = points.data?.items ?? [];
-  const emptyMessage = `${year}학년도에 받은 상벌점이 없습니다.`;
+  const visibleItems = kindFilter ? items.filter((item) => item.type === kindFilter) : items;
+  const emptyMessage =
+    items.length > 0
+      ? `선택한 구분(${kindFilter === "MERIT" ? "상점" : "벌점"}) 내역이 없습니다.`
+      : `${year}학년도에 받은 상벌점이 없습니다.`;
 
   return (
     <SplitPage>
@@ -81,26 +88,39 @@ export function StudentPointsView() {
             aria-labelledby="points-history"
             className="lg:bg-surface-container-lowest lg:rounded-lg overflow-hidden flex flex-col max-lg:gap-gutter-sm"
           >
-            <div className="lg:px-gutter-lg lg:py-gutter-md lg:border-b border-outline-variant/40 flex items-center justify-between gap-gutter-sm">
-              <h2
-                id="points-history"
-                className="font-title text-title-md lg:text-title-lg text-on-surface"
-              >
-                {year}학년도 받은 내역
-              </h2>
-              {items.length > 0 ? (
-                <span className="font-label text-label-md text-on-surface-variant tabular-nums">
-                  {items.length}건
-                </span>
-              ) : null}
+            <div className="lg:px-gutter-lg lg:py-gutter-md lg:border-b border-outline-variant/40 flex flex-wrap items-center justify-between gap-gutter-sm">
+              <div className="flex items-center gap-gutter-sm">
+                <h2
+                  id="points-history"
+                  className="font-title text-title-md lg:text-title-lg text-on-surface"
+                >
+                  {year}학년도 받은 내역
+                </h2>
+                {visibleItems.length > 0 ? (
+                  <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+                    {visibleItems.length}건
+                  </span>
+                ) : null}
+              </div>
+              <SegmentedControl
+                label="상벌점 내역 구분"
+                items={[
+                  { label: "전체" },
+                  { label: "상점 내역" },
+                  { label: "벌점 내역", tone: "error" },
+                ]}
+                onChange={(index) =>
+                  setKindFilter(index === 1 ? "MERIT" : index === 2 ? "DEMERIT" : "")
+                }
+              />
             </div>
             <div className="flex flex-col gap-gutter-sm lg:hidden">
               {points.isLoading ? (
                 <EmptyCard>상벌점 내역을 불러오는 중입니다...</EmptyCard>
-              ) : items.length === 0 ? (
+              ) : visibleItems.length === 0 ? (
                 <EmptyCard>{emptyMessage}</EmptyCard>
               ) : (
-                items.map((item) => (
+                visibleItems.map((item) => (
                   <ListCard
                     key={item.point_id}
                     title={item.rule_name ?? item.reason}
@@ -145,10 +165,10 @@ export function StudentPointsView() {
                 <tbody className="divide-y divide-outline-variant/30">
                   {points.isLoading ? (
                     <EmptyRow colSpan={columns.length}>상벌점 내역을 불러오는 중입니다...</EmptyRow>
-                  ) : items.length === 0 ? (
+                  ) : visibleItems.length === 0 ? (
                     <EmptyRow colSpan={columns.length}>{emptyMessage}</EmptyRow>
                   ) : (
-                    items.map((item) => (
+                    visibleItems.map((item) => (
                       <tr key={item.point_id}>
                         <td className="px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface-variant tabular-nums whitespace-nowrap">
                           {formatKstDate(item.occurred_at)}
