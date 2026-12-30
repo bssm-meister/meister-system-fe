@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { SelectedStudents } from "@/app/teacher/students/selected-students";
+import { formatStudentCode } from "@/app/teacher/students/students";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
@@ -27,7 +29,11 @@ type AwardResult = {
   serial_numbers: Array<{ student_id: number; serial_no: string }>;
 };
 
-type StudentList = { students: TeacherStudentRow[]; truncated: boolean };
+type AwardStudent = TeacherStudentRow & { code: string };
+type StudentList = { students: AwardStudent[]; truncated: boolean };
+
+/** 확인 창에 이름을 그대로 적는 최대 인원 */
+const MAX_CONFIRM_NAMES = 10;
 
 const GRADE_OPTIONS: Array<{ value: "all" | 1 | 2 | 3; label: string }> = [
   { value: "all", label: "전체 학년" },
@@ -40,6 +46,12 @@ const inputClass =
 
 function classLabel(student: TeacherStudentRow): string {
   return `${student.grade}학년 ${student.class_no}반 ${student.number}번`;
+}
+
+function namesOf(students: AwardStudent[]): string {
+  const names = students.slice(0, MAX_CONFIRM_NAMES).map((student) => student.name).join(", ");
+  const rest = students.length - MAX_CONFIRM_NAMES;
+  return rest > 0 ? `${names} 외 ${rest}명` : names;
 }
 
 async function loadAwardStudents(year: number, grade: "all" | 1 | 2 | 3): Promise<StudentList> {
@@ -60,9 +72,9 @@ async function loadAwardStudents(year: number, grade: "all" | 1 | 2 | 3): Promis
     { key: (student) => student.student_id },
   );
   return {
-    students: items.sort(
-      (a, b) => a.grade - b.grade || a.class_no - b.class_no || a.number - b.number,
-    ),
+    students: items
+      .sort((a, b) => a.grade - b.grade || a.class_no - b.class_no || a.number - b.number)
+      .map((row) => ({ ...row, code: formatStudentCode(row.grade, row.class_no, row.number) })),
     truncated,
   };
 }
@@ -77,7 +89,9 @@ export default function AwardRegisterDialog() {
   const [gradeFilter, setGradeFilter] = useState<"all" | 1 | 2 | 3>("all");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  /** 학년이나 검색어를 바꿔도 남으므로 번호가 아니라 학생을 그대로 갖고 있다. */
+  const [selected, setSelected] = useState<AwardStudent[]>([]);
+  const countRef = useRef<HTMLSpanElement>(null);
   const [awardDate, setAwardDate] = useState(() => todayKstIso());
   const [serialPrefix, setSerialPrefix] = useState(`BSSM-MEISTER-${year}`);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -105,18 +119,25 @@ export default function AwardRegisterDialog() {
     (student) => student.name.includes(keyword) || classLabel(student).includes(keyword),
   );
 
-  function toggle(studentId: number) {
-    setSelectedIds((prev) =>
-      prev.includes(studentId) ? prev.filter((id) => id !== studentId) : [...prev, studentId],
-    );
+  function toggle(student: AwardStudent) {
+    setSelected((prev) => {
+      const others = prev.filter((row) => row.student_id !== student.student_id);
+      return others.length < prev.length ? others : [...prev, student];
+    });
+  }
+
+  /** 누른 이름이 사라지므로 초점을 인원수로 옮긴다. */
+  function removeSelected(student: AwardStudent) {
+    toggle(student);
+    countRef.current?.focus({ preventScroll: true });
   }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (isSubmitting || selectedIds.length === 0) return;
+    if (isSubmitting || selected.length === 0) return;
     if (
       !window.confirm(
-        `학생 ${selectedIds.length}명에게 ${awardDate}자로 인증서를 수여할까요? 이 화면에서는 취소할 수 없습니다.`,
+        `학생 ${selected.length}명에게 ${awardDate}자로 인증서를 수여할까요? 이 화면에서는 취소할 수 없습니다.\n\n${namesOf(selected)}`,
       )
     ) {
       return;
@@ -126,7 +147,7 @@ export default function AwardRegisterDialog() {
     try {
       const prefix = serialPrefix.trim();
       const res = (await submissionsApi.award({
-        student_ids: selectedIds,
+        student_ids: selected.map((student) => student.student_id),
         award_date: awardDate,
         ...(prefix ? { serial_prefix: prefix } : {}),
         year,
@@ -165,7 +186,7 @@ export default function AwardRegisterDialog() {
             className="rounded-md bg-surface-container-lowest border border-outline-variant/40 divide-y divide-outline-variant/30 max-h-72 overflow-y-auto"
           >
             {result.serial_numbers.map((item) => {
-              const student = students.find((row) => row.student_id === item.student_id);
+              const student = selected.find((row) => row.student_id === item.student_id);
               return (
                 <li
                   key={item.student_id}
@@ -205,12 +226,17 @@ export default function AwardRegisterDialog() {
                   수여할 학생
                 </label>
                 <span
+                  ref={countRef}
+                  tabIndex={-1}
                   aria-live="polite"
-                  className="font-label text-label-md text-primary tabular-nums"
+                  className="font-label text-label-md text-primary tabular-nums focus:outline-hidden"
                 >
-                  {selectedIds.length}명 선택
+                  {selected.length}명 선택
                 </span>
               </div>
+              {selected.length > 0 ? (
+                <SelectedStudents students={selected} onRemove={removeSelected} />
+              ) : null}
               {loadError ? (
                 <div
                   role="alert"
@@ -274,8 +300,8 @@ export default function AwardRegisterDialog() {
                         >
                           <input
                             type="checkbox"
-                            checked={selectedIds.includes(student.student_id)}
-                            onChange={() => toggle(student.student_id)}
+                            checked={selected.some((row) => row.student_id === student.student_id)}
+                            onChange={() => toggle(student)}
                             className="rounded-xs border-outline-variant text-primary focus:ring-primary"
                           />
                           <span className="flex-1 min-w-0 font-body text-body-md text-on-surface">
@@ -341,14 +367,14 @@ export default function AwardRegisterDialog() {
                 size="md"
                 pill
                 type="submit"
-                disabled={selectedIds.length === 0}
+                disabled={selected.length === 0}
                 className="gap-gutter-sm"
               >
                 <Icon name="workspace_premium" className="text-[18px]" />
                 {isSubmitting
                   ? "수여하는 중..."
-                  : selectedIds.length > 0
-                    ? `${selectedIds.length}명 수여`
+                  : selected.length > 0
+                    ? `${selected.length}명 수여`
                     : "수여"}
               </Button>
             </DialogFooter>
