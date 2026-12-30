@@ -159,6 +159,11 @@ export const aiApi = {
       `/ai/criteria/jobs/${encodeURIComponent(jobId)}/ws-ticket`,
     ),
 
+  cancelCriteriaPdfJob: (jobId: string) =>
+    apiPost<PdfCriteriaJobStatus>(
+      `/ai/criteria/jobs/${encodeURIComponent(jobId)}/cancel`,
+    ),
+
   criteriaPdfWsUrl: (jobId: string, ticket: string) => {
     const base = API_BASE_URL.startsWith("http")
       ? API_BASE_URL.replace(/^http/, "ws")
@@ -178,7 +183,7 @@ export type PdfCriteriaJobStart = {
 
 export type PdfCriteriaJobStatus = {
   job_id: string;
-  stage: "QUEUED" | "EXTRACTING" | "MATCHING_AREAS" | "CALLING_AI" | "FINALIZING" | "COMPLETED" | "FAILED";
+  stage: "QUEUED" | "EXTRACTING" | "MATCHING_AREAS" | "CALLING_AI" | "FINALIZING" | "COMPLETED" | "FAILED" | "CANCELLED";
   progress: number;
   message: string;
   result?: GeneratedCriteriaDraft;
