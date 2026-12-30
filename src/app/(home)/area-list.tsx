@@ -1,8 +1,4 @@
-"use client";
-
-import { useId, useState } from "react";
 import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/cn";
 
 /**
  * 2026학년도 학년별 세부 기준에서 세 학년에 똑같이 적용되는 내용만 옮겼다.
@@ -41,64 +37,33 @@ const areas = [
   },
 ];
 
-const totalPoints = areas.reduce((sum, { points }) => sum + points, 0);
+export const totalPoints = areas.reduce((sum, { points }) => sum + points, 0);
 
-/** 인증 영역 이름. 누르면 배점과 평가 항목이 아래에 펼쳐지고, 한 번에 하나만 열린다. */
+/** 인증 영역과 배점. 영역을 누르면 평가 항목이 바로 아래에 펼쳐진다. */
 export function AreaList() {
-  const [openName, setOpenName] = useState<string | null>(null);
-  const panelId = useId();
-  const open = areas.find(({ name }) => name === openName);
-
   return (
-    <div className="lg:-mt-2">
-      <ul className="flex flex-wrap gap-x-gutter-lg gap-y-gutter-xs">
-        {areas.map(({ name }) => {
-          const isOpen = name === openName;
-          return (
-            <li key={name}>
-              <button
-                type="button"
-                aria-expanded={isOpen}
-                aria-controls={isOpen ? panelId : undefined}
-                onClick={() => setOpenName(isOpen ? null : name)}
-                className={cn(
-                  "inline-flex items-center gap-0.5 min-h-11 font-title text-title-lg whitespace-nowrap hover:text-primary transition-colors duration-state-change rounded-xs",
-                  "focus-visible:outline-2 focus-visible:outline-offset-4 outline-primary",
-                  isOpen && "text-primary",
-                )}
-              >
-                {name}
-                <Icon
-                  name="expand_more"
-                  className={cn(
-                    "text-[20px] text-on-surface-variant transition-transform duration-state-change",
-                    isOpen && "rotate-180",
-                  )}
-                />
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-      {open ? (
-        <div
-          key={open.name}
-          id={panelId}
-          role="region"
-          aria-label={`${open.name} 세부 사항`}
-          className="mt-gutter-xs font-body text-[1rem] leading-relaxed break-keep transition-[opacity,translate] duration-surface-enter ease-surface-enter starting:opacity-0 starting:-translate-y-1"
-        >
-          <p className="tabular-nums">
-            <strong className="font-title font-semibold">{open.name}</strong>{" "}
-            {totalPoints}점 중 {open.points}점 ({open.percent}%)
-          </p>
-          <ul className="list-disc pl-5 text-on-surface-variant marker:text-outline">
-            {open.items.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </div>
+    <ul className="lg:-mt-3 divide-y divide-outline-variant/40">
+      {areas.map(({ name, points, percent, items }) => (
+        <li key={name}>
+          <details className="group details-content:opacity-0 open:details-content:opacity-100 details-content:transition-opacity details-content:duration-surface-enter">
+            <summary className="list-none [&::-webkit-details-marker]:hidden cursor-pointer grid grid-cols-[1.5rem_8.5rem_1fr] items-center gap-x-gutter-xs min-h-13 rounded-xs hover:text-primary group-open:text-primary transition-colors duration-state-change focus-visible:outline-2 focus-visible:outline-offset-2 outline-primary">
+              <Icon
+                name="chevron_right"
+                className="text-[22px] text-on-surface-variant transition-transform duration-state-change group-open:rotate-90"
+              />
+              <span className="font-title text-title-lg whitespace-nowrap">{name}</span>
+              <span className="font-body text-[1rem] text-on-surface-variant tabular-nums">
+                {points}점 ({percent}%)
+              </span>
+            </summary>
+            <ul className="flex flex-col gap-1.5 pt-gutter-xs pb-gutter-lg pl-[calc(1.75rem+1.25em)] list-disc font-body text-[1.0625rem] leading-relaxed text-on-surface break-keep marker:text-outline">
+              {items.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </details>
+        </li>
+      ))}
+    </ul>
   );
 }
