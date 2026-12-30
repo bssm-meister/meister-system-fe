@@ -73,6 +73,26 @@ export function findRole(pathname: string) {
   );
 }
 
+/** 그 역할이 볼 수 있는 화면. 메뉴에 없는 마이페이지와 도움말도 들어 있다. */
+export function screensOf(role: Role): Array<{ href: string; label: string }> {
+  const { home, nav } = roles[role];
+  return [
+    ...nav.map(({ href, label }) => ({ href, label })),
+    { href: `${home}/mypage`, label: "마이페이지" },
+    { href: `${home}/help`, label: "도움말" },
+  ];
+}
+
+/** 주소를 화면 이름으로 바꾼다. 아는 화면이 아니면 주소를 그대로 둔다. */
+export function screenLabel(pathname: string): string {
+  const role = findRole(pathname);
+  if (!role) return pathname;
+  const screen = screensOf(role).find(({ href }) =>
+    isCurrentNav(href, pathname, roles[role].home),
+  );
+  return screen?.label ?? pathname;
+}
+
 /** 역할 홈은 정확히 일치할 때만, 나머지는 하위 경로까지 현재 메뉴로 본다. */
 export function isCurrentNav(href: string, pathname: string, home: string) {
   return href === home ? pathname === home : pathname === href || pathname.startsWith(`${href}/`);

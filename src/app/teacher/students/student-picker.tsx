@@ -3,9 +3,9 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ErrorNotice } from "@/components/ui/error-notice";
-import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/cn";
 import { filterSelectClass, GradeClassFilter, useGradeClassFilter } from "./class-filter";
+import { SelectedStudents } from "./selected-students";
 import { filterStudentOptions, groupByClass, type StudentOption } from "./students";
 import type { StudentDirectory } from "./use-student-directory";
 
@@ -110,30 +110,7 @@ export function StudentPicker({
       </div>
 
       {selected.length > 0 ? (
-        <ul aria-label="선택한 학생" className="flex flex-wrap gap-x-gutter-md gap-y-gutter-xs">
-          {groupByClass(selected).map(({ label, students }) => (
-            <li key={label} className="flex flex-wrap items-center gap-gutter-xs">
-              <span className="font-label text-label-md text-on-surface-variant whitespace-nowrap">
-                {label}
-              </span>
-              {students.map((student) => (
-                <button
-                  key={student.student_id}
-                  type="button"
-                  aria-label={`${student.name} ${student.code} 선택 해제`}
-                  onClick={() => removeSelected([student])}
-                  className="inline-flex items-center gap-0.5 min-h-8 pl-gutter-sm pr-1.5 rounded-full bg-primary-soft text-primary font-label text-label-md tabular-nums hover:bg-primary/15 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  {student.name}
-                  {students.some((other) => other !== student && other.name === student.name)
-                    ? ` ${student.code}`
-                    : null}
-                  <Icon name="close" className="text-[14px]" />
-                </button>
-              ))}
-            </li>
-          ))}
-        </ul>
+        <SelectedStudents students={selected} onRemove={(student) => removeSelected([student])} />
       ) : (
         <p className="min-h-8 flex items-center font-body text-body-sm text-on-surface-variant">
           아래 목록에서 학생을 체크하세요.

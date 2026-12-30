@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { Icon } from "@/components/ui/icon";
-import { criteriaApi, useAcademicYear } from "@/lib/api";
+import { criteriaApi, useAcademicYear, useAuth } from "@/lib/api";
 import { apiGet } from "@/lib/api/client";
+import { formatKstDate } from "@/lib/certification";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
-import type { Role } from "@/lib/roles";
+import { screenLabel, type Role } from "@/lib/roles";
 
 type BugReportItem = {
   id: number;
@@ -23,10 +24,15 @@ type BugReportItem = {
   page_path: string | null;
 };
 
+const GRADES = [1, 2, 3] as const;
+
 export function HelpExtras({ role }: { role: Role }) {
   const { open } = useDialog();
   const { year } = useAcademicYear();
-  const [grade, setGrade] = useState<1 | 2 | 3>(1);
+  const { user } = useAuth();
+  const [pickedGrade, setPickedGrade] = useState<1 | 2 | 3 | null>(null);
+  /** 고르기 전에는 자기 학년의 기준을 보인다. */
+  const grade = pickedGrade ?? GRADES.find((value) => value === user?.grade) ?? 1;
 
   const tree = useKeyedLoad(`help-criteria:${year}:${grade}`, async () => {
     const res = await criteriaApi.getTree({ year, grade });
@@ -42,13 +48,14 @@ export function HelpExtras({ role }: { role: Role }) {
     <>
       <Card aria-label="학년별 평가기준" className="gap-gutter-md">
         <CardHeader title={`${year}학년도 학년별 평가기준`}>
-          <div className="flex items-center gap-1">
-            {([1, 2, 3] as const).map((g) => (
+          <div role="group" aria-label="학년" className="flex items-center gap-1">
+            {GRADES.map((g) => (
               <Button
                 key={g}
                 variant={grade === g ? "primary" : "secondary"}
                 size="compact"
-                onClick={() => setGrade(g)}
+                aria-pressed={grade === g}
+                onClick={() => setPickedGrade(g)}
               >
                 {g}학년
               </Button>
@@ -128,6 +135,11 @@ export function HelpExtras({ role }: { role: Role }) {
         <p className="font-body text-body-md text-on-surface-variant">
           오류나 불편한 점을 발견하면 언제든 신고해 주세요. 담당자가 확인 후 조치합니다.
         </p>
+        {role === "admin" && bugReports.error ? (
+          <ErrorNotice onRetry={bugReports.reload}>
+            접수된 신고를 불러오지 못했습니다. {bugReports.error}
+          </ErrorNotice>
+        ) : null}
         {role === "admin" && bugReports.data && bugReports.data.length > 0 ? (
           <ul className="divide-y divide-outline-variant/30 pt-gutter-xs font-body text-body-sm">
             {bugReports.data.map((item) => (
@@ -136,9 +148,14 @@ export function HelpExtras({ role }: { role: Role }) {
                   <span className="font-title text-title-sm text-on-surface">{item.title}</span>
                   <span className="text-label-sm text-on-surface-variant tabular-nums">
                     {item.reporter_id ?? "익명"} ({item.reporter_role ?? "-"}) ·{" "}
-                    {item.created_at.slice(0, 10)}
+                    {formatKstDate(item.created_at)}
                   </span>
                 </div>
+                {item.page_path ? (
+                  <p className="text-label-md text-on-surface-variant">
+                    화면: {screenLabel(item.page_path)}
+                  </p>
+                ) : null}
                 <p className="text-on-surface-variant whitespace-pre-wrap">{item.description}</p>
               </li>
             ))}

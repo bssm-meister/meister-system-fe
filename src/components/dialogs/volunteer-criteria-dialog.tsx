@@ -74,89 +74,52 @@ function parseBoundedNumber(
   return n;
 }
 
-function fromDraft(draft: CohortDraft): CohortScoringPolicy | null {
-  const attendance_base_score = parseBoundedNumber(draft.attendance_base_score, 0, 100);
-  const attendance_absence_penalty = parseBoundedNumber(draft.attendance_absence_penalty, 0, 100);
-  const attendance_minor_penalty = parseBoundedNumber(draft.attendance_minor_penalty, 0, 100);
-  const volunteer_combined_max_hours = parseBoundedNumber(
-    draft.volunteer_combined_max_hours,
-    0,
-    999.5,
-  );
-  const volunteer_combined_rate_per_hour = parseBoundedNumber(
-    draft.volunteer_combined_rate_per_hour,
-    0,
-    10,
-  );
-  const volunteer_inschool_max_hours = parseBoundedNumber(
-    draft.volunteer_inschool_max_hours,
-    0,
-    999.5,
-  );
-  const volunteer_inschool_rate_per_hour = parseBoundedNumber(
-    draft.volunteer_inschool_rate_per_hour,
-    0,
-    10,
-  );
-  const volunteer_outschool_max_hours = parseBoundedNumber(
-    draft.volunteer_outschool_max_hours,
-    0,
-    999.5,
-  );
-  const volunteer_outschool_rate_per_hour = parseBoundedNumber(
-    draft.volunteer_outschool_rate_per_hour,
-    0,
-    10,
-  );
-  const blood_donation_points_per_visit = parseBoundedNumber(
-    draft.blood_donation_points_per_visit,
-    0,
-    20,
-  );
-  const blood_donation_max_count = parseBoundedNumber(draft.blood_donation_max_count, 0, 20, {
-    integer: true,
-  });
-  const green_mileage_max_score = parseBoundedNumber(draft.green_mileage_max_score, 0, 100);
+type NumericField = Exclude<
+  keyof CohortDraft,
+  "volunteer_mode" | "blood_donation_mode" | "green_mileage_full_merit_points"
+>;
 
-  if (
-    attendance_base_score === null ||
-    attendance_absence_penalty === null ||
-    attendance_minor_penalty === null ||
-    volunteer_combined_max_hours === null ||
-    volunteer_combined_rate_per_hour === null ||
-    volunteer_inschool_max_hours === null ||
-    volunteer_inschool_rate_per_hour === null ||
-    volunteer_outschool_max_hours === null ||
-    volunteer_outschool_rate_per_hour === null ||
-    blood_donation_points_per_visit === null ||
-    blood_donation_max_count === null ||
-    green_mileage_max_score === null
-  ) {
-    return null;
+const NUMERIC_FIELDS: Record<NumericField, { label: string; max: number; integer?: boolean }> = {
+  attendance_base_score: { label: "출결 기본 점수", max: 100 },
+  attendance_absence_penalty: { label: "미인정 결석 감점", max: 100 },
+  attendance_minor_penalty: { label: "지각·조퇴·결과 감점", max: 100 },
+  volunteer_combined_max_hours: { label: "봉사 통합 최대 시간", max: 999.5 },
+  volunteer_combined_rate_per_hour: { label: "봉사 통합 시간당 배점", max: 10 },
+  volunteer_inschool_max_hours: { label: "봉사 교내 최대 시간", max: 999.5 },
+  volunteer_inschool_rate_per_hour: { label: "봉사 교내 시간당 배점", max: 10 },
+  volunteer_outschool_max_hours: { label: "봉사 교외 최대 시간", max: 999.5 },
+  volunteer_outschool_rate_per_hour: { label: "봉사 교외 시간당 배점", max: 10 },
+  blood_donation_points_per_visit: { label: "헌혈 회당 점수", max: 20 },
+  blood_donation_max_count: { label: "헌혈 최대 인정 횟수", max: 20, integer: true },
+  green_mileage_max_score: { label: "그린마일리지 만점", max: 100 },
+};
+
+/** 잘못된 칸이 있으면 배점 대신 그 칸을 어떻게 고칠지 알려 준다. */
+function fromDraft(draft: CohortDraft): { policy: CohortScoringPolicy } | { problem: string } {
+  const values = {} as Record<NumericField, number>;
+  for (const [field, { label, max, integer }] of Object.entries(NUMERIC_FIELDS) as Array<
+    [NumericField, (typeof NUMERIC_FIELDS)[NumericField]]
+  >) {
+    const value = parseBoundedNumber(draft[field], 0, max, { integer });
+    if (value === null) {
+      return { problem: `'${label}'에 0~${max} 사이의 ${integer ? "정수" : "숫자"}를 입력해 주세요.` };
+    }
+    values[field] = value;
   }
 
   const fullMeritRaw = draft.green_mileage_full_merit_points.trim();
   const fullMerit = fullMeritRaw === "" ? null : parseBoundedNumber(fullMeritRaw, 0, 100);
   if (fullMeritRaw !== "" && fullMerit === null) {
-    return null;
+    return { problem: "'만점 상점 기준'은 비우거나 0~100 사이의 숫자를 입력해 주세요." };
   }
 
   return {
-    attendance_base_score,
-    attendance_absence_penalty,
-    attendance_minor_penalty,
-    volunteer_mode: draft.volunteer_mode,
-    volunteer_combined_max_hours,
-    volunteer_combined_rate_per_hour,
-    volunteer_inschool_max_hours,
-    volunteer_inschool_rate_per_hour,
-    volunteer_outschool_max_hours,
-    volunteer_outschool_rate_per_hour,
-    blood_donation_mode: draft.blood_donation_mode,
-    blood_donation_points_per_visit,
-    blood_donation_max_count,
-    green_mileage_max_score,
-    green_mileage_full_merit_points: fullMerit,
+    policy: {
+      ...values,
+      volunteer_mode: draft.volunteer_mode,
+      blood_donation_mode: draft.blood_donation_mode,
+      green_mileage_full_merit_points: fullMerit,
+    },
   };
 }
 
@@ -310,12 +273,12 @@ export default function VolunteerCriteriaDialog() {
     const parsedCohorts: Record<string, CohortScoringPolicy> = {};
     for (const key of cohortKeys) {
       const parsed = fromDraft(cohorts[key]);
-      if (!parsed) {
-        setError(`${key}년 입학 배점 설정에 올바른 0 이상의 숫자를 입력해 주세요.`);
+      if ("problem" in parsed) {
+        setError(`${key}년 입학 배점: ${parsed.problem}`);
         setSelectedCohort(key);
         return;
       }
-      parsedCohorts[key] = parsed;
+      parsedCohorts[key] = parsed.policy;
     }
 
     const currentYearPolicy = parsedCohorts[String(year)];

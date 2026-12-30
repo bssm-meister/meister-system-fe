@@ -32,10 +32,10 @@ export function AttendanceWorkspace() {
         <CardHeader title="출결 등록 및 점수 반영 안내" />
         <p className="font-body text-body-sm text-on-surface-variant">
           나이스 학교생활기록부 출결상황(`.xlsx`) 파일을 올리면 출결 기록이 저장되며,{" "}
-          <strong className="font-title text-on-surface">인성/직업의식</strong> 영역의 출결 점수(기본
-          10점, 미인정 결석 1점·미인정 지각/조퇴/결과 각 0.2점 감점)에 자동 반영됩니다. 1·2학기
-          구분 없이 새 파일을 올리면 해당 학년도·학생의 기존 출결 기록이 새 파일 기준으로
-          덮어쓰기됩니다.
+          <strong className="font-title text-on-surface">인성/직업의식</strong> 영역의 출결 점수에 자동
+          반영됩니다. 기본 점수와 감점은 관리자가 &lsquo;봉사시간 기준&rsquo;에서 입학년도별로 정한 배점을
+          따릅니다. 1·2학기 구분 없이 새 파일을 올리면 해당 학년도·학생의 기존 출결 기록이 새 파일
+          기준으로 덮어쓰기됩니다.
         </p>
       </Card>
 
