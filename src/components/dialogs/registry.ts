@@ -1,6 +1,7 @@
 import dynamic from "next/dynamic";
 
 export const dialogRegistry = {
+  "account-bulk": dynamic(() => import("./account-bulk-dialog")),
   "ai-criteria-pdf": dynamic(() => import("./ai-criteria-pdf-dialog")),
   "appeal-create": dynamic(() => import("./appeal-create-dialog")),
   "appeal-review": dynamic(() => import("./appeal-review-dialog")),

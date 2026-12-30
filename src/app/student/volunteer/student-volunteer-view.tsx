@@ -100,10 +100,10 @@ export function StudentVolunteerView() {
         <EmptyCard>누적 봉사시간을 불러오는 중입니다...</EmptyCard>
       ) : null}
 
-      <VolunteerSimulatorCard
-        baseHours={stats.data?.cumulative_hours ?? 0}
-        maxHours={gradeMaxHours}
-      />
+      {/* 지금 시간을 모르면 0시간으로 계산해 보이지 않고, 위의 오류에서 다시 불러오게 한다. */}
+      {stats.data ? (
+        <VolunteerSimulatorCard baseHours={stats.data.cumulative_hours} maxHours={gradeMaxHours} />
+      ) : null}
 
       <section aria-labelledby="vol-records" className="flex flex-col gap-gutter-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-x-gutter-md gap-y-gutter-xs">
@@ -236,8 +236,8 @@ function VolunteerSimulatorCard({
             봉사시간 인증 점수 모의 계산기
           </h2>
           <p className="font-body text-body-sm text-on-surface-variant text-pretty">
-            나이스플러스(neisplus.kr)에서 확인한 내 봉사시간을 입력해 누적 시간과 인증 점수 변화를
-            미리 확인해 보세요.
+            지금 누적 봉사시간에 더할 시간만 넣으세요. 앞으로 할 시간이나, 나이스플러스(neisplus.kr)에는
+            있지만 위 누적에 아직 없는 시간입니다.
           </p>
         </div>
         <Badge tone="neutral" className="shrink-0">
@@ -248,7 +248,7 @@ function VolunteerSimulatorCard({
       <div className="grid md:grid-cols-[minmax(0,220px)_1fr] gap-gutter-md items-start">
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="sim-additional-hours" className="font-label text-label-md text-on-surface">
-            추가 봉사시간 (시간)
+            더할 봉사시간 (시간)
           </label>
           <input
             id="sim-additional-hours"
@@ -260,16 +260,32 @@ function VolunteerSimulatorCard({
             value={additionalInput}
             onChange={(event) => setAdditionalInput(event.target.value)}
             placeholder="예: 12"
+            aria-describedby="sim-sum"
             className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
           />
-          <span className="font-label text-label-sm text-on-surface-variant">
-            입력 즉시 계산되며 저장·제출되지 않습니다.
+          <span
+            id="sim-sum"
+            className="font-label text-label-md text-on-surface-variant tabular-nums"
+          >
+            누적 {formatHours(sim.current_hours)} + 입력 {formatHours(sim.additional_hours)} ={" "}
+            {formatHours(sim.projected_hours)}
           </span>
+          {sim.current_hours > 0 && sim.additional_hours >= sim.current_hours ? (
+            <p
+              role="status"
+              className="font-body text-body-sm text-on-surface tabular-nums text-pretty"
+            >
+              나이스플러스에 나온 전체 시간을 넣었다면,{" "}
+              {sim.additional_hours > sim.current_hours
+                ? `이미 누적된 ${formatHours(sim.current_hours)}을 빼고 ${formatHours(sim.additional_hours - sim.current_hours)}만 넣으세요.`
+                : "모두 누적에 들어 있어 더할 시간이 없습니다."}
+            </p>
+          ) : null}
         </div>
 
         <dl className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-sm rounded-md bg-surface-container-low p-gutter-md tabular-nums">
           <div className="flex flex-col">
-            <dt className="font-label text-label-sm text-on-surface-variant">기존 연계 시간</dt>
+            <dt className="font-label text-label-sm text-on-surface-variant">현재 누적 시간</dt>
             <dd className="font-title text-title-md text-on-surface">
               {formatHours(sim.current_hours)}
             </dd>

@@ -1,11 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
-import {
-  getFixedScoreValue,
-  getLookupTableOptions,
-  toScoringTypeCode,
-} from "@/app/admin/criteria/areas";
+import { getFixedScoreValue, getLookupTableOptions } from "@/app/admin/criteria/areas";
 import {
   formatKstDate,
   formatScore,
@@ -34,7 +30,15 @@ import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { notifyDataChanged } from "@/lib/data-events";
 import { Field, fieldClass, FormError } from "../form-parts";
 import { SubmissionAttachments } from "./submission-attachments";
-import { checkScore, SCORE_LIMIT, type CriteriaItemScoreMeta, type useMaxScores } from "./scores";
+import { ScoreEditForm } from "./score-edit-form";
+import {
+  checkScore,
+  resolveItemMeta,
+  SCORE_LIMIT,
+  type CriteriaItemScoreMeta,
+  type DetailWithScoring,
+  type useMaxScores,
+} from "./scores";
 import {
   isAppeal,
   isPending,
@@ -50,29 +54,6 @@ const decisions = [
 ] as const;
 
 type Decision = (typeof decisions)[number]["value"];
-
-type DetailWithScoring = SubmissionDetailView & {
-  scoring_type?: number | string | null;
-  rule_config?: Record<string, unknown> | null;
-  achieved_value?: string | null;
-};
-
-function resolveItemMeta(
-  detail: SubmissionDetailView | null,
-  maxScores: ReturnType<typeof useMaxScores>,
-): CriteriaItemScoreMeta | null {
-  if (!detail) return null;
-  const fallback = maxScores.ofItemMeta(detail.item_id);
-  const ext = detail as DetailWithScoring;
-  const scoringType =
-    ext.scoring_type !== undefined && ext.scoring_type !== null
-      ? toScoringTypeCode(ext.scoring_type)
-      : (fallback?.scoringType ?? null);
-  const ruleConfig = ext.rule_config ?? fallback?.ruleConfig ?? null;
-  const maxScore = fallback?.maxScore ?? maxScores.ofItem(detail.item_id);
-  if (scoringType === null) return null;
-  return { maxScore, scoringType, ruleConfig };
-}
 
 /** 아직 저장하지 않은 심사 내용. 다른 증빙을 보고 와도 남도록 여는 화면이 갖고 있는다. */
 export type ReviewDraft = {
@@ -286,65 +267,11 @@ function ApprovedRecordActions({
   onDone: (message: string, stays?: boolean) => void;
   onConflict: (message: string) => void;
 }) {
-  const id = useId();
   const [editing, setEditing] = useState(false);
-  const [score, setScore] = useState(() =>
-    detail.granted_score != null ? String(detail.granted_score) : "",
-  );
-  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isFixedItem = itemMeta?.scoringType === 1;
-  const fixedScore = isFixedItem ? getFixedScoreValue(itemMeta?.ruleConfig, maxScore) : null;
-  const fixedScoreStr = fixedScore !== null ? String(fixedScore) : "";
-  const lookupOptions =
-    itemMeta?.scoringType === 3 ? getLookupTableOptions(itemMeta?.ruleConfig) : [];
-  const isLookupDropdown = itemMeta?.scoringType === 3 && lookupOptions.length > 0;
-  const effectiveScore = isFixedItem && fixedScoreStr ? fixedScoreStr : score;
-
   const target = `${submission.student_name} 학생의 ‘${submissionTitle(submission)}’`;
-  const scoreProblem = checkScore(effectiveScore, maxScore);
-
-  async function handleSaveScore(event: React.FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    if (scoreProblem) {
-      setError(scoreProblem);
-      return;
-    }
-    const trimmed = reason.trim();
-    if (!trimmed) {
-      setError("정정 사유를 입력해 주세요.");
-      return;
-    }
-    setBusy(true);
-    onBusyChange?.(true);
-    setError(null);
-    try {
-      const value = parseNormalizedNumber(effectiveScore);
-      await submissionsApi.updateScore(detail.submission_id, {
-        score: value,
-        reason: trimmed,
-        version: detail.version,
-      });
-      notifyDataChanged("submissions");
-      setEditing(false);
-      setReason("");
-      onDone(`${target} 인정 점수를 ${value}점으로 정정했습니다.`, true);
-    } catch (err) {
-      if (isOptimisticLockConflict(err)) {
-        onConflict(
-          `${(err as ApiError).message} 최신 내용을 다시 불러왔으니 확인한 뒤 다시 시도해 주세요.`,
-        );
-      } else {
-        setError(err instanceof ApiError ? err.message : "점수를 정정하지 못했습니다.");
-      }
-    } finally {
-      setBusy(false);
-      onBusyChange?.(false);
-    }
-  }
 
   async function handleDelete() {
     if (busy) return;
@@ -376,93 +303,18 @@ function ApprovedRecordActions({
     <div className="flex flex-col gap-gutter-sm pt-gutter-md border-t border-outline-variant/40">
       {error ? <FormError message={error} /> : null}
       {editing ? (
-        <form
-          aria-busy={busy}
-          onSubmit={(event) => void handleSaveScore(event)}
-          className="flex flex-col gap-gutter-sm"
-        >
-          <fieldset disabled={busy} className="contents">
-            <Field
-              label={
-                isFixedItem
-                  ? "새 인정 점수 (고정 배점)"
-                  : isLookupDropdown
-                    ? "새 인정 점수 (급간 선택)"
-                    : maxScore === null
-                      ? "새 인정 점수 (필수)"
-                      : `새 인정 점수 (필수, 최대 ${maxScore}점)`
-              }
-              htmlFor={`${id}-edit-score`}
-            >
-              {isFixedItem ? (
-                <input
-                  id={`${id}-edit-score`}
-                  type="number"
-                  disabled
-                  value={effectiveScore}
-                  className={`${fieldClass} disabled:opacity-75`}
-                />
-              ) : isLookupDropdown ? (
-                <select
-                  id={`${id}-edit-score`}
-                  required
-                  value={score}
-                  onChange={(event) => setScore(event.target.value)}
-                  className={fieldClass}
-                >
-                  <option value="">급간·등급 선택</option>
-                  {lookupOptions.map((opt) => (
-                    <option key={opt.value} value={String(opt.score)}>
-                      {opt.displayText}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  id={`${id}-edit-score`}
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  max={maxScore ?? SCORE_LIMIT}
-                  step="0.01"
-                  required
-                  value={score}
-                  onChange={(event) => setScore(event.target.value)}
-                  className={fieldClass}
-                />
-              )}
-            </Field>
-            <Field label="정정 사유 (필수)" htmlFor={`${id}-edit-reason`}>
-              <textarea
-                id={`${id}-edit-reason`}
-                rows={2}
-                required
-                maxLength={5000}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="점수를 정정하는 이유를 적어 주세요."
-                className={fieldClass}
-              />
-            </Field>
-            <div className="flex items-center gap-gutter-xs">
-              <Button type="submit" size="compact" className="flex-1">
-                {busy ? "저장 중..." : "정정 저장"}
-              </Button>
-              <Button
-                variant="secondary"
-                size="compact"
-                onClick={() => {
-                  setEditing(false);
-                  setError(null);
-                  setScore(detail.granted_score != null ? String(detail.granted_score) : "");
-                  setReason("");
-                }}
-              >
-                취소
-              </Button>
-            </div>
-          </fieldset>
-        </form>
+        <ScoreEditForm
+          detail={detail}
+          maxScore={maxScore}
+          itemMeta={itemMeta}
+          onBusyChange={onBusyChange}
+          onCancel={() => setEditing(false)}
+          onSaved={(score) => {
+            setEditing(false);
+            onDone(`${target} 인정 점수를 ${score}점으로 정정했습니다.`, true);
+          }}
+          onConflict={onConflict}
+        />
       ) : (
         <div className="flex items-center gap-gutter-xs">
           <Button
@@ -471,7 +323,6 @@ function ApprovedRecordActions({
             disabled={busy}
             onClick={() => {
               setError(null);
-              setScore(detail.granted_score != null ? String(detail.granted_score) : "");
               setEditing(true);
             }}
             className="flex-1 gap-gutter-xs"

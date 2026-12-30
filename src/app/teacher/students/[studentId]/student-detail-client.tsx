@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import {
   certStatusText,
@@ -25,7 +25,6 @@ import { StatCard, type Stat } from "@/components/ui/stat-card";
 import {
   ApiError,
   fetchAllPages,
-  parseNormalizedNumber,
   type PagedItems,
   pointsApi,
   studentApi,
@@ -39,8 +38,9 @@ import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { cn } from "@/lib/cn";
 import { notifyDataChanged, useDataChanged } from "@/lib/data-events";
 import { formatPoints, pointLabel, pointTextClass } from "@/lib/points";
-import { Field, fieldClass } from "../../form-parts";
-import { SCORE_LIMIT } from "../../evidence/scores";
+import { DoneNotice } from "../../form-parts";
+import { ScoreEditForm } from "../../evidence/score-edit-form";
+import { resolveItemMeta, useMaxScores } from "../../evidence/scores";
 import { formatStudentCode } from "../students";
 
 export function StudentDetailClient({ studentId }: { studentId: number }) {
@@ -87,12 +87,14 @@ function StudentDetail({ studentId }: { studentId: number }) {
     ),
   );
   const criteria = useKeyedLoad(String(year), () => volunteerApi.getCriteria({ year }));
-  const editFormId = useId();
+  /** 점수를 고치고 있는 증빙. 폼은 그 증빙 바로 아래에 연다. */
   const [editingDetail, setEditingDetail] = useState<SubmissionDetailView | null>(null);
-  const [editScore, setEditScore] = useState("");
-  const [editReason, setEditReason] = useState("");
+  const editButtonRef = useRef<HTMLButtonElement>(null);
   const [submissionActionBusy, setSubmissionActionBusy] = useState(false);
-  const [submissionActionError, setSubmissionActionError] = useState<string | null>(null);
+  const [submissionActionError, setSubmissionActionError] = useState<{
+    submissionId: number;
+    message: string;
+  } | null>(null);
   const [submissionActionNotice, setSubmissionActionNotice] = useState<string | null>(null);
 
   useDataChanged("submissions", () => {
@@ -112,56 +114,41 @@ function StudentDetail({ studentId }: { studentId: number }) {
     setSubmissionActionNotice(null);
     try {
       const fresh = await submissionsApi.detail(submissionId);
-      if (fresh.status_code !== 3 || fresh.approval_stage !== "TEACHER_CONFIRMED") {
-        setSubmissionActionError("확인 평가 인정 상태의 실적만 점수를 정정할 수 있습니다.");
+      if (!isCorrectable(fresh)) {
+        setEditingDetail(null);
+        setSubmissionActionError({
+          submissionId,
+          message: "확인 평가 인정 상태의 실적만 점수를 정정할 수 있습니다.",
+        });
         return;
       }
       setEditingDetail(fresh);
-      setEditScore(fresh.granted_score != null ? String(fresh.granted_score) : "");
-      setEditReason("");
     } catch (err) {
-      setSubmissionActionError(
-        err instanceof ApiError ? err.message : "실적 상세 정보를 불러오지 못했습니다.",
-      );
+      setSubmissionActionError({
+        submissionId,
+        message: err instanceof ApiError ? err.message : "실적 상세 정보를 불러오지 못했습니다.",
+      });
     } finally {
       setSubmissionActionBusy(false);
     }
   }
 
-  async function handleSaveSubmissionScore(event: React.FormEvent) {
-    event.preventDefault();
-    if (!editingDetail || submissionActionBusy) return;
-    const rawScore = editScore.trim();
-    const numericScore = parseNormalizedNumber(rawScore);
-    if (!rawScore || !Number.isFinite(numericScore) || numericScore < 0 || numericScore > SCORE_LIMIT) {
-      setSubmissionActionError(`0 이상 ${SCORE_LIMIT} 이하의 점수를 입력해 주세요.`);
-      return;
-    }
-    const trimmedReason = editReason.trim();
-    if (!trimmedReason) {
-      setSubmissionActionError("정정 사유를 입력해 주세요.");
-      return;
-    }
-    setSubmissionActionBusy(true);
+  function closeEditSubmission() {
+    const button = editButtonRef.current;
+    setEditingDetail(null);
     setSubmissionActionError(null);
-    try {
-      await submissionsApi.updateScore(editingDetail.submission_id, {
-        score: numericScore,
-        reason: trimmedReason,
-        version: editingDetail.version,
-      });
-      setEditingDetail(null);
-      setEditScore("");
-      setEditReason("");
-      setSubmissionActionNotice(`인정 점수를 ${numericScore}점으로 정정했습니다.`);
-      notifyDataChanged("submissions");
-    } catch (err) {
-      setSubmissionActionError(
-        err instanceof ApiError ? err.message : "점수를 정정하지 못했습니다.",
-      );
-    } finally {
-      setSubmissionActionBusy(false);
-    }
+    // 폼이 열려 있는 동안 버튼을 누를 수 없게 두므로 화면이 바뀐 뒤에 초점을 돌려준다.
+    requestAnimationFrame(() => button?.focus());
+  }
+
+  /** 적던 점수와 사유는 그대로 두고 증빙만 최신 내용으로 바꾼다. */
+  async function refreshEditing(submissionId: number, message: string) {
+    setSubmissionActionError({ submissionId, message });
+    submissions.reload();
+    const fresh = await submissionsApi.detail(submissionId).catch(() => null);
+    setEditingDetail((prev) =>
+      prev?.submission_id !== submissionId ? prev : fresh && isCorrectable(fresh) ? fresh : null,
+    );
   }
 
   async function handleDeleteSubmission(submissionId: number, label: string) {
@@ -179,9 +166,10 @@ function StudentDetail({ studentId }: { studentId: number }) {
       setSubmissionActionNotice(`‘${label}’ 실적을 삭제했습니다.`);
       notifyDataChanged("submissions");
     } catch (err) {
-      setSubmissionActionError(
-        err instanceof ApiError ? err.message : "실적을 삭제하지 못했습니다.",
-      );
+      setSubmissionActionError({
+        submissionId,
+        message: err instanceof ApiError ? err.message : "실적을 삭제하지 못했습니다.",
+      });
     } finally {
       setSubmissionActionBusy(false);
     }
@@ -247,6 +235,12 @@ function StudentDetail({ studentId }: { studentId: number }) {
   return (
     <>
       {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
+      {submissionActionNotice ? (
+        <DoneNotice
+          message={submissionActionNotice}
+          onClose={() => setSubmissionActionNotice(null)}
+        />
+      ) : null}
       <div className="flex flex-col gap-gutter-sm">
         <Breadcrumb items={["담당 학생", detail.name]} />
         <div className="flex flex-wrap items-center justify-between gap-gutter-md">
@@ -339,89 +333,9 @@ function StudentDetail({ studentId }: { studentId: number }) {
         list={submissions}
         emptyText="이 학년도에 낸 증빙이 없습니다."
         keyOf={(row) => row.submission_id}
-        headerExtra={
-          <>
-            {submissionActionError ? (
-              <ErrorNotice onRetry={() => setSubmissionActionError(null)}>
-                {submissionActionError}
-              </ErrorNotice>
-            ) : null}
-            {submissionActionNotice ? (
-              <div
-                role="status"
-                className="rounded-md bg-primary-soft px-gutter-md py-gutter-xs font-body text-body-sm text-primary flex items-center justify-between gap-gutter-sm"
-              >
-                <span>{submissionActionNotice}</span>
-                <button
-                  type="button"
-                  onClick={() => setSubmissionActionNotice(null)}
-                  className="font-label text-label-md hover:underline shrink-0"
-                >
-                  닫기
-                </button>
-              </div>
-            ) : null}
-            {editingDetail ? (
-              <form
-                aria-busy={submissionActionBusy}
-                onSubmit={(event) => void handleSaveSubmissionScore(event)}
-                className="rounded-md border border-primary/30 bg-surface-container-low p-gutter-md flex flex-col gap-gutter-sm"
-              >
-                <div className="flex items-center justify-between gap-gutter-sm">
-                  <span className="font-title text-title-md text-on-surface">
-                    인정 점수 정정 · {editingDetail.detail || editingDetail.item_name || "증빙"}
-                  </span>
-                </div>
-                <fieldset disabled={submissionActionBusy} className="grid sm:grid-cols-2 gap-gutter-sm">
-                  <Field label="새 인정 점수 (필수)" htmlFor={`${editFormId}-score`}>
-                    <input
-                      id={`${editFormId}-score`}
-                      type="number"
-                      inputMode="decimal"
-                      min={0}
-                      max={SCORE_LIMIT}
-                      step="0.01"
-                      required
-                      value={editScore}
-                      onChange={(event) => setEditScore(event.target.value)}
-                      className={fieldClass}
-                    />
-                  </Field>
-                  <Field label="정정 사유 (필수)" htmlFor={`${editFormId}-reason`}>
-                    <input
-                      id={`${editFormId}-reason`}
-                      type="text"
-                      required
-                      maxLength={5000}
-                      value={editReason}
-                      onChange={(event) => setEditReason(event.target.value)}
-                      placeholder="정정 사유를 입력해 주세요."
-                      className={fieldClass}
-                    />
-                  </Field>
-                </fieldset>
-                <div className="flex items-center justify-end gap-gutter-xs">
-                  <Button
-                    variant="secondary"
-                    size="compact"
-                    disabled={submissionActionBusy}
-                    onClick={() => {
-                      setEditingDetail(null);
-                      setSubmissionActionError(null);
-                    }}
-                  >
-                    취소
-                  </Button>
-                  <Button type="submit" size="compact" disabled={submissionActionBusy}>
-                    {submissionActionBusy ? "저장 중..." : "정정 저장"}
-                  </Button>
-                </div>
-              </form>
-            ) : null}
-          </>
-        }
         render={(row) => {
           const title = row.detail || row.item_name || "제목 없는 증빙";
+          const isEditing = editingDetail?.submission_id === row.submission_id;
           const subParts = [row.area_name];
           if (row.detail && row.item_name && row.detail !== row.item_name) {
             subParts.push(row.item_name);
@@ -456,10 +370,12 @@ function StudentDetail({ studentId }: { studentId: number }) {
                 {row.status_code === 3 ? (
                   <>
                     <Button
+                      ref={isEditing ? editButtonRef : undefined}
                       variant="secondary"
                       size="sm"
                       label="md"
-                      disabled={submissionActionBusy}
+                      aria-label={`${title} 점수 정정`}
+                      disabled={submissionActionBusy || isEditing}
                       onClick={() => void startEditSubmission(row.submission_id)}
                     >
                       정정
@@ -476,6 +392,32 @@ function StudentDetail({ studentId }: { studentId: number }) {
                   </>
                 ) : null}
               </div>
+            </>
+          );
+        }}
+        renderBelow={(row) => {
+          const id = row.submission_id;
+          const message =
+            submissionActionError?.submissionId === id ? submissionActionError.message : null;
+          const detail = editingDetail?.submission_id === id ? editingDetail : null;
+          if (!message && !detail) return null;
+          return (
+            <>
+              {message ? <ErrorNotice>{message}</ErrorNotice> : null}
+              {detail ? (
+                <ScoreCorrection
+                  detail={detail}
+                  onBusyChange={setSubmissionActionBusy}
+                  onCancel={closeEditSubmission}
+                  onSaved={(score) => {
+                    closeEditSubmission();
+                    setSubmissionActionNotice(
+                      `‘${row.detail || row.item_name || "증빙"}’ 인정 점수를 ${score}점으로 정정했습니다.`,
+                    );
+                  }}
+                  onConflict={(text) => void refreshEditing(id, text)}
+                />
+              ) : null}
             </>
           );
         }}
@@ -514,6 +456,36 @@ function StudentDetail({ studentId }: { studentId: number }) {
         )}
       />
     </>
+  );
+}
+
+/** 서버는 교사가 확인해 인정한 실적만 점수를 고치게 한다. */
+const isCorrectable = (detail: SubmissionDetailView) =>
+  detail.status_code === 3 && detail.approval_stage === "TEACHER_CONFIRMED";
+
+/** 항목의 만점을 확인한 뒤에 점수 정정 폼을 연다. */
+function ScoreCorrection({
+  detail,
+  ...props
+}: Omit<React.ComponentProps<typeof ScoreEditForm>, "maxScore" | "itemMeta">) {
+  const maxScores = useMaxScores();
+  if (maxScores.isLoading) {
+    return (
+      <p role="status" className="font-body text-body-sm text-on-surface-variant">
+        항목 배점을 확인하는 중...
+      </p>
+    );
+  }
+  const itemMeta = resolveItemMeta(detail, maxScores);
+  return (
+    <div className="rounded-md bg-surface-container-low p-gutter-md">
+      <ScoreEditForm
+        detail={detail}
+        itemMeta={itemMeta}
+        maxScore={itemMeta?.maxScore ?? maxScores.ofItem(detail.item_id)}
+        {...props}
+      />
+    </div>
   );
 }
 
@@ -565,12 +537,20 @@ type HistoryCardProps<T> = {
   title: string;
   list: KeyedLoad<PagedItems<T>>;
   emptyText: string;
-  headerExtra?: React.ReactNode;
   keyOf: (row: T) => number;
   render: (row: T) => React.ReactNode;
+  /** 그 줄 아래에 이어서 보일 폼이나 오류 */
+  renderBelow?: (row: T) => React.ReactNode;
 };
 
-function HistoryCard<T>({ title, list, emptyText, headerExtra, keyOf, render }: HistoryCardProps<T>) {
+function HistoryCard<T>({
+  title,
+  list,
+  emptyText,
+  keyOf,
+  render,
+  renderBelow,
+}: HistoryCardProps<T>) {
   const { data, error, isLoading, reload } = list;
   return (
     <Card aria-label={title} className="gap-gutter-sm">
@@ -581,7 +561,6 @@ function HistoryCard<T>({ title, list, emptyText, headerExtra, keyOf, render }: 
           </span>
         ) : null}
       </CardHeader>
-      {headerExtra}
       {error ? <ErrorNotice onRetry={reload}>{error}</ErrorNotice> : null}
       {isLoading ? (
         <p role="status" className="font-body text-body-md text-on-surface-variant">
@@ -592,11 +571,9 @@ function HistoryCard<T>({ title, list, emptyText, headerExtra, keyOf, render }: 
       ) : (
         <ul className="divide-y divide-outline-variant/30">
           {data?.items.map((row) => (
-            <li
-              key={keyOf(row)}
-              className="py-gutter-sm flex items-center justify-between gap-gutter-md"
-            >
-              {render(row)}
+            <li key={keyOf(row)} className="py-gutter-sm flex flex-col gap-gutter-sm">
+              <div className="flex items-center justify-between gap-gutter-md">{render(row)}</div>
+              {renderBelow?.(row)}
             </li>
           ))}
         </ul>

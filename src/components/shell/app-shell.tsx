@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { roles, type Role } from "@/lib/roles";
 import { BottomNav, BottomNavView } from "./bottom-nav";
 import { MobileBar } from "./mobile-bar";
+import { PastYearNotice } from "./past-year-notice";
 import { PlainBar } from "./plain-bar";
 import { Sidebar, SidebarView } from "./sidebar";
 import { TopBar } from "./top-bar";
@@ -24,6 +25,7 @@ export function AppShell({ role, children }: { role: Role; children: React.React
               <MobileBar role={role} />
             </Suspense>
             <TopBar role={role} />
+            <PastYearNotice role={role} />
             {children}
             {/* 데스크톱은 사이드바 아래에 같은 링크가 있다. */}
             <footer className="px-mobile-margin pt-gutter-sm lg:hidden">

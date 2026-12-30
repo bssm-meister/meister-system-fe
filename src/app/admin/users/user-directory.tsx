@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import type { AccountBulkData } from "@/components/dialogs/account-bulk-dialog";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { PageTitle } from "@/components/shell/page-layout";
 import { usePanelScroll } from "@/components/shell/use-panel-scroll";
@@ -71,6 +72,12 @@ type LoadedUsers = {
   error: string | null;
 };
 
+type BulkNotice = {
+  text: string;
+  /** 처리하지 못한 계정과 이유 */
+  failures: Array<{ uuid: string; label: string; reason: string }>;
+};
+
 const columns = ["아이디", "이름", "역할·직책", "학급", "이메일", "상태"];
 const selectClass =
   "min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface";
@@ -98,11 +105,10 @@ export function UserDirectory() {
   const [reloadCount, setReloadCount] = useState(0);
   const [result, setResult] = useState<LoadedUsers | null>(null);
   const [selectedUuid, setSelectedUuid] = useState<string | null>(null);
-  const [checkedUuids, setCheckedUuids] = useState<Set<string>>(() => new Set());
+  /** 고른 계정. 다른 쪽에서 고른 사람도 이름을 보여 줄 수 있게 계정을 통째로 둔다. */
+  const [checked, setChecked] = useState<Map<string, AdminAccount>>(() => new Map());
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkNotice, setBulkNotice] = useState<{ tone: "success" | "error"; text: string } | null>(
-    null,
-  );
+  const [bulkNotice, setBulkNotice] = useState<BulkNotice | null>(null);
 
   /** 마지막 탭은 초대 코드라 계정 목록이 없다 */
   const userTab = userTabs.at(tab) ?? null;
@@ -173,77 +179,85 @@ export function UserDirectory() {
     (account) => userTab?.isDeleted || account.uuid !== user?.uuid,
   );
   const pageCheckedCount = selectableUsers.filter((account) =>
-    checkedUuids.has(account.uuid),
+    checked.has(account.uuid),
   ).length;
   const allPageChecked =
     selectableUsers.length > 0 && pageCheckedCount === selectableUsers.length;
   const somePageChecked = pageCheckedCount > 0 && !allPageChecked;
 
-  function toggleChecked(uuid: string) {
+  function toggleChecked(account: AdminAccount) {
     setBulkNotice(null);
-    setCheckedUuids((prev) => {
-      const next = new Set(prev);
-      if (next.has(uuid)) next.delete(uuid);
-      else next.add(uuid);
+    setChecked((prev) => {
+      const next = new Map(prev);
+      if (!next.delete(account.uuid)) next.set(account.uuid, account);
       return next;
     });
   }
 
   function toggleAllOnPage() {
     setBulkNotice(null);
-    setCheckedUuids((prev) => {
-      const next = new Set(prev);
-      if (allPageChecked) {
-        for (const account of selectableUsers) next.delete(account.uuid);
-      } else {
-        for (const account of selectableUsers) next.add(account.uuid);
+    setChecked((prev) => {
+      const next = new Map(prev);
+      for (const account of selectableUsers) {
+        if (allPageChecked) next.delete(account.uuid);
+        else next.set(account.uuid, account);
       }
       return next;
     });
   }
 
   function clearChecked() {
-    setCheckedUuids(new Set());
+    setChecked(new Map());
   }
 
-  async function handleBulkAction() {
-    if (!userTab || checkedUuids.size === 0 || bulkBusy) return;
-    const targets = Array.from(checkedUuids);
-    let reason = "";
-    if (!userTab.isDeleted) {
-      const input = window.prompt(
-        `선택한 ${targets.length}명의 계정을 비활성화합니다.\n사유를 입력하세요.`,
-        "일괄 계정 비활성화",
-      );
-      if (input === null) return;
-      reason = input.trim();
-      if (!reason) {
-        setBulkNotice({ tone: "error", text: "비활성화 사유를 입력해 주세요." });
-        return;
-      }
-    } else if (!window.confirm(`선택한 ${targets.length}명의 계정을 다시 사용하게 할까요?`)) {
-      return;
-    }
+  function confirmBulkAction() {
+    if (!userTab || checked.size === 0 || bulkBusy) return;
+    const accounts = [...checked.values()];
+    const data: AccountBulkData = {
+      mode: userTab.isDeleted ? "restore" : "deactivate",
+      accounts,
+    };
+    open("account-bulk", {
+      data,
+      onSubmit: (form) => runBulkAction(data, String(form.get("reason") ?? "").trim()),
+    });
+  }
 
+  async function runBulkAction({ mode, accounts }: AccountBulkData, reason: string) {
     setBulkBusy(true);
     setBulkNotice(null);
     try {
       const results = await Promise.allSettled(
-        targets.map((uuid) =>
-          userTab.isDeleted ? adminApi.restoreUser(uuid) : adminApi.softDeleteUser(uuid, reason),
+        accounts.map(({ uuid }) =>
+          mode === "restore" ? adminApi.restoreUser(uuid) : adminApi.softDeleteUser(uuid, reason),
         ),
       );
-      const ok = results.filter((r) => r.status === "fulfilled").length;
-      const fail = results.length - ok;
-      const actionLabel = userTab.isDeleted ? "복구" : "비활성화";
-      setBulkNotice({
-        tone: fail > 0 ? "error" : "success",
-        text:
-          fail > 0
-            ? `${ok}명 ${actionLabel} 완료, ${fail}명 실패했습니다.`
-            : `${ok}명 ${actionLabel} 완료했습니다.`,
+      const failed = new Map<string, AdminAccount>();
+      const failures: BulkNotice["failures"] = [];
+      results.forEach((result, index) => {
+        if (result.status === "fulfilled") return;
+        const account = accounts[index];
+        failed.set(account.uuid, account);
+        failures.push({
+          uuid: account.uuid,
+          label: `${account.name} (${account.id})`,
+          reason:
+            result.reason instanceof ApiError
+              ? result.reason.message
+              : "처리하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        });
       });
-      setCheckedUuids(new Set());
+      const actionLabel = mode === "restore" ? "다시 사용하게 했습니다" : "비활성화했습니다";
+      const succeeded = accounts.length - failures.length;
+      setBulkNotice({
+        text:
+          failures.length === 0
+            ? `${succeeded}명을 ${actionLabel}.`
+            : `${succeeded > 0 ? `${succeeded}명을 ${actionLabel}. ` : ""}아래 ${failures.length}명은 처리하지 못해 선택해 두었습니다.`,
+        failures,
+      });
+      // 처리하지 못한 사람만 남겨 바로 다시 시도할 수 있게 한다.
+      setChecked(failed);
       setReloadCount((prev) => prev + 1);
     } finally {
       setBulkBusy(false);
@@ -441,15 +455,26 @@ export function UserDirectory() {
             </div>
             {bulkNotice ? (
               <div
-                role="status"
+                role={bulkNotice.failures.length > 0 ? "alert" : "status"}
                 className={cn(
-                  "rounded-md px-gutter-md py-gutter-xs flex items-center justify-between gap-gutter-sm font-body text-body-sm",
-                  bulkNotice.tone === "error"
+                  "rounded-md px-gutter-md py-gutter-xs flex items-start justify-between gap-gutter-sm font-body text-body-sm",
+                  bulkNotice.failures.length > 0
                     ? "bg-error-container text-error"
                     : "bg-primary-soft text-primary",
                 )}
               >
-                <span>{bulkNotice.text}</span>
+                <div className="min-w-0 flex flex-col gap-gutter-xs">
+                  <span>{bulkNotice.text}</span>
+                  {bulkNotice.failures.length > 0 ? (
+                    <ul className="max-h-[200px] overflow-y-auto flex flex-col gap-1">
+                      {bulkNotice.failures.map((failure) => (
+                        <li key={failure.uuid} className="break-words">
+                          <strong>{failure.label}</strong> {failure.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
                 <button
                   type="button"
                   onClick={() => setBulkNotice(null)}
@@ -459,17 +484,17 @@ export function UserDirectory() {
                 </button>
               </div>
             ) : null}
-            {checkedUuids.size > 0 ? (
+            {checked.size > 0 ? (
               <div className="rounded-md border border-primary/30 bg-primary-soft/60 px-gutter-md py-gutter-xs flex flex-wrap items-center justify-between gap-gutter-sm">
                 <span className="font-label text-label-md text-primary tabular-nums">
-                  {checkedUuids.size}명 선택됨
+                  {checked.size}명 선택됨
                 </span>
                 <div className="flex flex-wrap items-center gap-gutter-xs">
                   <Button
                     variant={userTab.isDeleted ? "primary" : "dangerText"}
                     size="compact"
                     disabled={bulkBusy}
-                    onClick={() => void handleBulkAction()}
+                    onClick={confirmBulkAction}
                     className="gap-gutter-xs"
                   >
                     <Icon
@@ -521,7 +546,7 @@ export function UserDirectory() {
                   ) : (
                     users.map((account) => {
                       const disabled = !userTab.isDeleted && account.uuid === user?.uuid;
-                      const isChecked = checkedUuids.has(account.uuid);
+                      const isChecked = checked.has(account.uuid);
                       return (
                         <div key={account.uuid} className="flex items-center gap-gutter-xs">
                           <input
@@ -529,7 +554,7 @@ export function UserDirectory() {
                             aria-label={`${account.name} 선택`}
                             checked={isChecked}
                             disabled={disabled}
-                            onChange={() => toggleChecked(account.uuid)}
+                            onChange={() => toggleChecked(account)}
                             className="w-4 h-4 accent-primary shrink-0 disabled:opacity-40"
                           />
                           <div className="flex-1 min-w-0">
@@ -597,7 +622,7 @@ export function UserDirectory() {
                       ) : (
                         users.map((account) => {
                           const disabled = !userTab.isDeleted && account.uuid === user?.uuid;
-                          const isChecked = checkedUuids.has(account.uuid);
+                          const isChecked = checked.has(account.uuid);
                           return (
                             <SelectableRow
                               key={account.uuid}
@@ -614,7 +639,7 @@ export function UserDirectory() {
                                   aria-label={`${account.name} 선택`}
                                   checked={isChecked}
                                   disabled={disabled}
-                                  onChange={() => toggleChecked(account.uuid)}
+                                  onChange={() => toggleChecked(account)}
                                   className="w-4 h-4 accent-primary align-middle disabled:opacity-40"
                                 />
                               </td>

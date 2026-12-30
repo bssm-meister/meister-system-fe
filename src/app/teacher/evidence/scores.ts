@@ -1,6 +1,11 @@
-import { mapCriteriaAreas, type ScoringTypeCode } from "@/app/admin/criteria/areas";
+import {
+  mapCriteriaAreas,
+  toScoringTypeCode,
+  type ScoringTypeCode,
+} from "@/app/admin/criteria/areas";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { criteriaApi, parseNormalizedNumber, useAcademicYear } from "@/lib/api";
+import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 
 /** 항목의 만점을 모를 때 서버가 받는 가장 큰 점수 */
 export const SCORE_LIMIT = 999.99;
@@ -19,7 +24,7 @@ export type CriteriaItemScoreMeta = {
  */
 export function useMaxScores() {
   const { year } = useAcademicYear();
-  const { data } = useKeyedLoad(`criteria:${year}`, async () => {
+  const { data, isLoading } = useKeyedLoad(`criteria:${year}`, async () => {
     const tree = await criteriaApi.getTree({ year, include_inactive: true });
     const byId = new Map<number, number>();
     const byName = new Map<string, number | null>();
@@ -44,12 +49,37 @@ export function useMaxScores() {
   });
 
   return {
+    isLoading,
     ofItem: (itemId: number): number | null => data?.byId.get(itemId) ?? null,
     ofName: (area: string, item: string | null): number | null =>
       (item && data?.byName.get(nameKey(area, item))) || null,
     ofItemMeta: (itemId: number): CriteriaItemScoreMeta | null =>
       data?.metaById.get(itemId) ?? null,
   };
+}
+
+export type DetailWithScoring = SubmissionDetailView & {
+  scoring_type?: number | string | null;
+  rule_config?: Record<string, unknown> | null;
+  achieved_value?: string | null;
+};
+
+/** 증빙 하나의 만점과 배점 규칙. 상세에 없는 값은 인증 기준에서 채운다. */
+export function resolveItemMeta(
+  detail: SubmissionDetailView | null,
+  maxScores: ReturnType<typeof useMaxScores>,
+): CriteriaItemScoreMeta | null {
+  if (!detail) return null;
+  const fallback = maxScores.ofItemMeta(detail.item_id);
+  const ext = detail as DetailWithScoring;
+  const scoringType =
+    ext.scoring_type !== undefined && ext.scoring_type !== null
+      ? toScoringTypeCode(ext.scoring_type)
+      : (fallback?.scoringType ?? null);
+  const ruleConfig = ext.rule_config ?? fallback?.ruleConfig ?? null;
+  const maxScore = fallback?.maxScore ?? maxScores.ofItem(detail.item_id);
+  if (scoringType === null) return null;
+  return { maxScore, scoringType, ruleConfig };
 }
 
 /** 입력한 점수가 잘못되었으면 이유를, 괜찮으면 null을 돌려준다. */

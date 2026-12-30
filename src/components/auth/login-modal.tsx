@@ -37,7 +37,16 @@ function toLoginError(err: unknown): string {
 }
 
 /** 보던 화면 위에 띄우는 로그인 창. 닫으면 그 화면이 그대로 남는다. */
-export function LoginModal({ next, notice, onClose }: LoginRequest & { onClose: () => void }) {
+export function LoginModal({
+  next,
+  notice,
+  onClose,
+  closesOnBack,
+}: LoginRequest & {
+  onClose: () => void;
+  /** 주소로 여닫을 때는 끈다 */
+  closesOnBack?: boolean;
+}) {
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const router = useRouter();
@@ -91,6 +100,7 @@ export function LoginModal({ next, notice, onClose }: LoginRequest & { onClose: 
       busy={isSubmitting}
       confirmDiscard={false}
       onClose={onClose}
+      closesOnBack={closesOnBack}
       className="max-w-[440px]"
     >
       <DialogHeader

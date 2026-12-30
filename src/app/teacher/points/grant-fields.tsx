@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { PastYearHint } from "@/components/shell/past-year-notice";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { Badge } from "@/components/ui/badge";
@@ -177,6 +178,7 @@ export function PointsGrantFields({
           />
           <div className="min-w-0 flex flex-col gap-gutter-md">
             {rules.error ? <ErrorNotice onRetry={rules.reload}>{rules.error}</ErrorNotice> : null}
+            <PastYearHint what="생활규정" />
             <Field label="상점 · 벌점 구분 (필수)" htmlFor={`${id}-point-type`}>
               <SegmentedControl
                 label="상점 · 벌점 구분"
