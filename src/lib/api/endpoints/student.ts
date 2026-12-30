@@ -66,9 +66,19 @@ export type StudentSubmissionsPage = {
 
 export type CertificateType = "yearly" | "graduation";
 
+export type CertificateAreaGrades = {
+  job_basic: string;
+  major_tech: string;
+  personality: string;
+  humanities: string;
+  language: string;
+};
+
 export type CertificateView = {
   certificate_no: string | null;
   student_name: string;
+  birth_date?: string | null;
+  department?: string | null;
   grade: number;
   class_no: number;
   number: number;
@@ -82,6 +92,7 @@ export type CertificateView = {
     language: number;
     total: number;
   };
+  area_grades?: CertificateAreaGrades | null;
 };
 
 export const studentApi = {
