@@ -126,6 +126,28 @@ export default function ItemEditDialog() {
     }
   }
 
+  async function handleDelete() {
+    if (!item || isSubmitting || readOnly) return;
+    if (
+      !window.confirm(
+        `「${item.name}」 세부 평가 항목을 삭제할까요?\n이미 학생 실적이 제출된 항목은 삭제되지 않습니다.`,
+      )
+    ) {
+      return;
+    }
+    setIsSubmitting(true);
+    setError(null);
+    try {
+      await criteriaApi.deleteItem(item.item_id, true);
+      await data.onSaved?.();
+      close();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "항목 삭제 중 오류가 발생했습니다.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <DialogFrame
       labelledBy="rule-config-title"
@@ -276,22 +298,40 @@ export default function ItemEditDialog() {
           ) : null}
         </fieldset>
         <DialogFooter>
-          <Button variant="text" size="compact" pill closesDialog>
-            {readOnly ? "닫기" : "취소"}
-          </Button>
-          {readOnly ? null : (
-            <Button
-              variant="primary"
-              size="md"
-              pill
-              type="submit"
-              disabled={isSubmitting}
-              className="gap-gutter-sm"
-            >
-              <Icon name="save" className="text-[18px]" />
-              {isSubmitting ? "저장 중..." : "저장"}
-            </Button>
-          )}
+          <div className={item && !readOnly ? "flex w-full items-center justify-between gap-gutter-sm" : "flex items-center gap-gutter-sm"}>
+            {item && !readOnly ? (
+              <Button
+                variant="dangerText"
+                size="compact"
+                pill
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => void handleDelete()}
+                className="gap-1"
+              >
+                <Icon name="delete" className="text-[18px]" />
+                삭제
+              </Button>
+            ) : null}
+            <div className="flex items-center gap-gutter-sm">
+              <Button variant="text" size="compact" pill closesDialog>
+                {readOnly ? "닫기" : "취소"}
+              </Button>
+              {readOnly ? null : (
+                <Button
+                  variant="primary"
+                  size="md"
+                  pill
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="gap-gutter-sm"
+                >
+                  <Icon name="save" className="text-[18px]" />
+                  {isSubmitting ? "저장 중..." : "저장"}
+                </Button>
+              )}
+            </div>
+          </div>
         </DialogFooter>
       </form>
     </DialogFrame>
