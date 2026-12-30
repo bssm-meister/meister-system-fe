@@ -17,6 +17,7 @@ import type { ConnectedAssignmentsResult } from "@/lib/api/endpoints/promotions"
 import { cn } from "@/lib/cn";
 import { describePromotionStatus, formatClassLabel } from "./changes";
 import { ConnectedPromotionEditor } from "./connected-promotion-editor";
+import { savePromotionDraft } from "./promotion-draft";
 import { PromotionSteps, type PromotionStep } from "./promotion-steps";
 
 /** 올린 명단 하나와 그 명단의 미리보기. 확정은 항상 여기 있는 명단으로만 한다. */
@@ -202,6 +203,7 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
         target_year: targetYear,
         roster_token: roster.token,
       });
+      savePromotionDraft(targetYear, []);
       setOutcome({
         state: "done",
         summary: `${res.target_year}학년도 진급을 확정했습니다. 진급 ${res.promoted_count}명 · 졸업 ${res.graduated_count}명`,
@@ -219,7 +221,8 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
         taskId,
         title: `${targetYear}학년도 진급 확정`,
         unit: "명",
-        onComplete: (info: TaskInfo) =>
+        onComplete: (info: TaskInfo) => {
+          if (info.status !== "FAILED") savePromotionDraft(targetYear, []);
           setOutcome(
             info.status === "FAILED"
               ? { state: "failed" }
@@ -227,7 +230,8 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
                   state: "done",
                   summary: `${targetYear}학년도 진급 확정 작업이 끝났습니다. 처리 ${info.processed_items}명${info.error_count > 0 ? ` · 오류 ${info.error_count}건은 확인이 필요합니다.` : ""}`,
                 },
-          ),
+          );
+        },
       },
     });
   }
@@ -343,14 +347,17 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
               setInputMode(index === 0 ? "connected" : "excel");
             }}
           />
+          {/* 엑셀 쪽을 보고 와도 고르던 학년·반과 입력이 남도록 숨기기만 한다. */}
+          <div className={cn(inputMode !== "connected" && "hidden")}>
+            <ConnectedPromotionEditor
+              sourceYear={sourceYear}
+              targetYear={targetYear}
+              disabled={isBusy || isLocked}
+              onSubmitted={handleConnectedSubmitted}
+            />
+          </div>
           {inputMode === "connected" ? (
             <>
-              <ConnectedPromotionEditor
-                sourceYear={sourceYear}
-                targetYear={targetYear}
-                disabled={isBusy || isLocked}
-                onSubmitted={handleConnectedSubmitted}
-              />
               {roster && !preview && !isBusy ? (
                 <div className="flex flex-wrap items-center gap-gutter-sm">
                   <p className="font-body text-body-sm text-on-surface-variant tabular-nums">

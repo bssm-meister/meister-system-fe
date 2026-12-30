@@ -46,7 +46,7 @@ export function calculateVolunteerCertScore(
 }
 
 /**
- * neisplus.kr 등에서 확인한 추가 봉사시간을 기존 연계 봉사시간과 합산해
+ * 지금 누적 봉사시간에 아직 들어 있지 않은 시간을 더해
  * 예상 누적 봉사시간 및 인증 점수 변화를 실제 저장 없이 모의 계산한다.
  */
 export function simulateVolunteerScore(

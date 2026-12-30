@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import {
   createContext,
   useCallback,
@@ -77,10 +78,16 @@ function toErrorMessage(err: unknown): string {
 }
 
 export function DialogProvider({ children }: { children: React.ReactNode }) {
-  const [current, setCurrent] = useState<({ id: DialogId } & OpenOptions) | null>(null);
+  const pathname = usePathname();
+  const [current, setCurrent] = useState<
+    ({ id: DialogId; pathname: string } & OpenOptions) | null
+  >(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const activeIdRef = useRef<DialogId | null>(null);
+
+  // 화면을 옮기면 그 화면에서 연 창도 닫는다.
+  if (current && current.pathname !== pathname) setCurrent(null);
 
   const clearSubmitError = useCallback(() => setSubmitError(null), []);
 
@@ -88,8 +95,8 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
     activeIdRef.current = id;
     setIsSubmitting(false);
     setSubmitError(null);
-    setCurrent({ id, ...options });
-  }, []);
+    setCurrent({ id, pathname, ...options });
+  }, [pathname]);
 
   const close = useCallback(() => {
     activeIdRef.current = null;

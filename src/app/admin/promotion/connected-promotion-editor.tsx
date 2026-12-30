@@ -10,16 +10,19 @@ import {
   applyDefaultPromotions,
   applyThirdGradeGraduation,
   deriveConnectedAction,
+  hasNextAssignment,
+  mergeDraftRows,
+  pickEditedRows,
   promotionsApi,
   toConnectedDraftRows,
   validateAndBuildConnectedEntries,
   type ConnectedAssignmentAction,
   type ConnectedAssignmentsResult,
   type ConnectedDraftRow,
-  type SourceRosterStudent,
 } from "@/lib/api/endpoints/promotions";
 import { cn } from "@/lib/cn";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
+import { readPromotionDraft, savePromotionDraft } from "./promotion-draft";
 
 type ConnectedPromotionEditorProps = {
   sourceYear: number;
@@ -62,37 +65,26 @@ export function ConnectedPromotionEditor({
     promotionsApi.sourceRoster(targetYear),
   );
 
-  const [draftState, setDraftState] = useState<{
-    source: SourceRosterStudent[] | null;
-    rows: ConnectedDraftRow[];
-  }>({ source: null, rows: [] });
+  /** 입력한 행만 따로 둔다. 다른 화면에 다녀와 명단을 다시 받아도 그 위에 얹는다. */
+  const [editedRows, setEditedRows] = useState(() => readPromotionDraft(targetYear));
   const [gradeFilter, setGradeFilter] = useState<string>("");
   const [classFilter, setClassFilter] = useState<string>("");
   const [query, setQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // 명단을 받지 못했으면 입력해 둔 행이라도 보여 준다. 빈 목록에서 고치면 저장된 입력이 덮인다.
   const rows = useMemo(
     () =>
-      draftState.source === roster.data
-        ? draftState.rows
-        : roster.data
-          ? toConnectedDraftRows(roster.data)
-          : [],
-    [draftState, roster.data],
+      roster.data ? mergeDraftRows(toConnectedDraftRows(roster.data), editedRows) : editedRows,
+    [editedRows, roster.data],
   );
 
   function updateRows(updater: (current: ConnectedDraftRow[]) => ConnectedDraftRow[]) {
     setError(null);
-    setDraftState((prev) => {
-      const current =
-        prev.source === roster.data
-          ? prev.rows
-          : roster.data
-            ? toConnectedDraftRows(roster.data)
-            : [];
-      return { source: roster.data, rows: updater(current) };
-    });
+    const next = pickEditedRows(updater(rows));
+    setEditedRows(next);
+    savePromotionDraft(targetYear, next);
   }
 
   const classOptions = useMemo(() => {
@@ -115,17 +107,18 @@ export function ConnectedPromotionEditor({
     });
   }, [classFilter, gradeFilter, query, rows]);
 
-  const configuredCount = useMemo(
-    () =>
-      rows.filter(
-        (row) =>
-          row.action !== "" ||
-          row.next_grade.trim() !== "" ||
-          row.next_class.trim() !== "" ||
-          row.next_number.trim() !== "",
-      ).length,
-    [rows],
-  );
+  const configuredCount = useMemo(() => rows.filter(hasNextAssignment).length, [rows]);
+
+  function resetRows() {
+    if (
+      !window.confirm(
+        `입력한 반편성(${configuredCount}명)을 모두 지울까요? 지우면 되돌릴 수 없습니다.`,
+      )
+    ) {
+      return;
+    }
+    updateRows(() => []);
+  }
 
   function patchRow(key: string, patch: Partial<ConnectedDraftRow>) {
     updateRows((prev) =>
@@ -261,10 +254,8 @@ export function ConnectedPromotionEditor({
             type="button"
             variant="text"
             size="compact"
-            disabled={busy || !roster.data}
-            onClick={() => {
-              if (roster.data) updateRows(() => toConnectedDraftRows(roster.data!));
-            }}
+            disabled={busy || editedRows.length === 0}
+            onClick={resetRows}
           >
             입력 초기화
           </Button>

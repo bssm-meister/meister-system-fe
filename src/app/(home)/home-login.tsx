@@ -34,5 +34,5 @@ export function HomeLogin() {
   }, [isLoading, user, next, router]);
 
   if (!request || isLoading || user) return null;
-  return <LoginModal {...request} onClose={closeLogin} />;
+  return <LoginModal {...request} onClose={closeLogin} closesOnBack={false} />;
 }

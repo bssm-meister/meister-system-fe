@@ -8,42 +8,32 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useLatestRequest } from "@/lib/hooks/use-latest-request";
+import { onSessionEnd } from "@/lib/session-cleanup";
 import {
+  clearStoredYears,
   fallbackSchoolYear,
+  pickCurrentYear,
+  readStoredYear,
   resolveAcademicYearSelection,
+  writeStoredYear,
 } from "./academic-year-selection";
 import { useAuth } from "./auth-store";
 import { criteriaApi } from "./endpoints/criteria";
 import type { YearView } from "./types";
 
-const YEAR_STORAGE_PREFIX = "meister_selected_year:";
-
-function readStoredYear(userId: string): number | null {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.sessionStorage.getItem(`${YEAR_STORAGE_PREFIX}${userId}`);
-    if (!raw) return null;
-    const parsed = Number(raw);
-    return Number.isInteger(parsed) && parsed >= 1000 && parsed <= 9998 ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredYear(userId: string, year: number) {
-  if (typeof window === "undefined") return;
-  try {
-    window.sessionStorage.setItem(`${YEAR_STORAGE_PREFIX}${userId}`, String(year));
-  } catch {
-    // 무시
-  }
-}
+// 로그아웃하면 다음에 로그인할 때 지난번에 보던 학년도가 아니라 올해로 시작한다.
+onSessionEnd(clearStoredYears);
 
 export type AcademicYearContextValue = {
   year: number;
   setYear: (year: number) => void;
   years: number[];
   yearItems: YearView[];
+  /** 올해 학년도. 학년도 목록을 받지 못했으면 null */
+  currentYear: number | null;
+  /** 올해보다 앞선 학년도를 골랐는지 */
+  isPastYear: boolean;
   isLoading: boolean;
   /** 이 사용자의 학년도가 정해졌는지. 정해지기 전에는 year를 요청에 쓰면 안 된다. */
   isReady: boolean;
@@ -60,6 +50,7 @@ export function useAcademicYear(): AcademicYearContextValue {
 
 export function AcademicYearProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
+  const begin = useLatestRequest();
   const [year, setYearState] = useState<number>(0);
   const [yearItems, setYearItems] = useState<YearView[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -68,6 +59,13 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
   const userId = user && !user.must_change_password ? (user.uuid ?? user.id) : null;
   const userRole = user?.role ?? null;
   const canFetch = userId !== null;
+
+  // 사용자가 바뀌면 앞사람의 학년도로 요청이 나가지 않게 처음 상태로 되돌린다.
+  if (readyFor !== null && readyFor !== userId) {
+    setReadyFor(null);
+    setYearState(0);
+    setYearItems([]);
+  }
 
   const setYear = useCallback(
     (nextYear: number) => {
@@ -79,6 +77,7 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
 
   const refreshYears = useCallback(async () => {
     if (userId === null) return;
+    const isCurrent = begin();
     setIsLoading(true);
     const stored = readStoredYear(userId);
     try {
@@ -95,16 +94,21 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
         );
       });
 
+      if (!isCurrent()) return;
+
       const { visibleItems, selectedYear } = resolveAcademicYearSelection(items, stored, userRole);
       setYearItems(visibleItems);
       setYearState(selectedYear);
     } catch {
+      if (!isCurrent()) return;
       setYearState((prev) => prev || stored || fallbackSchoolYear());
     } finally {
-      setIsLoading(false);
-      setReadyFor(userId);
+      if (isCurrent()) {
+        setIsLoading(false);
+        setReadyFor(userId);
+      }
     }
-  }, [userId, userRole]);
+  }, [begin, userId, userRole]);
 
   useEffect(() => {
     if (userId === null) return;
@@ -123,9 +127,24 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
     return [year];
   }, [effectiveYearItems, year]);
 
+  const currentYear = useMemo(
+    () => (effectiveYearItems.length > 0 ? pickCurrentYear(effectiveYearItems) : null),
+    [effectiveYearItems],
+  );
+
   const value = useMemo<AcademicYearContextValue>(
-    () => ({ year, setYear, years, yearItems: effectiveYearItems, isLoading, isReady, refreshYears }),
-    [year, setYear, years, effectiveYearItems, isLoading, isReady, refreshYears],
+    () => ({
+      year,
+      setYear,
+      years,
+      yearItems: effectiveYearItems,
+      currentYear,
+      isPastYear: currentYear !== null && year < currentYear,
+      isLoading,
+      isReady,
+      refreshYears,
+    }),
+    [year, setYear, years, effectiveYearItems, currentYear, isLoading, isReady, refreshYears],
   );
 
   return <AcademicYearContext value={value}>{children}</AcademicYearContext>;

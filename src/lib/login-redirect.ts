@@ -21,6 +21,11 @@ export function roleHomePath(role: AuthRole): string {
   return ROLE_HOME[role];
 }
 
+/** 로그인한 뒤 돌아올 지금 화면. 고른 탭처럼 주소 뒤에 붙은 조건까지 담는다. */
+export function currentPath(): string {
+  return window.location.pathname + window.location.search;
+}
+
 /** 처음 화면에 로그인 창을 띄운 주소 */
 export function loginPath({ next, notice }: LoginRequest = {}): string {
   const params = new URLSearchParams({ login: "1" });
@@ -42,7 +47,8 @@ export function readLoginRequest(params: Pick<URLSearchParams, "get" | "has">): 
 /** 로그인 뒤 갈 곳. 그 역할의 화면이 아니면(외부 주소 포함) 역할 홈으로 보낸다. */
 export function resolveAfterLogin(role: AuthRole, next?: string | null): string {
   const home = roleHomePath(role);
-  return next && (next === home || next.startsWith(`${home}/`)) ? next : home;
+  const path = next?.split("?")[0];
+  return next && (path === home || path?.startsWith(`${home}/`)) ? next : home;
 }
 
 /** 로그인한 사용자가 갈 곳. 임시 비밀번호를 쓰고 있으면 비밀번호부터 바꾸게 한다. */

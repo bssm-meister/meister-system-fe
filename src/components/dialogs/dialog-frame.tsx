@@ -15,10 +15,18 @@ type DismissOptions = {
   requireAction?: boolean;
   /** 입력한 뒤 닫으려 하면 버려도 되는지 묻는다 */
   confirmDiscard?: boolean;
+  /** 뒤로 가면 화면을 옮기지 않고 창을 닫는다 */
+  closesOnBack?: boolean;
 };
 
+/** 뒤로 가기를 가로채는 데 쓰는 Navigation API의 일부. TypeScript에 아직 타입이 없다. */
+type TraverseEvent = Event & { navigationType: string };
+
+/** 열려 있는 모달. 겹쳐 있으면 맨 위의 것만 뒤로 가기에 답한다. */
+const openModals: HTMLDialogElement[] = [];
+
 /**
- * `<dialog>`를 모달로 열고 Esc·바깥 클릭·닫기 버튼으로 닫는다.
+ * `<dialog>`를 모달로 열고 Esc·바깥 클릭·닫기 버튼·뒤로 가기로 닫는다.
  * 무언가 입력한 뒤에는 실수로 내용을 잃지 않도록 바깥 클릭을 무시하고, 나머지는 한 번 확인한다.
  */
 function useModalDialog({
@@ -26,6 +34,7 @@ function useModalDialog({
   busy = false,
   requireAction = false,
   confirmDiscard = true,
+  closesOnBack = true,
 }: DismissOptions) {
   const ref = useRef<HTMLDialogElement>(null);
   /** 값을 바꾼 입력칸. 결과 화면으로 넘어가 사라진 칸은 잃을 내용이 없다. */
@@ -54,6 +63,32 @@ function useModalDialog({
   }, [confirmDiscard]);
 
   useRevealAlerts(ref);
+
+  const requestCloseRef = useRef(requestClose);
+  useEffect(() => {
+    requestCloseRef.current = requestClose;
+  });
+
+  // 뒤로 가면 화면을 옮기는 대신 창을 닫는다. 이 기능이 없는 브라우저에서는 화면이 바뀔 때
+  // DialogProvider가 창을 닫는다.
+  useEffect(() => {
+    const dialog = ref.current;
+    const navigation = (window as { navigation?: EventTarget }).navigation;
+    if (!closesOnBack || !dialog || !navigation) return;
+    openModals.push(dialog);
+    const handle = (event: Event) => {
+      if (openModals.at(-1) !== dialog) return;
+      if ((event as TraverseEvent).navigationType !== "traverse" || !event.cancelable) return;
+      event.preventDefault();
+      // 확인 창은 이동이 취소된 다음에 띄운다.
+      window.setTimeout(() => requestCloseRef.current());
+    };
+    navigation.addEventListener("navigate", handle);
+    return () => {
+      navigation.removeEventListener("navigate", handle);
+      openModals.splice(openModals.indexOf(dialog), 1);
+    };
+  }, [closesOnBack]);
 
   function requestClose() {
     if (busy) return;
@@ -112,6 +147,8 @@ type DialogFrameProps = {
   onClose?: () => void;
   /** 조건만 고르는 창처럼 잃을 내용이 없으면 꺼서 바로 닫히게 한다 */
   confirmDiscard?: boolean;
+  /** 주소로 여닫는 창은 끈다. 뒤로 가서 주소가 바뀌면 저절로 닫힌다. */
+  closesOnBack?: boolean;
   /** 머리글과 본문이 가장자리까지 닿아야 하면 끄고 안쪽에서 여백을 준다 */
   padded?: boolean;
   className?: string;
@@ -126,6 +163,7 @@ export function DialogFrame({
   busy = false,
   onClose,
   confirmDiscard,
+  closesOnBack,
   padded = true,
   className,
   children,
@@ -138,6 +176,7 @@ export function DialogFrame({
     busy: isBusy,
     requireAction: role === "alertdialog",
     confirmDiscard,
+    closesOnBack,
   });
   const frame = { onClose: requestClose, busy: isBusy };
 
