@@ -154,6 +154,11 @@ export const aiApi = {
   getCriteriaPdfJob: (jobId: string) =>
     apiGet<PdfCriteriaJobStatus>(`/ai/criteria/jobs/${encodeURIComponent(jobId)}`),
 
+  issueCriteriaPdfWsTicket: (jobId: string) =>
+    apiPost<{ job_id: string; ws_ticket: string }>(
+      `/ai/criteria/jobs/${encodeURIComponent(jobId)}/ws-ticket`,
+    ),
+
   criteriaPdfWsUrl: (jobId: string, ticket: string) => {
     const base = API_BASE_URL.startsWith("http")
       ? API_BASE_URL.replace(/^http/, "ws")
