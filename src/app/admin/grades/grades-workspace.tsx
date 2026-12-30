@@ -4,10 +4,10 @@ import { useState } from "react";
 import NeisGradeImportDialog from "@/components/dialogs/neis-grade-import-dialog";
 import SubmissionExcelImportDialog from "@/components/dialogs/submission-excel-import-dialog";
 import { PageTitle } from "@/components/shell/page-layout";
-import { buttonClass } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
 import { Icon } from "@/components/ui/icon";
-import { StudentNumbers } from "../import/excel-sections";
+import { downloadXlsx } from "@/lib/xlsx";
 
 type GradeImportKind = "grade" | "submission";
 
@@ -79,19 +79,28 @@ export function GradesWorkspace() {
               <div className="flex flex-col min-w-0">
                 <span className="font-body text-body-md text-on-surface">실적 점수 양식</span>
                 <span className="font-body text-body-sm text-on-surface-variant">
-                  시스템 번호(학번 아님, 아래에서 찾을 수 있습니다) · 점수
+                  학번(4자리, 예: 1101) · 점수
                 </span>
               </div>
-              <a
-                href="/templates/submission_template.xlsx"
-                download
+              <Button
+                variant="text"
+                size="compact"
                 aria-label="받기, 실적 점수 양식"
-                className={buttonClass({ variant: "text", size: "compact", className: "shrink-0" })}
+                className="shrink-0"
+                onClick={() =>
+                  downloadXlsx(
+                    "submission_template.xlsx",
+                    [
+                      ["학번", "점수"],
+                      ["1101", 10],
+                    ],
+                    "실적점수",
+                  )
+                }
               >
                 받기
-              </a>
+              </Button>
             </li>
-            <StudentNumbers />
           </ul>
           <p className="font-body text-body-sm text-on-surface-variant">
             양식은 엑셀 파일입니다. 첫 줄은 그대로 두고 둘째 줄부터 채워 저장한 뒤 그대로 올리세요.
