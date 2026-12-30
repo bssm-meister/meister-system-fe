@@ -230,7 +230,7 @@ export function EvidenceReview() {
                   key={submission.submission_id}
                   dense
                   title={submissionTitle(submission)}
-                  caption={`${submission.student_name} · ${submission.area_name} · ${formatKstDate(submission.created_at)}`}
+                  caption={`${submission.student_name} · ${submission.area_name} · ${formatKstDate(submission.created_at)}${submission.reviewer_name ? ` · 승인자: ${submission.reviewer_name}` : ""}`}
                   trailing={
                     <Badge
                       tone={submissionStatusTone(submission.status_code, submission.status)}
@@ -321,9 +321,13 @@ export function EvidenceReview() {
                     <td className={cellClass}>
                       <div className="font-title text-title-md text-on-surface">
                         {submissionTitle(submission)}
+                        {submission.granted_score !== null && tab !== PENDING
+                          ? ` (${formatScore(submission.granted_score)})`
+                          : ""}
                       </div>
                       <div className="font-body text-body-sm text-on-surface-variant">
                         {submission.area_name} · {submission.item_name ?? "항목 미지정"}
+                        {submission.achieved_value ? ` · ${submission.achieved_value}` : ""}
                       </div>
                     </td>
                     {tab === PENDING ? null : (
@@ -335,6 +339,11 @@ export function EvidenceReview() {
                       <Badge tone={submissionStatusTone(submission.status_code, submission.status)}>
                         {submissionStatusText(submission.status_code, submission.status)}
                       </Badge>
+                      {submission.reviewer_name ? (
+                        <div className="mt-1 font-label text-label-md text-on-surface-variant">
+                          승인자: {submission.reviewer_name}
+                        </div>
+                      ) : null}
                       {isDrafting(submission) ? (
                         <div className="mt-1 font-label text-label-md text-primary">심사 작성 중</div>
                       ) : null}

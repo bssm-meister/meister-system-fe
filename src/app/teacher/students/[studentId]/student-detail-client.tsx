@@ -33,6 +33,7 @@ import {
   useAcademicYear,
   volunteerApi,
 } from "@/lib/api";
+import { goalForGrade } from "@/lib/api/endpoints/volunteer";
 import type { SubmissionDetailView } from "@/lib/api/endpoints/submissions";
 import { cn } from "@/lib/cn";
 import { notifyDataChanged, useDataChanged } from "@/lib/data-events";
@@ -190,7 +191,7 @@ function StudentDetail({ studentId }: { studentId: number }) {
   const code = formatStudentCode(detail.grade, detail.class_num, detail.number);
   const students = [{ student_id: detail.student_id, name: detail.name, code }];
   const hours = detail.volunteer_hours?.cumulative_hours;
-  const goal = criteria.data?.graduation_goal_hours;
+  const goal = goalForGrade(criteria.data, detail.grade) ?? undefined;
   const demerit = detail.net_demerit_points;
   const areas = detail.area_scores ?? [];
 
@@ -335,12 +336,26 @@ function StudentDetail({ studentId }: { studentId: number }) {
         render={(row) => {
           const title = row.detail || row.item_name || "제목 없는 증빙";
           const isEditing = editingDetail?.submission_id === row.submission_id;
+          const subParts = [row.area_name];
+          if (row.detail && row.item_name && row.detail !== row.item_name) {
+            subParts.push(row.item_name);
+          }
+          if (row.achieved_value && row.achieved_value !== title) {
+            subParts.push(row.achieved_value);
+          }
+          subParts.push(formatKstDate(row.activity_date ?? row.created_at));
+          if (row.reviewer_name) {
+            subParts.push(`승인자: ${row.reviewer_name}`);
+          }
           return (
             <>
               <div className="min-w-0 flex flex-col">
-                <span className="font-title text-title-md text-on-surface">{title}</span>
+                <span className="font-title text-title-md text-on-surface">
+                  {title}
+                  {row.score !== null ? ` (${formatScore(row.score)})` : ""}
+                </span>
                 <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                  {row.area_name} · {formatKstDate(row.created_at)}
+                  {subParts.join(" · ")}
                 </span>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-gutter-xs shrink-0">

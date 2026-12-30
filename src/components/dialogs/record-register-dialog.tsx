@@ -28,11 +28,13 @@ import {
   ApiError,
   criteriaApi,
   parseNormalizedNumber,
+  studentApi,
   submissionsApi,
   todayKstIso,
   useAcademicYear,
 } from "@/lib/api";
 import type { BatchGrantResult } from "@/lib/api/endpoints/submissions";
+import { formatScore } from "@/lib/certification";
 import { cn } from "@/lib/cn";
 import { notifyDataChanged } from "@/lib/data-events";
 
@@ -112,6 +114,19 @@ export default function RecordRegisterDialog() {
   );
   const areas = criteria.data ?? [];
   const { students, areaId, item, common, overrides } = draft;
+  const singleStudentId = students.length === 1 ? students[0].student_id : null;
+  const approvedHistory = useKeyedLoad(
+    singleStudentId !== null
+      ? `record-dialog-approved:${singleStudentId}`
+      : "record-dialog-approved:none",
+    () =>
+      singleStudentId !== null
+        ? studentApi
+            .submissions(singleStudentId, { status_code: 3, size: 50 })
+            .then((res) => res.data.items)
+        : Promise.resolve([]),
+  );
+  const existingApproved = approvedHistory.data ?? [];
 
   const items: RecordItem[] =
     areas.find((area) => area.area_id === areaId)?.items.filter((entry) => entry.is_active) ?? [];
@@ -379,6 +394,36 @@ export default function RecordRegisterDialog() {
             selected={students}
             onChange={(next) => patch({ students: next })}
           />
+
+          {singleStudentId !== null && existingApproved.length > 0 ? (
+            <details className="rounded-md border border-outline-variant/50 bg-surface-container-low/60 px-gutter-md py-gutter-sm">
+              <summary className="cursor-pointer font-label text-label-md text-on-surface flex items-center justify-between gap-gutter-xs">
+                <span>
+                  {students[0].name} 학생의 기존 승인 실적 ({existingApproved.length}건 · 중복 확인)
+                </span>
+              </summary>
+              <ul className="mt-gutter-sm divide-y divide-outline-variant/30 max-h-48 overflow-y-auto">
+                {existingApproved.map((entry) => {
+                  const label = entry.detail || entry.item_name || "제목 없는 실적";
+                  return (
+                    <li key={entry.submission_id} className="py-1.5 flex flex-col gap-0.5">
+                      <span className="font-body text-body-sm text-on-surface font-medium">
+                        {label}
+                        {entry.score !== null ? ` (${formatScore(entry.score)})` : ""}
+                      </span>
+                      <span className="font-label text-label-md text-on-surface-variant">
+                        {entry.area_name}
+                        {entry.achieved_value && entry.achieved_value !== label
+                          ? ` · ${entry.achieved_value}`
+                          : ""}
+                        {entry.reviewer_name ? ` · 승인자: ${entry.reviewer_name}` : ""}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </details>
+          ) : null}
 
           <div className="grid grid-cols-2 md:grid-cols-[8rem_10rem_1fr] gap-gutter-md">
             <Field

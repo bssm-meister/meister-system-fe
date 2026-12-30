@@ -22,7 +22,7 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { EmptyRow } from "@/components/ui/table-rows";
 import { fetchAllPages, useAcademicYear, useAuth, volunteerApi } from "@/lib/api";
-import type { VolunteerSummaryRow } from "@/lib/api/endpoints/volunteer";
+import { goalForGrade, type VolunteerSummaryRow } from "@/lib/api/endpoints/volunteer";
 import { cn } from "@/lib/cn";
 import { useDataChanged } from "@/lib/data-events";
 import { DoneNotice } from "../form-parts";
@@ -82,13 +82,24 @@ export function VolunteerHours() {
   useDataChanged("volunteer", () => {
     summary.reload();
     pending.reload();
+    criteria.reload();
   });
 
   const [tab, setTab] = useState(0);
   const [unmetOnly, setUnmetOnly] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const goal = criteria.data?.graduation_goal_hours || null;
+  const goalSummary = (() => {
+    const c = criteria.data;
+    if (!c) return null;
+    const g1 = goalForGrade(c, 1);
+    const g2 = goalForGrade(c, 2);
+    const g3 = goalForGrade(c, 3);
+    if (g1 && g2 && g3 && (g1 !== g2 || g2 !== g3)) {
+      return `목표 1학년 ${g1}h · 2학년 ${g2}h · 3학년 ${g3}h`;
+    }
+    return c.graduation_goal_hours ? `졸업 목표 ${c.graduation_goal_hours}시간` : null;
+  })();
   const records = pending.data?.records ?? [];
   const plans = pending.data?.plans ?? [];
   const pendingCount = records.length + plans.length;
@@ -171,11 +182,29 @@ export function VolunteerHours() {
     );
   }
 
+  const canImportVolunteer =
+    user?.role === "admin" ||
+    (user?.role === "teacher" &&
+      (user.position === "정담임" ||
+        user.position === "부담임" ||
+        Boolean(user.delegated_permissions?.includes("EXCEL_UPLOAD"))));
+
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
         <PageTitle>{user?.role === "admin" ? "봉사시간 관리" : "봉사시간"}</PageTitle>
-        <div className="flex items-center gap-gutter-sm max-lg:w-full max-lg:*:flex-1">
+        <div className="flex flex-wrap items-center gap-gutter-sm max-lg:w-full max-lg:*:flex-1">
+          {canImportVolunteer ? (
+            <Button
+              variant="secondary"
+              size="compact"
+              onClick={() => open("volunteer-import")}
+              className="gap-gutter-xs"
+            >
+              <Icon name="upload_file" className="text-[18px]" />
+              봉사시간 일괄 등록
+            </Button>
+          ) : null}
           <Button
             variant="secondary"
             size="compact"
@@ -234,7 +263,7 @@ export function VolunteerHours() {
                 aria-live="polite"
                 className="font-label text-label-md text-on-surface-variant tabular-nums"
               >
-                {rows.length}명{goal ? ` · 졸업 목표 ${goal}시간` : ""}
+                {rows.length}명{goalSummary ? ` · ${goalSummary}` : ""}
               </span>
             ) : null}
           </div>
@@ -247,6 +276,10 @@ export function VolunteerHours() {
               ) : null}
               {rows.map((row) => {
                 const targets = targetsOf(row.student_id);
+                const rowGoal = goalForGrade(
+                  criteria.data,
+                  directory.byId?.get(row.student_id)?.grade ?? Math.floor(row.student_number / 1000),
+                );
                 return (
                   <li
                     key={row.student_id}
@@ -258,18 +291,18 @@ export function VolunteerHours() {
                           {row.name} {row.student_number}
                         </span>
                         <span className="font-body text-body-sm text-on-surface-variant tabular-nums">
-                          {goal
-                            ? `${row.cumulative_hours} / ${goal}시간`
+                          {rowGoal
+                            ? `${row.cumulative_hours} / ${rowGoal}시간`
                             : formatHours(row.cumulative_hours)}
                           {targets.length > 0 ? ` · 심사 대기 ${targets.length}건` : ""}
                         </span>
                       </div>
                       {rowAction(row, targets)}
                     </div>
-                    {goal ? (
+                    {rowGoal ? (
                       <ProgressBar
                         value={row.cumulative_hours}
-                        max={goal}
+                        max={rowGoal}
                         size="md"
                         barClassName={row.is_satisfied ? "bg-success" : "bg-warning"}
                       />
@@ -303,6 +336,10 @@ export function VolunteerHours() {
                   {rows.length === 0 ? <EmptyRow colSpan={5}>{emptyText}</EmptyRow> : null}
                   {rows.map((row) => {
                     const targets = targetsOf(row.student_id);
+                    const rowGoal = goalForGrade(
+                      criteria.data,
+                      directory.byId?.get(row.student_id)?.grade ?? Math.floor(row.student_number / 1000),
+                    );
                     return (
                       <tr key={row.student_id}>
                         <td className={cellClass}>
@@ -315,16 +352,16 @@ export function VolunteerHours() {
                         </td>
                         <td className={cellClass}>
                           <div className="flex items-center gap-gutter-sm">
-                            {goal ? (
+                            {rowGoal ? (
                               <WaveBar
                                 id={String(row.student_id)}
                                 hours={row.cumulative_hours}
-                                goal={goal}
+                                goal={rowGoal}
                               />
                             ) : null}
                             <span className="font-label text-label-md text-on-surface tabular-nums">
-                              {goal
-                                ? `${row.cumulative_hours} / ${goal}시간`
+                              {rowGoal
+                                ? `${row.cumulative_hours} / ${rowGoal}시간`
                                 : formatHours(row.cumulative_hours)}
                             </span>
                           </div>

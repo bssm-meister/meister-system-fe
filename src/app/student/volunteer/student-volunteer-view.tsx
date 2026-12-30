@@ -13,12 +13,14 @@ import {
   downloadWithTicket,
   fetchAllPages,
   useAcademicYear,
+  useAuth,
   volunteerApi,
 } from "@/lib/api";
-import type {
-  VolunteerCriteriaView,
-  VolunteerRecordView,
-  VolunteerStats,
+import {
+  goalForGrade,
+  type VolunteerCriteriaView,
+  type VolunteerRecordView,
+  type VolunteerStats,
 } from "@/lib/api/endpoints/volunteer";
 import { formatHours, formatKstDate } from "@/lib/certification";
 import { cn } from "@/lib/cn";
@@ -32,7 +34,6 @@ import {
   volunteerStatus,
 } from "./volunteer-activity";
 import {
-  VOLUNTEER_MAX_CERT_SCORE,
   VOLUNTEER_MAX_RECOGNIZED_HOURS,
   calculateVolunteerCertScore,
   simulateVolunteerScore,
@@ -48,6 +49,7 @@ const columns: Array<{ caption: string; className?: string }> = [
 ];
 
 export function StudentVolunteerView() {
+  const { user } = useAuth();
   const { year } = useAcademicYear();
 
   const stats = useKeyedLoad("me", () => volunteerApi.myStats());
@@ -65,8 +67,14 @@ export function StudentVolunteerView() {
 
   useDataChanged("volunteer", () => {
     stats.reload();
+    criteria.reload();
     records.reload();
   });
+
+  const gradeMaxHours =
+    goalForGrade(criteria.data, user?.grade) ??
+    (stats.data?.goal_hours && stats.data.goal_hours > 0 ? stats.data.goal_hours : undefined) ??
+    VOLUNTEER_MAX_RECOGNIZED_HOURS;
 
   const items = records.data?.items ?? [];
   const emptyMessage = `${year}학년도에 연계·등록된 봉사활동 내역이 없습니다. 봉사활동은 1365 및 NEIS 연계로 자동 반영됩니다.`;
@@ -93,7 +101,9 @@ export function StudentVolunteerView() {
       ) : null}
 
       {/* 지금 시간을 모르면 0시간으로 계산해 보이지 않고, 위의 오류에서 다시 불러오게 한다. */}
-      {stats.data ? <VolunteerSimulatorCard baseHours={stats.data.cumulative_hours} /> : null}
+      {stats.data ? (
+        <VolunteerSimulatorCard baseHours={stats.data.cumulative_hours} maxHours={gradeMaxHours} />
+      ) : null}
 
       <section aria-labelledby="vol-records" className="flex flex-col gap-gutter-sm">
         <div className="flex flex-wrap items-baseline justify-between gap-x-gutter-md gap-y-gutter-xs">
@@ -205,12 +215,18 @@ export function StudentVolunteerView() {
   );
 }
 
-function VolunteerSimulatorCard({ baseHours }: { baseHours: number }) {
+function VolunteerSimulatorCard({
+  baseHours,
+  maxHours,
+}: {
+  baseHours: number;
+  maxHours: number;
+}) {
   const [additionalInput, setAdditionalInput] = useState("");
   const parsed = Number(additionalInput);
   const additionalHours =
     additionalInput.trim() === "" || !Number.isFinite(parsed) || parsed < 0 ? 0 : parsed;
-  const sim = simulateVolunteerScore(baseHours, additionalHours);
+  const sim = simulateVolunteerScore(baseHours, additionalHours, maxHours);
 
   return (
     <Card aria-labelledby="vol-sim-title" className="gap-gutter-md">
@@ -225,7 +241,7 @@ function VolunteerSimulatorCard({ baseHours }: { baseHours: number }) {
           </p>
         </div>
         <Badge tone="neutral" className="shrink-0">
-          시간당 0.3점 · 최대 {VOLUNTEER_MAX_RECOGNIZED_HOURS}시간({VOLUNTEER_MAX_CERT_SCORE}점)
+          시간당 0.3점 · 최대 {sim.recognized_hours_cap}시간({sim.max_cert_score}점)
         </Badge>
       </div>
 
@@ -326,11 +342,15 @@ function HoursSummary({
   stats: VolunteerStats;
   criteria: VolunteerCriteriaView | null;
 }) {
+  const { user } = useAuth();
   const hours = stats.cumulative_hours;
-  const goal = stats.goal_hours || criteria?.graduation_goal_hours || 0;
+  const goal = stats.goal_hours || goalForGrade(criteria, user?.grade) || 0;
   const assistantCap = criteria?.assistant_semester_cap_hours;
-  const certScore = calculateVolunteerCertScore(hours);
-  const recognizedHours = Math.min(hours, VOLUNTEER_MAX_RECOGNIZED_HOURS);
+  const maxRecognizedHours =
+    goalForGrade(criteria, user?.grade) ?? (goal > 0 ? goal : VOLUNTEER_MAX_RECOGNIZED_HOURS);
+  const maxCertScore = Math.round((maxRecognizedHours * 0.3 + Number.EPSILON) * 100) / 100;
+  const certScore = calculateVolunteerCertScore(hours, maxRecognizedHours);
+  const recognizedHours = Math.min(hours, maxRecognizedHours);
 
   return (
     <Card aria-labelledby="vol-total" className="gap-gutter-sm">
@@ -357,8 +377,8 @@ function HoursSummary({
         </>
       ) : null}
       <p className="font-body text-body-sm text-on-surface-variant tabular-nums text-pretty">
-        인증제 봉사 점수 {certScore}점 / {VOLUNTEER_MAX_CERT_SCORE}점 (인정{" "}
-        {formatHours(recognizedHours)} / 최대 {formatHours(VOLUNTEER_MAX_RECOGNIZED_HOURS)})
+        인증제 봉사 점수 {certScore}점 / {maxCertScore}점 (인정{" "}
+        {formatHours(recognizedHours)} / 최대 {formatHours(maxRecognizedHours)})
         {assistantCap ? ` · 교내 도우미 한 학기 ${formatHours(assistantCap)}까지 인정` : ""}
         {stats.disciplinary_hours > 0
           ? ` · 징계 봉사 ${formatHours(stats.disciplinary_hours)}은 누적 시간에 들어가지 않습니다.`

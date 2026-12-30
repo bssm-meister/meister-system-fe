@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import type { AccountBulkData } from "@/components/dialogs/account-bulk-dialog";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { PageTitle } from "@/components/shell/page-layout";
 import { usePanelScroll } from "@/components/shell/use-panel-scroll";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard, ListCard } from "@/components/ui/list-card";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
@@ -333,6 +334,17 @@ export function UserDirectory() {
             <Icon name="badge" className="text-[18px]" />
             교사 등록
           </Button>
+          <Link
+            href="/admin/import"
+            className={buttonClass({
+              variant: "secondary",
+              size: "compact",
+              className: "gap-gutter-xs",
+            })}
+          >
+            <Icon name="upload_file" className="text-[18px]" />
+            명단 일괄 등록
+          </Link>
         </div>
       </div>
 

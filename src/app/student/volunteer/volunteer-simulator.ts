@@ -25,12 +25,24 @@ function sanitizeHours(hours: number): number {
   return round2(hours);
 }
 
-/** 2026 운영계획 기준: 시간당 0.3점, 최대 80시간 = 24점 */
-export function calculateVolunteerCertScore(hours: number): number {
+function resolveMaxHours(maxHours?: number): number {
+  if (typeof maxHours === "number" && Number.isFinite(maxHours) && maxHours > 0) {
+    return round2(maxHours);
+  }
+  return VOLUNTEER_MAX_RECOGNIZED_HOURS;
+}
+
+/** 2026 운영계획 기준: 시간당 0.3점, 학년별 만점 기준(기본 80시간 = 24점) */
+export function calculateVolunteerCertScore(
+  hours: number,
+  maxHours: number = VOLUNTEER_MAX_RECOGNIZED_HOURS,
+): number {
+  const effectiveMaxHours = resolveMaxHours(maxHours);
+  const maxCertScore = round2(effectiveMaxHours * VOLUNTEER_SCORE_PER_HOUR);
   const safeHours = sanitizeHours(hours);
-  const recognized = Math.min(safeHours, VOLUNTEER_MAX_RECOGNIZED_HOURS);
+  const recognized = Math.min(safeHours, effectiveMaxHours);
   const rawScore = (recognized * 100 * 3) / 1000;
-  return Math.min(round2(rawScore), VOLUNTEER_MAX_CERT_SCORE);
+  return Math.min(round2(rawScore), maxCertScore);
 }
 
 /**
@@ -40,27 +52,30 @@ export function calculateVolunteerCertScore(hours: number): number {
 export function simulateVolunteerScore(
   baseHours: number,
   additionalHours: number,
+  maxHours: number = VOLUNTEER_MAX_RECOGNIZED_HOURS,
 ): VolunteerSimulationResult {
+  const effectiveMaxHours = resolveMaxHours(maxHours);
+  const maxCertScore = round2(effectiveMaxHours * VOLUNTEER_SCORE_PER_HOUR);
   const currentHours = sanitizeHours(baseHours);
   const extraHours = sanitizeHours(additionalHours);
   const projectedHours = round2(currentHours + extraHours);
-  const currentRecognized = Math.min(currentHours, VOLUNTEER_MAX_RECOGNIZED_HOURS);
-  const projectedRecognized = Math.min(projectedHours, VOLUNTEER_MAX_RECOGNIZED_HOURS);
-  const currentScore = calculateVolunteerCertScore(currentHours);
-  const projectedScore = calculateVolunteerCertScore(projectedHours);
+  const currentRecognized = Math.min(currentHours, effectiveMaxHours);
+  const projectedRecognized = Math.min(projectedHours, effectiveMaxHours);
+  const currentScore = calculateVolunteerCertScore(currentHours, effectiveMaxHours);
+  const projectedScore = calculateVolunteerCertScore(projectedHours, effectiveMaxHours);
   const scoreDelta = round2(projectedScore - currentScore);
 
   return {
     current_hours: currentHours,
     additional_hours: extraHours,
     projected_hours: projectedHours,
-    recognized_hours_cap: VOLUNTEER_MAX_RECOGNIZED_HOURS,
+    recognized_hours_cap: effectiveMaxHours,
     current_recognized_hours: currentRecognized,
     projected_recognized_hours: projectedRecognized,
     current_score: currentScore,
     projected_score: projectedScore,
     score_delta: scoreDelta,
-    max_cert_score: VOLUNTEER_MAX_CERT_SCORE,
+    max_cert_score: maxCertScore,
     is_saved: false,
   };
 }

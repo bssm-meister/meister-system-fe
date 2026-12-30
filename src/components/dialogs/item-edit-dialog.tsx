@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import {
-  SCORING_CODES,
   SCORING_TYPE_LABELS,
   buildRuleConfigFromDraft,
   createRuleConfigDraft,
@@ -25,6 +24,8 @@ import { ApiError, criteriaApi, parseNormalizedNumber } from "@/lib/api";
 export type ItemEditData = {
   areaId: number;
   areaName: string;
+  /** 같은 학년도의 다른 영역으로 이동할 때 선택할 수 있는 영역 목록 */
+  areas?: Array<{ area_id: number; name: string; max_score?: number }>;
   /** 넘기면 이 항목을 고치고, 없으면 새로 만든다 */
   item?: CriteriaItemModel;
   defaultTargetGrade?: number;
@@ -40,6 +41,7 @@ export default function ItemEditDialog() {
   const { item, readOnly = false } = data;
   const hasSavedRule = hasConfiguredRuleEntries(item?.scoring_type ?? null, item?.rule_config);
 
+  const [areaId, setAreaId] = useState<number>(item?.area_id ?? data.areaId);
   const [name, setName] = useState(item?.name ?? "");
   const [scoringType, setScoringType] = useState<ScoringTypeCode>(item?.scoring_type ?? 3);
   const [targetGrade, setTargetGrade] = useState<number>(
@@ -54,17 +56,29 @@ export default function ItemEditDialog() {
   const [draft, setDraft] = useState(initialDraft);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedAreaName =
+    data.areas?.find((candidate) => candidate.area_id === areaId)?.name ?? data.areaName;
+  const isPersonalityArea = selectedAreaName.replace(/\s+/g, "") === "인성/직업의식";
   const duplicateKey = scoringType === 6 ? findDuplicateWeightKey(draft) : null;
-  const allowHourly = isDesignatedHourlyItem(data.areaName, name);
+  const allowHourly = isDesignatedHourlyItem(selectedAreaName, name);
   const availableScoringCodes = getAvailableScoringTypes(
-    data.areaName,
+    selectedAreaName,
     name,
     item?.scoring_type ?? null,
   );
 
   function handleNameChange(nextName: string) {
     setName(nextName);
-    if (scoringType === 4 && !isDesignatedHourlyItem(data.areaName, nextName)) {
+    if (scoringType === 4 && !isDesignatedHourlyItem(selectedAreaName, nextName)) {
+      setScoringType(1);
+    }
+  }
+
+  function handleAreaChange(nextAreaId: number) {
+    setAreaId(nextAreaId);
+    const nextAreaName =
+      data.areas?.find((candidate) => candidate.area_id === nextAreaId)?.name ?? data.areaName;
+    if (scoringType === 4 && !isDesignatedHourlyItem(nextAreaName, name)) {
       setScoringType(1);
     }
   }
@@ -100,6 +114,7 @@ export default function ItemEditDialog() {
     try {
       if (item) {
         await criteriaApi.updateItem(item.item_id, {
+          ...(areaId !== data.areaId ? { area_id: areaId } : {}),
           name: trimmedName,
           max_score: parsedMax,
           scoring_type: scoringType,
@@ -162,7 +177,7 @@ export default function ItemEditDialog() {
         description={
           readOnly
             ? "마감된 학년도의 항목이라 볼 수만 있습니다"
-            : `${data.areaName} 영역의 배점 유형과 배점 규칙을 정합니다`
+            : `${selectedAreaName} 영역의 배점 유형과 배점 규칙을 정합니다`
         }
       />
       <form aria-busy={isSubmitting} onSubmit={handleSubmit} className="flex flex-col gap-gutter-md">
@@ -176,6 +191,40 @@ export default function ItemEditDialog() {
           </div>
         ) : null}
         <fieldset disabled={isSubmitting || readOnly} className="contents">
+          {isPersonalityArea ? (
+            <div
+              role="note"
+              className="flex items-start gap-gutter-sm rounded-md bg-surface-container-low border border-outline-variant/40 px-gutter-md py-gutter-sm font-body text-body-sm text-on-surface-variant"
+            >
+              <Icon name="info" className="text-[18px] text-primary shrink-0 mt-0.5" />
+              <span>
+                인성/직업의식 영역의 출결 점수(기본 10점, 미인정 결석 1점·지각/조퇴/결과 각 0.2점
+                감점)는 출결 데이터를 읽어 자동 계산되므로 세부 평가 항목에 출결을 별도로 입력하지
+                않아도 됩니다.
+              </span>
+            </div>
+          ) : null}
+          {item && data.areas && data.areas.length > 1 ? (
+            <div className="flex flex-col gap-gutter-xs">
+              <label htmlFor="cfg-area" className="font-label text-label-md text-on-surface">
+                인증 영역
+              </label>
+              <select
+                id="cfg-area"
+                name="area_id"
+                value={areaId}
+                onChange={(event) => handleAreaChange(Number(event.target.value))}
+                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+              >
+                {data.areas.map((candidate) => (
+                  <option key={candidate.area_id} value={candidate.area_id}>
+                    {candidate.name}
+                    {candidate.max_score !== undefined ? ` (상한 ${candidate.max_score}점)` : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <div className="grid grid-cols-12 gap-gutter-md">
             <div className="col-span-12 md:col-span-5 flex flex-col gap-gutter-xs">
               <label htmlFor="cfg-name" className="font-label text-label-md text-on-surface">

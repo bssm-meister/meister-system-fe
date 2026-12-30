@@ -191,6 +191,11 @@ export function CriteriaWorkspace() {
       data: {
         areaId: target.area_id,
         areaName: target.name,
+        areas: areas.map((candidate) => ({
+          area_id: candidate.area_id,
+          name: candidate.name,
+          max_score: candidate.max_score,
+        })),
         item,
         defaultTargetGrade: grade,
         readOnly,
@@ -471,6 +476,20 @@ export function CriteriaWorkspace() {
                   )}
                 </div>
               </div>
+
+              {area.name.replace(/\s+/g, "") === "인성/직업의식" ? (
+                <div
+                  role="note"
+                  className="rounded-md bg-surface-container-low border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-start gap-gutter-sm font-body text-body-sm text-on-surface-variant"
+                >
+                  <Icon name="info" className="text-[18px] text-primary shrink-0 mt-0.5" />
+                  <span>
+                    출결 점수는 출결 등록 데이터(기본 10점, 미인정 결석 1점·미인정 지각/조퇴/결과 각
+                    0.2점 감점)를 읽어 자동 계산되므로 세부 평가 항목에 출결을 별도로 입력하지
+                    않아도 됩니다.
+                  </span>
+                </div>
+              ) : null}
 
               <div className="flex flex-col gap-gutter-sm lg:hidden">
                 {area.items.length === 0 ? (
