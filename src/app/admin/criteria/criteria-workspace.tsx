@@ -215,13 +215,30 @@ export function CriteriaWorkspace() {
         const results = await Promise.allSettled(
           targets.map((item) => criteriaApi.deleteItem(item.item_id, true)),
         );
-        const failed = results.filter((r) => r.status === "rejected").length;
-        if (failed > 0) {
-          setActionError(
-            `${targets.length}개 중 ${failed}개 항목은 제출된 실적이 있어 삭제되지 않았습니다.`,
-          );
-        }
-        setSelectedItemIds([]);
+        const deletedIds = new Set<number>();
+        /** 까닭이 같은 항목끼리 묶어 한 줄로 알린다. */
+        const failures = new Map<string, string[]>();
+        results.forEach((result, index) => {
+          const { item_id, name } = targets[index];
+          if (result.status === "fulfilled") {
+            deletedIds.add(item_id);
+            return;
+          }
+          const reason =
+            result.reason instanceof ApiError
+              ? result.reason.message
+              : "삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+          failures.set(reason, [...(failures.get(reason) ?? []), `「${name}」`]);
+        });
+        setActionError(
+          failures.size > 0
+            ? [
+                `${targets.length}개 중 ${targets.length - deletedIds.size}개 항목을 삭제하지 못했습니다.`,
+                ...[...failures].map(([reason, names]) => `${names.join(", ")}: ${reason}`),
+              ].join("\n")
+            : null,
+        );
+        setSelectedItemIds((prev) => prev.filter((id) => !deletedIds.has(id)));
         await loadTree();
       },
     });
@@ -355,7 +372,7 @@ export function CriteriaWorkspace() {
       {actionError ? (
         <div
           role="alert"
-          className="rounded-md bg-error-container text-error p-gutter-md font-body text-body-sm"
+          className="rounded-md bg-error-container text-error p-gutter-md font-body text-body-sm whitespace-pre-line wrap-anywhere"
         >
           {actionError}
         </div>
