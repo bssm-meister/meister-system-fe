@@ -101,16 +101,28 @@ export function RuleList() {
   return (
     <Card aria-label="생활규정" className="gap-gutter-md">
       <CardHeader title={`${year}학년도 생활규정`}>
-        <Button
-          variant="primary"
-          size="compact"
-          label="md"
-          onClick={() => editRule()}
-          className="gap-gutter-xs"
-        >
-          <Icon name="add" className="text-[16px]" />
-          규정 추가
-        </Button>
+        <div className="flex flex-wrap items-center gap-gutter-xs">
+          <Button
+            variant="secondary"
+            size="compact"
+            label="md"
+            onClick={() => open("ai-merit-rules-pdf", { data: { year, onSaved: load } })}
+            className="gap-gutter-xs"
+          >
+            <Icon name="auto_awesome" className="text-[16px]" />
+            PDF로 AI 규정 생성
+          </Button>
+          <Button
+            variant="primary"
+            size="compact"
+            label="md"
+            onClick={() => editRule()}
+            className="gap-gutter-xs"
+          >
+            <Icon name="add" className="text-[16px]" />
+            규정 추가
+          </Button>
+        </div>
       </CardHeader>
       <div className="flex flex-wrap items-center gap-gutter-sm">
         <select

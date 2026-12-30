@@ -163,6 +163,11 @@ export type VolunteerCriteriaInput = {
   weekday_reason_max_hours?: number;
   holiday_max_hours?: number;
   semester_assistant_max_hours?: number;
+  attendance_base_score?: number;
+  attendance_absence_penalty?: number;
+  attendance_minor_penalty?: number;
+  volunteer_cert_max_hours?: number;
+  volunteer_rate_per_hour?: number;
 };
 
 export type VolunteerCriteriaView = {
@@ -175,6 +180,11 @@ export type VolunteerCriteriaView = {
   weekday_max_special_cap_hours: number;
   holiday_daily_cap_hours: number;
   assistant_semester_cap_hours: number;
+  attendance_base_score?: number;
+  attendance_absence_penalty?: number;
+  attendance_minor_penalty?: number;
+  volunteer_cert_max_hours?: number;
+  volunteer_rate_per_hour?: number;
 };
 
 export function goalForGrade(
