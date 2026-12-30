@@ -525,9 +525,8 @@ export function CriteriaWorkspace() {
                 >
                   <Icon name="info" className="text-[18px] text-primary shrink-0 mt-0.5" />
                   <span>
-                    출결 점수는 출결 등록 데이터(기본 10점, 미인정 결석 1점·미인정 지각/조퇴/결과 각
-                    0.2점 감점)를 읽어 자동 계산되므로 세부 평가 항목에 출결을 별도로 입력하지
-                    않아도 됩니다.
+                    출결 점수는 등록한 출결 기록과 위쪽 &lsquo;봉사시간 기준&rsquo;의 입학년도별 배점으로
+                    자동 계산되므로 세부 평가 항목에 출결을 별도로 입력하지 않아도 됩니다.
                   </span>
                 </div>
               ) : null}

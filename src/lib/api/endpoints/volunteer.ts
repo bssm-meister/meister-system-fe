@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiGetEnvelope, apiPatch, apiPost, apiPut } from "../client";
+import { apiDelete, apiGet, apiGetEnvelope, apiPatch, apiPost, apiPut } from "../client.ts";
 import type { DownloadTicket, PageQuery } from "../types";
 
 export type VolunteerLocationType = "INSCHOOL" | "OUTSCHOOL";
@@ -245,6 +245,43 @@ export type VolunteerCriteriaView = {
   volunteer_rate_per_hour?: number;
   cohort_scoring_policies?: Record<string, CohortScoringPolicy>;
 };
+
+export type AttendancePolicy = Pick<
+  CohortScoringPolicy,
+  "attendance_base_score" | "attendance_absence_penalty" | "attendance_minor_penalty"
+>;
+
+/** 그 해에 입학한 학생에게 적용되는 출결 배점. 기준 창에 보이는 값과 같다. */
+export function attendancePolicyFor(
+  criteria: VolunteerCriteriaView,
+  admissionYear: number,
+): AttendancePolicy {
+  const fallback = defaultCohortScoringPolicy(admissionYear);
+  // 입학년도별 배점을 보내지 않는 서버에서는 학년도 하나의 배점이 모두에게 적용된다.
+  if (criteria.cohort_scoring_policies === undefined) {
+    return {
+      attendance_base_score: criteria.attendance_base_score ?? fallback.attendance_base_score,
+      attendance_absence_penalty:
+        criteria.attendance_absence_penalty ?? fallback.attendance_absence_penalty,
+      attendance_minor_penalty:
+        criteria.attendance_minor_penalty ?? fallback.attendance_minor_penalty,
+    };
+  }
+  return criteria.cohort_scoring_policies?.[String(admissionYear)] ?? fallback;
+}
+
+/** 미인정 결석과 미인정 지각·조퇴·결과를 뺀 출결 점수. 0점 아래로는 내려가지 않는다. */
+export function attendanceScore(
+  policy: AttendancePolicy,
+  absences: number,
+  minorAbsences: number,
+): number {
+  const score =
+    policy.attendance_base_score -
+    absences * policy.attendance_absence_penalty -
+    minorAbsences * policy.attendance_minor_penalty;
+  return Math.round((Math.max(score, 0) + Number.EPSILON) * 100) / 100;
+}
 
 export function goalForGrade(
   criteria: VolunteerCriteriaView | null | undefined,

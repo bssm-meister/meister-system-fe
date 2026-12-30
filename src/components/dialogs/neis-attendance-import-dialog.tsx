@@ -15,10 +15,12 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
-import { ApiError, neisExcelApi, useAcademicYear } from "@/lib/api";
+import { ApiError, neisExcelApi, useAcademicYear, volunteerApi } from "@/lib/api";
 import type { AttendanceConfirmResult, AttendancePreview } from "@/lib/api/endpoints/neis-excel";
+import { attendancePolicyFor, attendanceScore } from "@/lib/api/endpoints/volunteer";
 import { cn } from "@/lib/cn";
 import { notifyDataChanged } from "@/lib/data-events";
+import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 
 type NeisAttendanceImportDialogProps = {
   onClose: () => void;
@@ -82,6 +84,17 @@ export default function NeisAttendanceImportDialog({
   const [perfectInput, setPerfectInput] = useState("10");
   const [absenceInput, setAbsenceInput] = useState("1");
   const [lateInput, setLateInput] = useState("0.2");
+
+  const fileYear = preview?.year ?? year;
+  const criteria = useKeyedLoad(`attendance-policy:${fileYear}`, () =>
+    volunteerApi.getCriteria({ year: fileYear }),
+  );
+  const admissionYear = preview ? preview.year - preview.grade + 1 : null;
+  /** 저장하면 자동으로 적용되는 배점. 기준을 불러오지 못했으면 점수를 짐작하지 않는다. */
+  const autoPolicy =
+    criteria.data && admissionYear !== null
+      ? attendancePolicyFor(criteria.data, admissionYear)
+      : null;
 
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -219,7 +232,7 @@ export default function NeisAttendanceImportDialog({
         titleId="neis-att-title"
         title="출결상황 올리기"
         descriptionId="neis-att-desc"
-        description={`${year}학년도 출결 기록을 저장하면 인성/직업의식 영역에 기본 10점 감점제로 자동 반영됩니다.`}
+        description={`${year}학년도 출결 기록을 저장하면 인성/직업의식 영역에 입학년도별 출결 배점으로 자동 반영됩니다.`}
       />
 
       {!preview ? (
@@ -332,9 +345,6 @@ export default function NeisAttendanceImportDialog({
                     item.early_leave_other +
                     item.result_illness +
                     item.result_other;
-                  const autoScore = round2(
-                    Math.max(10 - item.absence_unexcused * 1 - unexcusedLate * 0.2, 0),
-                  );
                   return (
                     <tr key={item.student_id}>
                       <td className={cellClass}>{item.number}</td>
@@ -347,7 +357,9 @@ export default function NeisAttendanceImportDialog({
                       </td>
                       <td className={cn(cellClass, "text-right text-primary")}>
                         {!givesScore
-                          ? `${autoScore}점`
+                          ? autoPolicy
+                            ? `${attendanceScore(autoPolicy, item.absence_unexcused, unexcusedLate)}점`
+                            : "—"
                           : hasScoreRule
                             ? `${round2(
                                 Math.min(
@@ -408,12 +420,23 @@ export default function NeisAttendanceImportDialog({
             </div>
 
             {!givesScore ? (
-              <p className="font-body text-body-sm text-on-surface-variant">
-                별도 출결 평가 항목을 고르지 않아도 출결 기록을 저장하면{" "}
-                <strong className="font-title text-on-surface">인성/직업의식</strong> 영역의 출결
-                점수(기본 10점 · 미인정 결석 1점 · 미인정 지각·조퇴·결과 각 0.2점 감점)에 자동
-                반영됩니다. 기존 기록이 있으면 새 파일 기준으로 덮어씁니다.
-              </p>
+              <>
+                {criteria.error ? (
+                  <ErrorNotice onRetry={criteria.reload}>
+                    출결 배점을 불러오지 못해 예상 점수를 보여 드리지 못합니다. 출결 기록은
+                    저장할 수 있습니다.
+                  </ErrorNotice>
+                ) : null}
+                <p className="font-body text-body-sm text-on-surface-variant text-pretty">
+                  별도 출결 평가 항목을 고르지 않아도 출결 기록을 저장하면{" "}
+                  <strong className="font-title text-on-surface">인성/직업의식</strong> 영역의 출결
+                  점수에 자동 반영됩니다.
+                  {autoPolicy
+                    ? ` ${admissionYear}년 입학생 배점은 기본 ${autoPolicy.attendance_base_score}점이고, 1회마다 미인정 결석은 ${autoPolicy.attendance_absence_penalty}점, 미인정 지각·조퇴·결과는 ${autoPolicy.attendance_minor_penalty}점을 뺍니다.`
+                    : null}{" "}
+                  기존 기록이 있으면 새 파일 기준으로 덮어씁니다.
+                </p>
+              </>
             ) : (
               <>
                 {itemSource.status === "ready" && !hasAttendanceItem ? (
@@ -422,7 +445,8 @@ export default function NeisAttendanceImportDialog({
                     <strong className="font-title text-on-surface">
                       출결 기록 저장 (인성/직업의식 자동 반영)
                     </strong>
-                    을 선택해 주세요. 항목이 없어도 기본 10점 감점제가 자동 적용됩니다.
+                    을 선택해 주세요. 항목이 없어도 입학년도별 출결 배점이
+                    자동 적용됩니다.
                   </p>
                 ) : null}
                 <ImportItemSelect
