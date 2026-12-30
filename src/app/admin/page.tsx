@@ -524,6 +524,8 @@ function FilteredSummaryRoster({
 
   const hasExtraFilters =
     Boolean(query.trim()) ||
+    gradeClassFilter.grades.length > 0 ||
+    gradeClassFilter.classNos.length > 0 ||
     (filter === "ALL" && certSubFilter !== "ALL") ||
     pendingOnly ||
     minDemerit > 0 ||
@@ -548,6 +550,8 @@ function FilteredSummaryRoster({
               size="compact"
               onClick={() => {
                 setQuery("");
+                gradeClassFilter.clearGrades();
+                gradeClassFilter.clearClassNos();
                 setCertSubFilter("ALL");
                 setPendingOnly(false);
                 setMinDemerit(0);

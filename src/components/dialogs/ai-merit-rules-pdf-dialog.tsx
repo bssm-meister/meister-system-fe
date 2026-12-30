@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { pdfFileError } from "@/components/dialogs/ai-criteria-pdf-helpers";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { SubmittedDialog } from "@/components/dialogs/submitted-dialog";
@@ -129,8 +130,9 @@ export default function AiMeritRulesPdfDialog() {
               accept=".pdf,application/pdf"
               file={file}
               onChange={(next) => {
-                setError(null);
-                setFile(next);
+                const problem = next ? pdfFileError(next) : null;
+                setError(problem);
+                setFile(problem ? null : next);
               }}
               disabled={isGenerating || isApplying}
               placeholder="상벌점제 규정 PDF를 선택하세요"

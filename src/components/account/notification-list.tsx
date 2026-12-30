@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useUnreadCount } from "@/components/shell/unread-count";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -13,6 +13,7 @@ import {
 } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import { notifyDataChanged } from "@/lib/data-events";
+import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 import { roles, type Role } from "@/lib/roles";
 
 const categoryMeta: Record<
@@ -71,6 +72,8 @@ type NotificationListProps = {
   role: Role;
   /** 팝업에서 헤더를 따로 그릴 때 false로 둔다. */
   showHeader?: boolean;
+  /** 화면에 보이는지. 다시 보이게 될 때마다 목록을 새로 받는다. */
+  active?: boolean;
   /** 관련 화면 링크를 누를 때 팝업을 닫기 위한 콜백 */
   onNavigate?: () => void;
   /** 목록 로드가 끝났을 때 호출 */
@@ -80,10 +83,14 @@ type NotificationListProps = {
 export function NotificationList({
   role,
   showHeader = true,
+  active = true,
   onNavigate,
   onLoaded,
 }: NotificationListProps) {
   const unreadCount = useUnreadCount();
+  const seenCountRef = useRef(unreadCount);
+  const hasListRef = useRef(false);
+  const begin = useLatestRequest();
 
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -92,22 +99,41 @@ export function NotificationList({
   const [loadingMore, setLoadingMore] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
 
+  /** 이미 보이던 목록이 있으면 새 내용이 올 때까지 그대로 둔다. */
   const loadFirstPage = useCallback(async () => {
+    const isCurrent = begin();
     try {
       const res = await notificationsApi.list({ page: 1, size: PAGE_SIZE });
-      setItems(res.data.items);
+      if (!isCurrent()) return;
+      const latest = res.data.items;
+      setItems((prev) => {
+        const ids = new Set(latest.map((item) => item.notification_id));
+        const older = prev.filter((item) => !ids.has(item.notification_id));
+        // 겹치는 알림이 없으면 사이에 빠진 알림이 있을 수 있어 처음부터 다시 보인다.
+        return older.length < prev.length ? [...latest, ...older] : latest;
+      });
       setTotal(res.data.total);
+      setActionError(null);
       setLoadState("ready");
-      onLoaded?.();
+      hasListRef.current = true;
     } catch {
-      setLoadState("failed");
-      onLoaded?.();
+      if (!isCurrent()) return;
+      if (hasListRef.current) setActionError("새 알림을 불러오지 못했습니다.");
+      else setLoadState("failed");
     }
-  }, [onLoaded]);
+    onLoaded?.();
+  }, [begin, onLoaded]);
 
   useEffect(() => {
-    void Promise.resolve().then(loadFirstPage);
-  }, [loadFirstPage]);
+    if (active) void Promise.resolve().then(loadFirstPage);
+  }, [active, loadFirstPage]);
+
+  // 목록을 보고 있을 때 새 알림이 오면 바로 나타나게 한다.
+  useEffect(() => {
+    const hasNew = unreadCount > seenCountRef.current;
+    seenCountRef.current = unreadCount;
+    if (active && hasNew) void Promise.resolve().then(loadFirstPage);
+  }, [active, unreadCount, loadFirstPage]);
 
   async function handleLoadMore() {
     setLoadingMore(true);
