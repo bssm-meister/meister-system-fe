@@ -50,6 +50,8 @@ type EditableDraftItem = {
   scoringType: GeneratedCriteriaScoringType;
   requiresEvidence: boolean;
   ruleConfig: Record<string, unknown>;
+  groupName: string | null;
+  groupMaxScore: number | null;
 };
 
 export { isValidMaxScoreInput, normalizeAiDraftRuleConfig };
@@ -73,6 +75,8 @@ function toEditableItems(items: GeneratedCriteriaItemDraft[]): EditableDraftItem
       scoringType,
       requiresEvidence: item.requires_evidence,
       ruleConfig: normalizeAiDraftRuleConfig(scoringType, safeMax, item.rule_config),
+      groupName: item.group_name?.trim() || null,
+      groupMaxScore: item.group_max_score ?? null,
     };
   });
 }
@@ -641,6 +645,12 @@ export default function AiCriteriaPdfDialog() {
           parsedMax,
           entry.ruleConfig,
         ),
+        ...(entry.groupName
+          ? {
+              group_name: entry.groupName,
+              ...(entry.groupMaxScore !== null ? { group_max_score: entry.groupMaxScore } : {}),
+            }
+          : {}),
       });
     }
 
@@ -829,7 +839,6 @@ export default function AiCriteriaPdfDialog() {
         <section aria-label="AI 생성 세부 기준 초안" className="flex flex-col gap-gutter-sm">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm rounded-md bg-surface-container-low px-gutter-md py-gutter-sm">
             <div className="flex flex-wrap items-center gap-gutter-xs">
-              <Badge tone="info">모델 {draft.model}</Badge>
               <Badge tone="neutral" className="tabular-nums">
                 추출 {draft.extracted_pages}페이지
               </Badge>
@@ -995,19 +1004,35 @@ export default function AiCriteriaPdfDialog() {
                         </td>
                         <td className="px-gutter-sm py-gutter-xs min-w-[240px]">
                           {isAdmin ? (
-                            <input
-                              type="text"
-                              aria-label={`${entry.areaName} 항목명`}
-                              value={entry.name}
-                              maxLength={100}
-                              disabled={isApplying}
-                              onChange={(event) =>
-                                patchItem(entry.key, { name: event.target.value })
-                              }
-                              className={inputCellClass}
-                            />
+                            <div className="flex flex-col gap-1">
+                              <input
+                                type="text"
+                                aria-label={`${entry.areaName} 항목명`}
+                                value={entry.name}
+                                maxLength={100}
+                                disabled={isApplying}
+                                onChange={(event) =>
+                                  patchItem(entry.key, { name: event.target.value })
+                                }
+                                className={inputCellClass}
+                              />
+                              {entry.groupName ? (
+                                <span className="text-label-sm text-primary">
+                                  공유 상한 그룹: {entry.groupName} (
+                                  {entry.groupMaxScore ?? entry.maxScore}점)
+                                </span>
+                              ) : null}
+                            </div>
                           ) : (
-                            <span className="font-title text-title-sm">{entry.name}</span>
+                            <div className="flex flex-col gap-0.5">
+                              <span className="font-title text-title-sm">{entry.name}</span>
+                              {entry.groupName ? (
+                                <span className="text-label-sm text-primary">
+                                  공유 상한 그룹: {entry.groupName} (
+                                  {entry.groupMaxScore ?? entry.maxScore}점)
+                                </span>
+                              ) : null}
+                            </div>
                           )}
                         </td>
                         <td className="px-gutter-sm py-gutter-xs min-w-[96px] whitespace-nowrap">

@@ -80,6 +80,8 @@ export type GeneratedCriteriaItemDraft = {
   scoring_type: GeneratedCriteriaScoringType;
   requires_evidence: boolean;
   rule_config: Record<string, unknown>;
+  group_name?: string | null;
+  group_max_score?: number | null;
 };
 
 export type GeneratedCriteriaDraft = {
@@ -98,6 +100,8 @@ export type GeneratedCriteriaItemApply = {
   scoring_type: GeneratedCriteriaScoringType;
   requires_evidence: boolean;
   rule_config: Record<string, unknown>;
+  group_name?: string | null;
+  group_max_score?: number | null;
 };
 
 export type ApplyGeneratedCriteriaRequest = {

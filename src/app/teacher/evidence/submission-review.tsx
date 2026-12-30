@@ -26,6 +26,7 @@ import {
   ApiError,
   isOptimisticLockConflict,
   parseNormalizedNumber,
+  studentApi,
   submissionsApi,
 } from "@/lib/api";
 import type { ReviewDraftResult } from "@/lib/api/endpoints/ai";
@@ -121,11 +122,20 @@ export function SubmissionReview({
     `submission:${submission.submission_id}:${submission.version}`,
     () => submissionsApi.detail(submission.submission_id),
   );
+  const approvedHistory = useKeyedLoad(
+    `student-approved:${submission.student_id}`,
+    () => studentApi.submissions(submission.student_id, { status_code: 3, size: 50 }),
+  );
+  const otherApproved = (approvedHistory.data?.data.items ?? []).filter(
+    (item) => item.submission_id !== submission.submission_id,
+  );
   const [notice, setNotice] = useState<string | null>(null);
 
   const statusCode = detail?.status_code ?? submission.status_code;
   const status = detail?.status ?? submission.status;
   const score = detail ? detail.granted_score : submission.granted_score;
+  const reviewerName = detail?.reviewer_name ?? submission.reviewer_name;
+  const reviewedAt = detail?.reviewed_at ?? submission.reviewed_at;
   const itemMeta = resolveItemMeta(detail, maxScores);
   const maxScore = itemMeta?.maxScore ?? (detail ? maxScores.ofItem(detail.item_id) : null);
   const appeal = detail && isAppeal(statusCode) ? latestAppeal(detail) : undefined;
@@ -155,7 +165,37 @@ export function SubmissionReview({
         <Fact label="제출일">{formatKstDate(submission.created_at)}</Fact>
         {score != null ? <Fact label="현재 인정 점수">{formatScore(score)}</Fact> : null}
         {maxScore !== null ? <Fact label="항목 만점">{formatScore(maxScore)}</Fact> : null}
+        {reviewerName ? <Fact label="승인자">{reviewerName}</Fact> : null}
+        {reviewedAt ? <Fact label="승인일">{formatKstDate(reviewedAt)}</Fact> : null}
       </dl>
+
+      {otherApproved.length > 0 ? (
+        <details className="rounded-md border border-outline-variant/50 bg-surface-container-low/60 px-gutter-md py-gutter-sm">
+          <summary className="cursor-pointer font-label text-label-md text-on-surface flex items-center justify-between gap-gutter-xs">
+            <span>이 학생의 기존 승인 실적 ({otherApproved.length}건 · 중복 확인)</span>
+          </summary>
+          <ul className="mt-gutter-sm divide-y divide-outline-variant/30">
+            {otherApproved.map((item) => {
+              const label = item.detail || item.item_name || "제목 없는 실적";
+              return (
+                <li key={item.submission_id} className="py-1.5 flex flex-col gap-0.5">
+                  <span className="font-body text-body-sm text-on-surface font-medium">
+                    {label}
+                    {item.score !== null ? ` (${formatScore(item.score)})` : ""}
+                  </span>
+                  <span className="font-label text-label-md text-on-surface-variant">
+                    {item.area_name}
+                    {item.achieved_value && item.achieved_value !== label
+                      ? ` · ${item.achieved_value}`
+                      : ""}
+                    {item.reviewer_name ? ` · 승인자: ${item.reviewer_name}` : ""}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      ) : null}
 
       {isLoading ? (
         <p role="status" className="font-body text-body-sm text-on-surface-variant">

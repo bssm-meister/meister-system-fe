@@ -29,6 +29,7 @@ export type AreaWeightBatchInput = {
 };
 
 export type AreaItemInput = {
+  area_id?: number;
   name: string;
   category?: string | null;
   scoring_type: number;

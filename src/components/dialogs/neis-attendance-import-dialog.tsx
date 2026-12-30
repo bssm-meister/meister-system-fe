@@ -71,7 +71,6 @@ export default function NeisAttendanceImportDialog({
 }: NeisAttendanceImportDialogProps) {
   const { year } = useAcademicYear();
 
-  const [semester, setSemester] = useState<1 | 2>(1);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<AttendancePreview | null>(null);
   const [result, setResult] = useState<AttendanceConfirmResult | null>(null);
@@ -95,6 +94,7 @@ export default function NeisAttendanceImportDialog({
     perfectScore !== null &&
     absencePenalty !== null &&
     latePenalty !== null;
+  const hasAttendanceItem = itemSource.items.some((item) => item.label.includes("출결"));
   const hasYearMismatch = preview !== null && preview.year !== year;
 
   function handleFileSelect(selected: File | null) {
@@ -109,7 +109,7 @@ export default function NeisAttendanceImportDialog({
     setIsBusy(true);
     setError(null);
     try {
-      setPreview(await neisExcelApi.previewAttendance(file, semester, year));
+      setPreview(await neisExcelApi.previewAttendance(file, year));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "출결 파일을 읽지 못했습니다.");
     } finally {
@@ -132,7 +132,7 @@ export default function NeisAttendanceImportDialog({
       });
       setResult(res);
       onImported();
-      if (res.granted_count > 0) notifyDataChanged("submissions");
+      if (res.granted_count > 0 || res.saved_count > 0) notifyDataChanged("submissions");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "출결 기록을 저장하지 못했습니다.");
     } finally {
@@ -171,9 +171,7 @@ export default function NeisAttendanceImportDialog({
           tone={hasFailure ? "warning" : "success"}
         />
         <div role="status" className="flex flex-wrap items-center gap-gutter-xs tabular-nums">
-          <Badge tone="serenity">
-            {result.year}학년도 {result.semester}학기
-          </Badge>
+          <Badge tone="serenity">{result.year}학년도</Badge>
           <Badge tone="success">출결 저장 {result.saved_count}명</Badge>
           {givesScore ? (
             <>
@@ -221,7 +219,7 @@ export default function NeisAttendanceImportDialog({
         titleId="neis-att-title"
         title="출결상황 올리기"
         descriptionId="neis-att-desc"
-        description={`${year}학년도 출결 기록을 저장합니다. 원하면 점수로도 반영할 수 있습니다.`}
+        description={`${year}학년도 출결 기록을 저장하면 인성/직업의식 영역에 기본 10점 감점제로 자동 반영됩니다.`}
       />
 
       {!preview ? (
@@ -231,40 +229,23 @@ export default function NeisAttendanceImportDialog({
           className="flex flex-col gap-gutter-md"
         >
           {error ? <ErrorNotice>{error}</ErrorNotice> : null}
-          <div className="grid sm:grid-cols-3 gap-gutter-md">
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="neis-att-semester" className="font-label text-label-md text-on-surface">
-                학기
-              </label>
-              <select
-                id="neis-att-semester"
-                value={semester}
-                disabled={isBusy}
-                onChange={(e) => setSemester(Number(e.target.value) === 2 ? 2 : 1)}
-                className="w-full min-h-11 px-gutter-md rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm"
-              >
-                <option value={1}>1학기</option>
-                <option value={2}>2학기</option>
-              </select>
-            </div>
-            <div className="sm:col-span-2 flex flex-col gap-gutter-xs min-w-0">
-              <label htmlFor="neis-att-file" className="font-label text-label-md text-on-surface">
-                나이스 학교생활기록부 출결상황
-              </label>
-              <FilePicker
-                id="neis-att-file"
-                accept=".xlsx"
-                file={file}
-                onChange={handleFileSelect}
-                disabled={isBusy}
-                placeholder="출결상황 파일 선택"
-                hint=".xlsx · 최대 2MB"
-              />
-            </div>
+          <div className="flex flex-col gap-gutter-xs min-w-0">
+            <label htmlFor="neis-att-file" className="font-label text-label-md text-on-surface">
+              나이스 학교생활기록부 출결상황
+            </label>
+            <FilePicker
+              id="neis-att-file"
+              accept=".xlsx"
+              file={file}
+              onChange={handleFileSelect}
+              disabled={isBusy}
+              placeholder="출결상황 파일 선택"
+              hint=".xlsx · 최대 2MB"
+            />
           </div>
           <p className="font-body text-body-sm text-on-surface-variant">
-            나이스에서 받은 파일을 고치지 않고 그대로 올리세요. 다음 단계에서 내용을 확인하기
-            전에는 저장하지 않습니다.
+            나이스에서 받은 파일을 고치지 않고 그대로 올리세요. 1·2학기 구분 없이 새로 올린
+            파일 기준으로 해당 학년도·학생의 출결 기록이 덮어쓰기됩니다.
           </p>
           <DialogFooter>
             <Button variant="text" size="compact" pill closesDialog>
@@ -287,7 +268,7 @@ export default function NeisAttendanceImportDialog({
         <div aria-busy={isBusy} className="flex flex-col gap-gutter-md">
           <div className="flex flex-wrap items-center gap-gutter-xs rounded-md bg-surface-container-low px-gutter-md py-gutter-sm tabular-nums">
             <Badge tone="serenity">
-              {preview.year}학년도 {preview.semester}학기 · {preview.grade}학년 {preview.class_no}반
+              {preview.year}학년도 · {preview.grade}학년 {preview.class_no}반
             </Badge>
             <Badge tone="success">확인된 학생 {preview.matched_count}명</Badge>
             <Badge tone={preview.unmatched_count > 0 ? "warning" : "pending"}>
@@ -333,11 +314,9 @@ export default function NeisAttendanceImportDialog({
                   <th scope="col" className={cn(headClass, "text-right")}>
                     질병·기타
                   </th>
-                  {givesScore ? (
-                    <th scope="col" className={cn(headClass, "text-right")}>
-                      예상 점수
-                    </th>
-                  ) : null}
+                  <th scope="col" className={cn(headClass, "text-right")}>
+                    {givesScore ? "예상 점수" : "자동 반영 점수"}
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/30 tabular-nums">
@@ -353,6 +332,9 @@ export default function NeisAttendanceImportDialog({
                     item.early_leave_other +
                     item.result_illness +
                     item.result_other;
+                  const autoScore = round2(
+                    Math.max(10 - item.absence_unexcused * 1 - unexcusedLate * 0.2, 0),
+                  );
                   return (
                     <tr key={item.student_id}>
                       <td className={cellClass}>{item.number}</td>
@@ -363,9 +345,10 @@ export default function NeisAttendanceImportDialog({
                       <td className={cn(cellClass, "text-right text-on-surface-variant")}>
                         {excused}회
                       </td>
-                      {givesScore ? (
-                        <td className={cn(cellClass, "text-right text-primary")}>
-                          {hasScoreRule
+                      <td className={cn(cellClass, "text-right text-primary")}>
+                        {!givesScore
+                          ? `${autoScore}점`
+                          : hasScoreRule
                             ? `${round2(
                                 Math.min(
                                   Math.max(
@@ -378,8 +361,7 @@ export default function NeisAttendanceImportDialog({
                                 ),
                               )}점`
                             : "—"}
-                        </td>
-                      ) : null}
+                      </td>
                     </tr>
                   );
                 })}
@@ -406,8 +388,8 @@ export default function NeisAttendanceImportDialog({
             <legend className="sr-only">저장 방법</legend>
             <div className="flex flex-wrap gap-x-gutter-md">
               {[
-                { value: false, label: "출결 기록만 저장" },
-                { value: true, label: "점수도 함께 반영" },
+                { value: false, label: "출결 기록 저장 (인성/직업의식 자동 반영)" },
+                { value: true, label: "별도 출결 평가 항목에도 점수 반영" },
               ].map((option) => (
                 <label
                   key={option.label}
@@ -425,8 +407,24 @@ export default function NeisAttendanceImportDialog({
               ))}
             </div>
 
-            {givesScore ? (
+            {!givesScore ? (
+              <p className="font-body text-body-sm text-on-surface-variant">
+                별도 출결 평가 항목을 고르지 않아도 출결 기록을 저장하면{" "}
+                <strong className="font-title text-on-surface">인성/직업의식</strong> 영역의 출결
+                점수(기본 10점 · 미인정 결석 1점 · 미인정 지각·조퇴·결과 각 0.2점 감점)에 자동
+                반영됩니다. 기존 기록이 있으면 새 파일 기준으로 덮어씁니다.
+              </p>
+            ) : (
               <>
+                {itemSource.status === "ready" && !hasAttendanceItem ? (
+                  <p className="rounded-md bg-surface-container-lowest border border-outline-variant/40 px-gutter-sm py-gutter-xs font-body text-body-sm text-on-surface-variant">
+                    별도 출결 평가 항목이 등록되어 있지 않다면 위의{" "}
+                    <strong className="font-title text-on-surface">
+                      출결 기록 저장 (인성/직업의식 자동 반영)
+                    </strong>
+                    을 선택해 주세요. 항목이 없어도 기본 10점 감점제가 자동 적용됩니다.
+                  </p>
+                ) : null}
                 <ImportItemSelect
                   id="neis-att-item"
                   source={itemSource}
@@ -455,16 +453,12 @@ export default function NeisAttendanceImportDialog({
                 </div>
                 {!hasScoreRule ? (
                   <p className="font-body text-body-sm text-on-surface-variant">
-                    항목과 점수, 감점을 모두 입력하면 학생별 예상 점수가 위 표에 나타납니다. 감점이
-                    없으면 0을 입력하세요.
+                    별도 항목과 점수, 감점을 모두 입력하면 학생별 예상 점수가 위 표에 나타납니다.
+                    감점이 없으면 0을 입력하세요.
                   </p>
-                ) : (
-                  <p className="font-body text-body-sm text-on-surface-variant">
-                    2026 운영계획 기본 기준: 만점 10점 · 미인정 결석 1회 -1점 · 미인정 지각·조퇴·결과 1회 -0.2점 (하한 0점)
-                  </p>
-                )}
+                ) : null}
               </>
-            ) : null}
+            )}
           </fieldset>
 
           {error ? <ErrorNotice>{error}</ErrorNotice> : null}

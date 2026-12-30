@@ -198,10 +198,10 @@ export type GradeImportResult = {
 };
 
 export const neisExcelApi = {
-  previewAttendance: (file: File, semester: 1 | 2, year?: number) => {
+  previewAttendance: (file: File, year?: number) => {
     const form = new FormData();
     form.append("file", file);
-    form.append("semester", String(semester));
+    form.append("semester", "1");
     if (year !== undefined) form.append("year", String(year));
     return apiPost<AttendancePreview>("/attendance/neis/preview", form);
   },
