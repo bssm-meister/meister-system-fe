@@ -157,28 +157,82 @@ export default function AiCriteriaPdfDialog() {
       setGrade(storedGrade);
       setProgress({ stage: "QUEUED", progress: 10, message: "진행 중인 PDF 분석 상태를 불러오고 있습니다..." });
       try {
-        for (let i = 0; i < 150; i += 1) {
-          if (cancelled) return;
-          const status = await aiApi.getCriteriaPdfJob(jobId);
-          if (cancelled) return;
-          setProgress({ stage: status.stage, progress: status.progress, message: status.message });
-          if (status.stage === "COMPLETED" && status.result) {
-            writeStoredPdfJob(jobStorageKey, null);
-            setDraft(status.result);
-            setItems(toEditableItems(status.result.items ?? []));
+        const { ws_ticket } = await aiApi.issueCriteriaPdfWsTicket(jobId);
+        const generated = await new Promise<GeneratedCriteriaDraft>((resolve, reject) => {
+          if (typeof WebSocket === "undefined") {
+            reject(new Error("NO_WS"));
             return;
           }
-          if (status.stage === "FAILED") {
-            writeStoredPdfJob(jobStorageKey, null);
-            setError(status.error || status.message || "AI 세부 기준 생성 호출에 실패했습니다.");
-            return;
+          let settled = false;
+          const ws = new WebSocket(aiApi.criteriaPdfWsUrl(jobId, ws_ticket));
+          activeWsRef.current = ws;
+
+          ws.onmessage = (msgEvent) => {
+            if (cancelled) return;
+            try {
+              const payload = JSON.parse(String(msgEvent.data)) as PdfCriteriaJobStatus;
+              setProgress({
+                stage: payload.stage,
+                progress: payload.progress,
+                message: payload.message,
+              });
+              if (payload.stage === "COMPLETED" && payload.result) {
+                settled = true;
+                ws.close();
+                resolve(payload.result);
+              } else if (payload.stage === "FAILED") {
+                settled = true;
+                ws.close();
+                reject(new Error(payload.error || payload.message || "AI 세부 기준 생성 호출에 실패했습니다."));
+              }
+            } catch {
+              // 무시
+            }
+          };
+
+          ws.onerror = () => {
+            if (settled || cancelled) return;
+            settled = true;
+            ws.close();
+            reject(new Error("WS_ERR"));
+          };
+
+          ws.onclose = () => {
+            if (activeWsRef.current === ws) activeWsRef.current = null;
+            if (!settled) {
+              settled = true;
+              reject(new Error(cancelled ? "__UNMOUNTED__" : "WS_CLOSED"));
+            }
+          };
+        }).catch(async (wsErr) => {
+          if (wsErr instanceof Error && wsErr.message === "__UNMOUNTED__") throw wsErr;
+          if (wsErr instanceof Error && wsErr.message !== "NO_WS" && wsErr.message !== "WS_ERR" && wsErr.message !== "WS_CLOSED") {
+            throw wsErr;
           }
-          await new Promise((resolve) => window.setTimeout(resolve, 1000));
-        }
-      } catch (err) {
+          for (let i = 0; i < 300; i += 1) {
+            if (cancelled) throw new Error("__UNMOUNTED__");
+            const status = await aiApi.getCriteriaPdfJob(jobId);
+            if (cancelled) throw new Error("__UNMOUNTED__");
+            setProgress({ stage: status.stage, progress: status.progress, message: status.message });
+            if (status.stage === "COMPLETED" && status.result) return status.result;
+            if (status.stage === "FAILED") {
+              throw new Error(status.error || status.message || "AI 세부 기준 생성 호출에 실패했습니다.");
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+          }
+          throw new Error("AI 분석 시간이 초과되었습니다. 다시 시도해 주세요.");
+        });
+
         if (cancelled) return;
         writeStoredPdfJob(jobStorageKey, null);
+        setDraft(generated);
+        setItems(toEditableItems(generated.items ?? []));
+      } catch (err) {
+        if (cancelled || (err instanceof Error && err.message === "__UNMOUNTED__")) return;
+        writeStoredPdfJob(jobStorageKey, null);
         if (err instanceof ApiError && err.status !== 404) {
+          setError(err.message);
+        } else if (err instanceof Error && !(err instanceof ApiError)) {
           setError(err.message);
         }
       } finally {
@@ -260,7 +314,7 @@ export default function AiCriteriaPdfDialog() {
     setItems([]);
 
     const pollJob = async (jobId: string): Promise<GeneratedCriteriaDraft> => {
-      for (let i = 0; i < 150; i += 1) {
+      for (let i = 0; i < 300; i += 1) {
         if (unmountedRef.current) {
           throw new Error("__UNMOUNTED__");
         }
@@ -471,7 +525,8 @@ export default function AiCriteriaPdfDialog() {
     <DialogFrame
       labelledBy="ai-pdf-title"
       describedBy="ai-pdf-desc"
-      busy={isGenerating || isApplying}
+      busy={isApplying}
+      confirmDiscard={!isGenerating}
       className="max-w-[920px]"
     >
       <DialogHeader
