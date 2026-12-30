@@ -123,6 +123,28 @@ export type ApplyGeneratedCriteriaResult = {
   created_items: CreatedCriteriaItem[];
 };
 
+export type GeneratedMeritRuleDraft = {
+  code: string;
+  type: "MERIT" | "DEMERIT";
+  name: string;
+  points: number;
+  description?: string | null;
+  related_area?: string | null;
+};
+
+export type GeneratedMeritRulesDraft = {
+  year: number;
+  model: string;
+  extracted_pages: number;
+  rules: GeneratedMeritRuleDraft[];
+  warnings: string[];
+};
+
+export type ApplyGeneratedMeritRulesResult = {
+  applied_count: number;
+  skipped_count: number;
+};
+
 export const aiApi = {
   classifySubmission: (body: { detail: string; description?: string }) =>
     apiPost<ClassifySubmissionResult>("/ai/classify-submission", body),
@@ -177,6 +199,12 @@ export const aiApi = {
 
   applyGeneratedCriteria: (body: ApplyGeneratedCriteriaRequest) =>
     apiPost<ApplyGeneratedCriteriaResult>("/ai/criteria/apply", body),
+
+  generateMeritRulesFromPdf: (formData: FormData) =>
+    apiPost<GeneratedMeritRulesDraft>("/ai/merit-rules/from-pdf", formData),
+
+  applyGeneratedMeritRules: (body: { year: number; rules: GeneratedMeritRuleDraft[] }) =>
+    apiPost<ApplyGeneratedMeritRulesResult>("/ai/merit-rules/apply", body),
 };
 
 export type PdfCriteriaJobStart = {

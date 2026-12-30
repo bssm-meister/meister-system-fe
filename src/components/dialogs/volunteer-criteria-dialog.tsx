@@ -26,6 +26,11 @@ export default function VolunteerCriteriaDialog() {
   const [weekdayReasonMax, setWeekdayReasonMax] = useState("");
   const [holidayMax, setHolidayMax] = useState("");
   const [assistantMax, setAssistantMax] = useState("");
+  const [attBase, setAttBase] = useState("10");
+  const [attAbsencePen, setAttAbsencePen] = useState("1");
+  const [attMinorPen, setAttMinorPen] = useState("0.2");
+  const [volCertMax, setVolCertMax] = useState("80");
+  const [volRate, setVolRate] = useState("0.3");
   /** 저장된 기준을 받은 뒤에만 고칠 수 있다. 받지 못한 채 저장하면 기준을 덮어쓰게 된다. */
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,6 +48,11 @@ export default function VolunteerCriteriaDialog() {
       setWeekdayReasonMax(String(view.weekday_max_special_cap_hours));
       setHolidayMax(String(view.holiday_daily_cap_hours));
       setAssistantMax(String(view.assistant_semester_cap_hours));
+      setAttBase(String(view.attendance_base_score ?? 10));
+      setAttAbsencePen(String(view.attendance_absence_penalty ?? 1));
+      setAttMinorPen(String(view.attendance_minor_penalty ?? 0.2));
+      setVolCertMax(String(view.volunteer_cert_max_hours ?? 80));
+      setVolRate(String(view.volunteer_rate_per_hour ?? 0.3));
       setLoadState("ready");
     } catch (err) {
       if (!isCurrent()) return;
@@ -109,6 +119,11 @@ export default function VolunteerCriteriaDialog() {
         weekday_reason_max_hours: wr,
         holiday_max_hours: h,
         semester_assistant_max_hours: a,
+        attendance_base_score: Number(attBase),
+        attendance_absence_penalty: Number(attAbsencePen),
+        attendance_minor_penalty: Number(attMinorPen),
+        volunteer_cert_max_hours: Number(volCertMax),
+        volunteer_rate_per_hour: Number(volRate),
       });
       notifyDataChanged("volunteer");
       data.onSaved?.();
@@ -266,6 +281,88 @@ export default function VolunteerCriteriaDialog() {
                     max="20"
                     value={assistantMax}
                     onChange={(event) => setAssistantMax(event.target.value)}
+                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+              </div>
+            </fieldset>
+            <fieldset className="flex flex-col gap-gutter-xs">
+              <legend className="font-label text-label-md text-on-surface mb-1">
+                출결 · 봉사 기본 배점 설정
+              </legend>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-sm">
+                <div className="flex flex-col gap-gutter-xs">
+                  <label htmlFor="att-base" className="font-label text-label-sm text-on-surface-variant">
+                    출결 기본 점수
+                  </label>
+                  <input
+                    id="att-base"
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    max="100"
+                    value={attBase}
+                    onChange={(event) => setAttBase(event.target.value)}
+                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div className="flex flex-col gap-gutter-xs">
+                  <label htmlFor="att-abs" className="font-label text-label-sm text-on-surface-variant">
+                    미인정 결석 감점
+                  </label>
+                  <input
+                    id="att-abs"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="100"
+                    value={attAbsencePen}
+                    onChange={(event) => setAttAbsencePen(event.target.value)}
+                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div className="flex flex-col gap-gutter-xs">
+                  <label htmlFor="att-min" className="font-label text-label-sm text-on-surface-variant">
+                    지각·조퇴·결과 감점
+                  </label>
+                  <input
+                    id="att-min"
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="100"
+                    value={attMinorPen}
+                    onChange={(event) => setAttMinorPen(event.target.value)}
+                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div className="flex flex-col gap-gutter-xs">
+                  <label htmlFor="vol-cap" className="font-label text-label-sm text-on-surface-variant">
+                    봉사 환산 상한(시간)
+                  </label>
+                  <input
+                    id="vol-cap"
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="999"
+                    value={volCertMax}
+                    onChange={(event) => setVolCertMax(event.target.value)}
+                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  />
+                </div>
+                <div className="flex flex-col gap-gutter-xs">
+                  <label htmlFor="vol-rate" className="font-label text-label-sm text-on-surface-variant">
+                    봉사 시간당 배점
+                  </label>
+                  <input
+                    id="vol-rate"
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    max="10"
+                    value={volRate}
+                    onChange={(event) => setVolRate(event.target.value)}
                     className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
                   />
                 </div>

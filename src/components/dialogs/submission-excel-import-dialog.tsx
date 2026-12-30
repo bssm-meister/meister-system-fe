@@ -159,9 +159,8 @@ export default function SubmissionExcelImportDialog({ onClose }: SubmissionExcel
             hint=".xlsx · 최대 500명 · 최대 2MB"
           />
           <span className="font-body text-body-sm text-on-surface-variant">
-            일괄 등록 화면의 &lsquo;실적 점수 양식&rsquo;을 받아 채운 파일을 올리세요. student_id
-            칸에는 학번이 아니라 시스템 번호를 적습니다. 번호는 같은 화면의 &lsquo;학생 번호
-            찾아보기&rsquo; 파일에 있습니다. 점수 칸에는 수식 대신 숫자를 적어야 합니다.
+            &lsquo;실적 점수 양식&rsquo;을 받아 채운 파일을 올리세요. 학번 칸에는 4자리 학번(예:
+            1101)을 적습니다. 점수 칸에는 수식 대신 숫자를 적어야 합니다.
           </span>
         </div>
         <div

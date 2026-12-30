@@ -56,6 +56,7 @@ export function CriteriaWorkspace() {
   const [includeInactive, setIncludeInactive] = useState(true);
   const [result, setResult] = useState<LoadedCriteria | null>(null);
   const [selectedAreaId, setSelectedAreaId] = useState<number | null>(null);
+  const [selectedItemIds, setSelectedItemIds] = useState<number[]>([]);
   const [togglingItemId, setTogglingItemId] = useState<number | null>(null);
   const [changingStatus, setChangingStatus] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -181,6 +182,46 @@ export function CriteriaWorkspace() {
       },
       onSubmit: async () => {
         await criteriaApi.deleteArea(target.area_id);
+        await loadTree();
+      },
+    });
+  }
+
+  function handleDeleteItem(target: CriteriaItemModel) {
+    open("delete-confirm", {
+      data: {
+        title: "이 세부 평가 항목을 삭제할까요?",
+        target: `「${target.name}」`,
+        description: `「${target.name}」 항목을 삭제합니다. 이미 학생 실적이 제출된 항목은 삭제되지 않습니다.`,
+      },
+      onSubmit: async () => {
+        await criteriaApi.deleteItem(target.item_id, true);
+        setSelectedItemIds((prev) => prev.filter((id) => id !== target.item_id));
+        await loadTree();
+      },
+    });
+  }
+
+  function handleBulkDeleteItems(areaItems: CriteriaItemModel[]) {
+    const targets = areaItems.filter((item) => selectedItemIds.includes(item.item_id));
+    if (targets.length === 0) return;
+    open("delete-confirm", {
+      data: {
+        title: `선택한 항목 ${targets.length}개를 삭제할까요?`,
+        target: `${targets.length}개 항목`,
+        description: `선택한 세부 평가 항목 ${targets.length}개를 삭제합니다. 이미 학생 실적이 제출된 항목은 건너뜁니다.`,
+      },
+      onSubmit: async () => {
+        const results = await Promise.allSettled(
+          targets.map((item) => criteriaApi.deleteItem(item.item_id, true)),
+        );
+        const failed = results.filter((r) => r.status === "rejected").length;
+        if (failed > 0) {
+          setActionError(
+            `${targets.length}개 중 ${failed}개 항목은 제출된 실적이 있어 삭제되지 않았습니다.`,
+          );
+        }
+        setSelectedItemIds([]);
         await loadTree();
       },
     });
@@ -513,9 +554,53 @@ export function CriteriaWorkspace() {
               </div>
 
               <div className="overflow-x-auto max-lg:hidden">
+                {!readOnly && area.items.some((item) => selectedItemIds.includes(item.item_id)) ? (
+                  <div className="flex items-center justify-between gap-gutter-sm px-gutter-md py-gutter-xs bg-surface-container-low border-b border-outline-variant/40">
+                    <span className="font-label text-label-md text-on-surface tabular-nums">
+                      {area.items.filter((item) => selectedItemIds.includes(item.item_id)).length}개
+                      선택됨
+                    </span>
+                    <div className="flex items-center gap-gutter-xs">
+                      <Button
+                        variant="text"
+                        size="compact"
+                        onClick={() => setSelectedItemIds([])}
+                      >
+                        선택 해제
+                      </Button>
+                      <Button
+                        variant="dangerText"
+                        size="compact"
+                        onClick={() => handleBulkDeleteItems(area.items)}
+                        className="gap-1"
+                      >
+                        <Icon name="delete" className="text-[16px]" />
+                        선택 항목 삭제
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
                 <table className="w-full border-collapse text-left">
                   <thead className="bg-surface-container-low/50 border-b border-outline-variant/40">
                     <tr>
+                      {!readOnly ? (
+                        <th scope="col" className={cn(headClass, "w-10 text-center")}>
+                          <input
+                            type="checkbox"
+                            aria-label="전체 항목 선택"
+                            checked={
+                              area.items.length > 0 &&
+                              area.items.every((item) => selectedItemIds.includes(item.item_id))
+                            }
+                            onChange={(event) =>
+                              setSelectedItemIds(
+                                event.target.checked ? area.items.map((item) => item.item_id) : [],
+                              )
+                            }
+                            className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                          />
+                        </th>
+                      ) : null}
                       <th scope="col" className={headClass}>
                         항목
                       </th>
@@ -532,13 +617,15 @@ export function CriteriaWorkspace() {
                         사용
                       </th>
                       <th scope="col" className={cn(headClass, "text-right")}>
-                        <span className="sr-only">{readOnly ? "보기" : "수정"}</span>
+                        <span className="sr-only">{readOnly ? "보기" : "수정/삭제"}</span>
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-outline-variant/30">
                     {area.items.length === 0 ? (
-                      <EmptyRow colSpan={6}>이 영역에 등록된 평가 항목이 없습니다.</EmptyRow>
+                      <EmptyRow colSpan={readOnly ? 6 : 7}>
+                        이 영역에 등록된 평가 항목이 없습니다.
+                      </EmptyRow>
                     ) : (
                       area.items.map((item) => {
                         const textClass = item.is_active
@@ -546,6 +633,23 @@ export function CriteriaWorkspace() {
                           : "text-on-surface-variant";
                         return (
                           <tr key={item.item_id}>
+                            {!readOnly ? (
+                              <td className={cn(cellClass, "text-center")}>
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${item.name} 선택`}
+                                  checked={selectedItemIds.includes(item.item_id)}
+                                  onChange={(event) =>
+                                    setSelectedItemIds((prev) =>
+                                      event.target.checked
+                                        ? [...prev, item.item_id]
+                                        : prev.filter((id) => id !== item.item_id),
+                                    )
+                                  }
+                                  className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                                />
+                              </td>
+                            ) : null}
                             <td className={cn(cellClass, "font-title text-title-md", textClass)}>
                               {item.name}
                             </td>
@@ -584,16 +688,29 @@ export function CriteriaWorkspace() {
                                 onCheckedChange={(enabled) => void toggleItemActive(item, enabled)}
                               />
                             </td>
-                            <td className={cn(cellClass, "text-right")}>
-                              <Button
-                                variant="text"
-                                size="sm"
-                                label="md"
-                                aria-label={`${readOnly ? "보기" : "수정"}, ${item.name}`}
-                                onClick={() => openItem(area, item)}
-                              >
-                                {readOnly ? "보기" : "수정"}
-                              </Button>
+                            <td className={cn(cellClass, "text-right whitespace-nowrap")}>
+                              <div className="inline-flex items-center gap-1">
+                                <Button
+                                  variant="text"
+                                  size="sm"
+                                  label="md"
+                                  aria-label={`${readOnly ? "보기" : "수정"}, ${item.name}`}
+                                  onClick={() => openItem(area, item)}
+                                >
+                                  {readOnly ? "보기" : "수정"}
+                                </Button>
+                                {!readOnly ? (
+                                  <Button
+                                    variant="dangerText"
+                                    size="sm"
+                                    label="md"
+                                    aria-label={`삭제, ${item.name}`}
+                                    onClick={() => handleDeleteItem(item)}
+                                  >
+                                    삭제
+                                  </Button>
+                                ) : null}
+                              </div>
                             </td>
                           </tr>
                         );
