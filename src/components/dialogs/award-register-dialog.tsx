@@ -27,9 +27,14 @@ type AwardResult = {
   serial_numbers: Array<{ student_id: number; serial_no: string }>;
 };
 
-type SeniorList = { students: TeacherStudentRow[]; truncated: boolean };
+type StudentList = { students: TeacherStudentRow[]; truncated: boolean };
 
-const AWARD_GRADE = 3;
+const GRADE_OPTIONS: Array<{ value: "all" | 1 | 2 | 3; label: string }> = [
+  { value: "all", label: "전체 학년" },
+  { value: 1, label: "1학년" },
+  { value: 2, label: "2학년" },
+  { value: 3, label: "3학년" },
+];
 const inputClass =
   "w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20";
 
@@ -37,13 +42,13 @@ function classLabel(student: TeacherStudentRow): string {
   return `${student.grade}학년 ${student.class_no}반 ${student.number}번`;
 }
 
-async function loadSeniors(year: number): Promise<SeniorList> {
+async function loadAwardStudents(year: number, grade: "all" | 1 | 2 | 3): Promise<StudentList> {
   const { items, truncated } = await fetchAllPages(
     async (page, size) => {
       const res = await teacherApi.students({
         year,
         scope: "all",
-        grade: AWARD_GRADE,
+        ...(grade === "all" ? {} : { grade }),
         page,
         size,
       });
@@ -55,7 +60,9 @@ async function loadSeniors(year: number): Promise<SeniorList> {
     { key: (student) => student.student_id },
   );
   return {
-    students: items.sort((a, b) => a.class_no - b.class_no || a.number - b.number),
+    students: items.sort(
+      (a, b) => a.grade - b.grade || a.class_no - b.class_no || a.number - b.number,
+    ),
     truncated,
   };
 }
@@ -66,7 +73,8 @@ export default function AwardRegisterDialog() {
   const begin = useLatestRequest();
 
   /** 불러오는 중이거나 불러오지 못했으면 null */
-  const [seniors, setSeniors] = useState<SeniorList | null>(null);
+  const [studentList, setStudentList] = useState<StudentList | null>(null);
+  const [gradeFilter, setGradeFilter] = useState<"all" | 1 | 2 | 3>("all");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
@@ -79,19 +87,19 @@ export default function AwardRegisterDialog() {
   const load = useCallback(async () => {
     const isCurrent = begin();
     try {
-      const next = await loadSeniors(year);
-      if (isCurrent()) setSeniors(next);
+      const next = await loadAwardStudents(year, gradeFilter);
+      if (isCurrent()) setStudentList(next);
     } catch (err) {
       if (!isCurrent()) return;
-      setLoadError(err instanceof ApiError ? err.message : "3학년 명단을 불러오지 못했습니다.");
+      setLoadError(err instanceof ApiError ? err.message : "학생 명단을 불러오지 못했습니다.");
     }
-  }, [begin, year]);
+  }, [begin, gradeFilter, year]);
 
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
 
-  const students = seniors?.students ?? [];
+  const students = studentList?.students ?? [];
   const keyword = query.trim();
   const visibleStudents = students.filter(
     (student) => student.name.includes(keyword) || classLabel(student).includes(keyword),
@@ -147,7 +155,7 @@ export default function AwardRegisterDialog() {
         description={
           result
             ? `${result.awarded_students_count}명의 인증서 번호입니다`
-            : `${year}학년도 3학년 학생에게 인증서 번호를 발급합니다`
+            : `${year}학년도 학생에게 인증서 번호를 발급합니다`
         }
       />
       {result ? (
@@ -223,21 +231,39 @@ export default function AwardRegisterDialog() {
                 </div>
               ) : (
                 <>
-                  <input
-                    id="award-search"
-                    type="search"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="이름이나 반으로 찾기"
-                    className={inputClass}
-                  />
+                  <div className="flex flex-col sm:flex-row gap-gutter-sm">
+                    <select
+                      aria-label="학년 선택"
+                      value={gradeFilter}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setStudentList(null);
+                        setGradeFilter(value === "all" ? "all" : (Number(value) as 1 | 2 | 3));
+                      }}
+                      className={`${inputClass} sm:w-36 shrink-0`}
+                    >
+                      {GRADE_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      id="award-search"
+                      type="search"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder="이름이나 학년·반으로 찾기"
+                      className={inputClass}
+                    />
+                  </div>
                   <div className="rounded-md bg-surface-container-lowest border border-outline-variant/40 max-h-56 overflow-y-auto divide-y divide-outline-variant/30">
                     {visibleStudents.length === 0 ? (
                       <p className="p-gutter-md text-center font-body text-body-sm text-on-surface-variant">
-                        {!seniors
-                          ? "3학년 명단을 불러오는 중..."
+                        {!studentList
+                          ? "학생 명단을 불러오는 중..."
                           : students.length === 0
-                            ? `${year}학년도 3학년 학생이 없습니다.`
+                            ? `${year}학년도 학생이 없습니다.`
                             : "찾는 학생이 없습니다."}
                       </p>
                     ) : (
@@ -265,7 +291,7 @@ export default function AwardRegisterDialog() {
                       ))
                     )}
                   </div>
-                  {seniors?.truncated ? (
+                  {studentList?.truncated ? (
                     <p className="font-body text-body-sm text-error">
                       학생이 많아 일부만 불러왔습니다.
                     </p>
@@ -304,7 +330,7 @@ export default function AwardRegisterDialog() {
               </div>
             </div>
             <p className="font-body text-body-sm text-on-surface-variant text-pretty">
-              졸업 인증 기준을 채우고 제출한 실적의 위원회 심의가 모두 끝난 학생만 수여할 수 있습니다.
+              인증 기준 충족 여부와 관계없이 수여할 수 있습니다. 심의 대기 중인 실적이 있는 학생은 심의 완료 후 수여하세요.
             </p>
             <DialogFooter>
               <Button variant="text" size="compact" pill closesDialog>

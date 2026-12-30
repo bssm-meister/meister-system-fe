@@ -3,14 +3,14 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { ErrorNotice } from "@/components/ui/error-notice";
-import { formatKstDate, formatScore } from "@/lib/certification";
+import { formatScore } from "@/lib/certification";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { studentApi, useAcademicYear, useAuth } from "@/lib/api";
+import { studentApi, todayKstIso, useAcademicYear, useAuth } from "@/lib/api";
 import type { CertificateType, CertificateView } from "@/lib/api/endpoints/student";
 
 /** 비워 두면 로그인한 학생 본인의 인증서를 연다. */
@@ -41,8 +41,9 @@ export default function CertificatePrintDialog() {
   const sheet = cert ? (
     <CertificateSheet
       cert={cert}
-      title={type === "graduation" ? "마이스터 졸업 인증서" : `${year}학년도 마이스터 연간 평가서`}
-      includeAreas={includeAreas}
+      year={year}
+      type={type}
+      includeScores={includeAreas}
     />
   ) : null;
 
@@ -83,7 +84,7 @@ export default function CertificatePrintDialog() {
               onChange={(event) => setIncludeAreas(event.target.checked)}
               className="rounded-xs border-outline-variant text-primary focus:ring-primary"
             />
-            <span className="font-body text-body-md text-on-surface">영역별 점수 넣기</span>
+            <span className="font-body text-body-md text-on-surface">영역별 점수 함께 표시</span>
           </label>
           <p className="font-body text-body-sm text-on-surface-variant text-pretty">
             {type === "graduation"
@@ -129,61 +130,86 @@ function PrintSheet({ children }: { children: React.ReactNode }) {
 
 type CertificateSheetProps = {
   cert: CertificateView;
-  title: string;
-  includeAreas: boolean;
+  year: number;
+  type: CertificateType;
+  includeScores: boolean;
 };
 
-/** 화면 테마와 상관없이 흰 종이에 검은 글씨로 보인다. */
-function CertificateSheet({ cert, title, includeAreas }: CertificateSheetProps) {
-  const { scores } = cert;
-  const areas = [
-    { label: "직업기초능력", value: scores.job_basic },
-    { label: "전문기술역량", value: scores.major_tech },
-    { label: "인성/직업의식", value: scores.personality },
-    { label: "인문학적 소양", value: scores.humanities },
-    { label: "외국어 능력", value: scores.language },
-  ];
-
-  return (
-    <article className="flex flex-col gap-gutter-md">
-      <header className="flex flex-col items-center gap-gutter-xs text-center">
-        {cert.certificate_no ? (
-          <span className="font-label text-label-md tabular-nums">{cert.certificate_no}</span>
-        ) : null}
-        <h2 className="font-headline text-headline-md text-balance">{title}</h2>
-      </header>
-      <dl className="flex flex-col gap-gutter-xs border-t border-black/20 pt-gutter-sm">
-        <SheetRow label="성명">
-          {cert.student_name} ({cert.grade}학년 {cert.class_no}반 {cert.number}번)
-        </SheetRow>
-        <SheetRow label="총점">{formatScore(scores.total)}</SheetRow>
-        {includeAreas
-          ? areas.map((area) => (
-              <SheetRow key={area.label} label={area.label}>
-                {formatScore(area.value)}
-              </SheetRow>
-            ))
-          : null}
-      </dl>
-      <footer className="flex flex-col items-center gap-gutter-xs border-t border-black/20 pt-gutter-sm text-center">
-        {cert.awarded_date ? (
-          <span className="font-label text-label-md tabular-nums">
-            {formatKstDate(cert.awarded_date)}
-          </span>
-        ) : null}
-        <span className="font-title text-title-md">
-          부산소프트웨어마이스터고등학교장 {cert.principal_name}
-        </span>
-      </footer>
-    </article>
-  );
+function formatKoreanDate(iso: string): string {
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  if (!y || !m || !d) return iso;
+  return `${y}년 ${m}월 ${d}일`;
 }
 
-function SheetRow({ label, children }: { label: string; children: React.ReactNode }) {
+/** 화면 테마와 상관없이 흰 종이에 검은 글씨로 보인다. */
+function CertificateSheet({ cert, year, type, includeScores }: CertificateSheetProps) {
+  const { scores, area_grades: grades } = cert;
+  const areas = [
+    { label: "직업기초능력", value: scores.job_basic, grade: grades?.job_basic ?? "미달성" },
+    { label: "전문기술역량", value: scores.major_tech, grade: grades?.major_tech ?? "미달성" },
+    { label: "인성/직업의식", value: scores.personality, grade: grades?.personality ?? "미달성" },
+    { label: "인문학적 소양", value: scores.humanities, grade: grades?.humanities ?? "미달성" },
+    { label: "외국어능력", value: scores.language, grade: grades?.language ?? "미달성" },
+  ];
+  const displayDate = formatKoreanDate(cert.awarded_date ?? todayKstIso());
+
   return (
-    <div className="flex items-baseline justify-between gap-gutter-md font-body text-body-md">
-      <dt className="shrink-0">{label}</dt>
-      <dd className="text-right font-label text-label-lg tabular-nums">{children}</dd>
-    </div>
+    <article className="flex flex-col gap-gutter-md text-black font-body">
+      <div className="text-left text-body-sm tabular-nums">
+        인증번호 제 {cert.certificate_no ?? "\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0"} 호
+      </div>
+
+      <h2 className="text-center font-headline text-headline-md tracking-wide py-gutter-xs">
+        마이스터 역량 인증서
+      </h2>
+
+      <div className="flex justify-end">
+        <dl className="grid grid-cols-[4.5rem_auto] gap-x-4 gap-y-0.5 text-body-sm leading-relaxed">
+          <dt className="text-left">{cert.department ?? "소속"}</dt>
+          <dd className="text-right tabular-nums">
+            {cert.grade}학년 {cert.class_no}반
+          </dd>
+          <dt className="flex justify-between">
+            <span>성</span>
+            <span>명</span>
+          </dt>
+          <dd className="text-right">{cert.student_name}</dd>
+          {cert.birth_date ? (
+            <>
+              <dt className="text-left">생년월일</dt>
+              <dd className="text-right tabular-nums">{formatKoreanDate(cert.birth_date)}</dd>
+            </>
+          ) : null}
+        </dl>
+      </div>
+
+      <p className="text-center text-body-md leading-relaxed py-gutter-sm text-pretty">
+        위 학생은 {type === "graduation" ? "3년간" : `${year}학년도`} 부산소프트웨어마이스터고등학교
+        <br />
+        마이스터 역량을 아래와 같이 달성하였으므로
+        <br />이 인증서를 수여함
+      </p>
+
+      <table className="w-full border-collapse border border-black/40 text-body-sm">
+        <tbody>
+          {areas.map((area) => (
+            <tr key={area.label} className="border-b border-black/30 last:border-b-0">
+              <td className="py-1.5 px-3 text-center">
+                {area.label}{" "}
+                <span className="font-semibold">{area.grade}</span>
+                {includeScores ? (
+                  <span className="text-black/70 tabular-nums"> ({formatScore(area.value)})</span>
+                ) : null}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <footer className="flex flex-col items-center gap-gutter-sm pt-gutter-md text-center">
+        <span className="text-body-sm tabular-nums">{displayDate}</span>
+        <span className="font-title text-title-md tracking-wide">{cert.principal_name}</span>
+      </footer>
+    </article>
   );
 }
