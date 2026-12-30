@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
 import { Badge } from "@/components/ui/badge";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { ApiError, pointsApi, todayKstIso, useAcademicYear } from "@/lib/api";
 import type { PointType } from "@/lib/api/endpoints/points";
 import { cn } from "@/lib/cn";
@@ -20,8 +21,6 @@ import { StudentPicker } from "../students/student-picker";
 import type { StudentOption } from "../students/students";
 import type { StudentDirectory } from "../students/use-student-directory";
 
-const ruleGroups: PointType[] = ["MERIT", "DEMERIT"];
-
 /** 상벌점 부여의 입력과 저장. 상벌점 화면의 폼과 학생 상세의 다이얼로그가 함께 쓴다. */
 export function usePointsGrant(
   initialStudents: StudentOption[],
@@ -34,6 +33,7 @@ export function usePointsGrant(
   );
 
   const [students, setStudents] = useState(initialStudents);
+  const [pointType, setPointTypeState] = useState<PointType>("MERIT");
   const [ruleCode, setRuleCode] = useState("");
   const [occurredAt, setOccurredAt] = useState(todayKstIso);
   const [reason, setReason] = useState("");
@@ -42,6 +42,13 @@ export function usePointsGrant(
   const [outcome, setOutcome] = useState<BatchOutcome | null>(null);
 
   const rule = rules.data?.find(({ code }) => code === ruleCode) ?? null;
+
+  function setPointType(nextType: PointType) {
+    setPointTypeState(nextType);
+    if (rule && rule.type !== nextType) {
+      setRuleCode("");
+    }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -114,6 +121,8 @@ export function usePointsGrant(
   return {
     rules,
     rule,
+    pointType,
+    setPointType,
     students,
     setStudents,
     ruleCode,
@@ -131,10 +140,10 @@ export function usePointsGrant(
       : students.length === 0
         ? "학생을 골라 주세요"
         : !rule
-          ? "생활규정 항목을 골라 주세요"
+          ? `${pointLabel[pointType]} 항목을 골라 주세요`
           : students.length > 1
-        ? `${students.length}명에게 상벌점 부여`
-        : "상벌점 부여",
+            ? `${students.length}명에게 ${pointLabel[pointType]} 부여`
+            : `${pointLabel[pointType]} 부여`,
   };
 }
 
@@ -168,7 +177,14 @@ export function PointsGrantFields({
           />
           <div className="min-w-0 flex flex-col gap-gutter-md">
             {rules.error ? <ErrorNotice onRetry={rules.reload}>{rules.error}</ErrorNotice> : null}
-            <Field label="생활규정 항목 (필수)" htmlFor={`${id}-rule`}>
+            <Field label="상점 · 벌점 구분 (필수)" htmlFor={`${id}-point-type`}>
+              <SegmentedControl
+                label="상점 · 벌점 구분"
+                items={[{ label: "상점" }, { label: "벌점", tone: "error" }]}
+                onChange={(index) => grant.setPointType(index === 1 ? "DEMERIT" : "MERIT")}
+              />
+            </Field>
+            <Field label={`${pointLabel[grant.pointType]} 항목 (필수)`} htmlFor={`${id}-rule`}>
               <select
                 id={`${id}-rule`}
                 required
@@ -179,22 +195,17 @@ export function PointsGrantFields({
                 <option value="">
                   {rules.isLoading
                     ? "불러오는 중..."
-                    : rules.data?.length === 0
-                      ? "등록된 생활규정이 없습니다"
-                      : "항목을 골라 주세요"}
+                    : (rules.data?.filter((item) => item.type === grant.pointType).length ?? 0) === 0
+                      ? `등록된 ${pointLabel[grant.pointType]} 규정이 없습니다`
+                      : `${pointLabel[grant.pointType]} 항목을 골라 주세요`}
                 </option>
-                {ruleGroups.map((type) => {
-                  const items = rules.data?.filter((item) => item.type === type) ?? [];
-                  return items.length > 0 ? (
-                    <optgroup key={type} label={pointLabel[type]}>
-                      {items.map((item) => (
-                        <option key={item.code} value={item.code}>
-                          {item.name} ({formatPoints(type, item.points)}점)
-                        </option>
-                      ))}
-                    </optgroup>
-                  ) : null;
-                })}
+                {(rules.data ?? [])
+                  .filter((item) => item.type === grant.pointType)
+                  .map((item) => (
+                    <option key={item.code} value={item.code}>
+                      {item.name} ({formatPoints(grant.pointType, item.points)}점)
+                    </option>
+                  ))}
               </select>
             </Field>
             {rule ? (

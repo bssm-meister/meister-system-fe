@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { EmptyCard } from "@/components/ui/list-card";
 import { Pagination } from "@/components/ui/pagination";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { EmptyRow } from "@/components/ui/table-rows";
 import { fetchAllPages, pointsApi, useAcademicYear, useAuth } from "@/lib/api";
 import type { PointType, PointView } from "@/lib/api/endpoints/points";
@@ -149,16 +150,17 @@ export function PointsWorkspace() {
         </h2>
         <div className="flex flex-wrap items-center gap-gutter-sm">
           <GradeClassFilter filter={classFilter} />
-          <select
-            aria-label="상벌점 구분"
-            className="min-h-10 pl-gutter-md pr-gutter-xl rounded-md border border-outline-variant/60 bg-surface-container-lowest font-label text-label-lg text-on-surface"
-            value={kindFilter}
-            onChange={(event) => setKindFilter(event.target.value as "" | PointType)}
-          >
-            <option value="">상점과 벌점</option>
-            <option value="MERIT">상점만</option>
-            <option value="DEMERIT">벌점만</option>
-          </select>
+          <SegmentedControl
+            label="상벌점 내역 구분"
+            items={[
+              { label: "전체" },
+              { label: "상점 내역" },
+              { label: "벌점 내역", tone: "error" },
+            ]}
+            onChange={(index) =>
+              setKindFilter(index === 1 ? "MERIT" : index === 2 ? "DEMERIT" : "")
+            }
+          />
           {!isHomeroom ? null : (
             <Button
               variant="secondary"
