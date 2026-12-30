@@ -124,7 +124,9 @@ export default function AiCriteriaPdfDialog() {
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState<Pick<PdfCriteriaJobStatus, "stage" | "progress" | "message"> | null>(null);
   const [isApplying, setIsApplying] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const activeWsRef = useRef<WebSocket | null>(null);
+  const activeJobIdRef = useRef<string | null>(null);
   const unmountedRef = useRef(false);
 
   useEffect(() => {
@@ -136,6 +138,7 @@ export default function AiCriteriaPdfDialog() {
   }, []);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<GeneratedCriteriaDraft | null>(null);
+  const [showAllWarnings, setShowAllWarnings] = useState(false);
   const [items, setItems] = useState<EditableDraftItem[]>([]);
   const [fetchedAreas, setFetchedAreas] = useState<
     Array<Pick<CriteriaAreaModel, "area_id" | "name" | "max_score">>
@@ -153,6 +156,7 @@ export default function AiCriteriaPdfDialog() {
     let cancelled = false;
 
     async function resumeJob(jobId: string, storedGrade: number) {
+      activeJobIdRef.current = jobId;
       setIsGenerating(true);
       setGrade(storedGrade);
       setProgress({ stage: "QUEUED", progress: 10, message: "진행 중인 PDF 분석 상태를 불러오고 있습니다..." });
@@ -215,6 +219,7 @@ export default function AiCriteriaPdfDialog() {
             if (cancelled) throw new Error("__UNMOUNTED__");
             setProgress({ stage: status.stage, progress: status.progress, message: status.message });
             if (status.stage === "COMPLETED" && status.result) return status.result;
+            if (status.stage === "CANCELLED") throw new Error("__CANCELLED__");
             if (status.stage === "FAILED") {
               throw new Error(status.error || status.message || "AI 세부 기준 생성 호출에 실패했습니다.");
             }
@@ -228,7 +233,13 @@ export default function AiCriteriaPdfDialog() {
         setDraft(generated);
         setItems(toEditableItems(generated.items ?? []));
       } catch (err) {
-        if (cancelled || (err instanceof Error && err.message === "__UNMOUNTED__")) return;
+        if (
+          cancelled ||
+          (err instanceof Error && (err.message === "__UNMOUNTED__" || err.message === "__CANCELLED__"))
+        ) {
+          writeStoredPdfJob(jobStorageKey, null);
+          return;
+        }
         writeStoredPdfJob(jobStorageKey, null);
         if (err instanceof ApiError && err.status !== 404) {
           setError(err.message);
@@ -236,6 +247,7 @@ export default function AiCriteriaPdfDialog() {
           setError(err.message);
         }
       } finally {
+        activeJobIdRef.current = null;
         if (!cancelled) {
           setIsGenerating(false);
           setProgress(null);
@@ -326,6 +338,9 @@ export default function AiCriteriaPdfDialog() {
         if (status.stage === "COMPLETED" && status.result) {
           return status.result;
         }
+        if (status.stage === "CANCELLED") {
+          throw new Error("__CANCELLED__");
+        }
         if (status.stage === "FAILED") {
           throw new Error(status.error || status.message || "AI 세부 기준 생성 호출에 실패했습니다.");
         }
@@ -334,61 +349,77 @@ export default function AiCriteriaPdfDialog() {
       throw new Error("AI 분석 시간이 초과되었습니다. 다시 시도해 주세요.");
     };
 
-    const waitViaWs = (jobId: string, ticket: string): Promise<GeneratedCriteriaDraft> =>
-      new Promise((resolve, reject) => {
-        if (typeof WebSocket === "undefined") {
-          pollJob(jobId).then(resolve, reject);
-          return;
+    const waitViaWs = async (jobId: string, initialTicket: string): Promise<GeneratedCriteriaDraft> => {
+      if (typeof WebSocket === "undefined") {
+        return pollJob(jobId);
+      }
+      let ticket = initialTicket;
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        if (unmountedRef.current) throw new Error("__UNMOUNTED__");
+        try {
+          return await new Promise<GeneratedCriteriaDraft>((resolve, reject) => {
+            let settled = false;
+            const ws = new WebSocket(aiApi.criteriaPdfWsUrl(jobId, ticket));
+            activeWsRef.current = ws;
+
+            ws.onmessage = (msgEvent) => {
+              if (unmountedRef.current) return;
+              try {
+                const payload = JSON.parse(String(msgEvent.data)) as PdfCriteriaJobStatus;
+                setProgress({
+                  stage: payload.stage,
+                  progress: payload.progress,
+                  message: payload.message,
+                });
+                if (payload.stage === "COMPLETED" && payload.result) {
+                  settled = true;
+                  ws.close();
+                  resolve(payload.result);
+                } else if (payload.stage === "CANCELLED") {
+                  settled = true;
+                  ws.close();
+                  reject(new Error("__CANCELLED__"));
+                } else if (payload.stage === "FAILED") {
+                  settled = true;
+                  ws.close();
+                  reject(new Error(payload.error || payload.message || "AI 세부 기준 생성 호출에 실패했습니다."));
+                }
+              } catch {
+                // 무시
+              }
+            };
+
+            ws.onerror = () => {
+              if (settled || unmountedRef.current) return;
+              settled = true;
+              ws.close();
+              reject(new Error("__WS_RETRY__"));
+            };
+
+            ws.onclose = () => {
+              if (activeWsRef.current === ws) activeWsRef.current = null;
+              if (!settled) {
+                settled = true;
+                reject(new Error(unmountedRef.current ? "__UNMOUNTED__" : "__WS_RETRY__"));
+              }
+            };
+          });
+        } catch (err) {
+          if (err instanceof Error && err.message === "__WS_RETRY__") {
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+            const reissued = await aiApi.issueCriteriaPdfWsTicket(jobId);
+            ticket = reissued.ws_ticket;
+            continue;
+          }
+          throw err;
         }
-        let settled = false;
-        const ws = new WebSocket(aiApi.criteriaPdfWsUrl(jobId, ticket));
-        activeWsRef.current = ws;
-
-        ws.onmessage = (msgEvent) => {
-          if (unmountedRef.current) return;
-          try {
-            const payload = JSON.parse(String(msgEvent.data)) as PdfCriteriaJobStatus;
-            setProgress({
-              stage: payload.stage,
-              progress: payload.progress,
-              message: payload.message,
-            });
-            if (payload.stage === "COMPLETED" && payload.result) {
-              settled = true;
-              ws.close();
-              resolve(payload.result);
-            } else if (payload.stage === "FAILED") {
-              settled = true;
-              ws.close();
-              reject(new Error(payload.error || payload.message || "AI 세부 기준 생성 호출에 실패했습니다."));
-            }
-          } catch {
-            // 무시하고 다음 메시지 또는 폴백 대기
-          }
-        };
-
-        ws.onerror = () => {
-          if (settled || unmountedRef.current) return;
-          settled = true;
-          ws.close();
-          pollJob(jobId).then(resolve, reject);
-        };
-
-        ws.onclose = () => {
-          if (activeWsRef.current === ws) activeWsRef.current = null;
-          if (!settled) {
-            settled = true;
-            if (unmountedRef.current) {
-              reject(new Error("__UNMOUNTED__"));
-            } else {
-              pollJob(jobId).then(resolve, reject);
-            }
-          }
-        };
-      });
+      }
+      return pollJob(jobId);
+    };
 
     try {
       const { job_id, ws_ticket } = await aiApi.startCriteriaPdfJob(formData);
+      activeJobIdRef.current = job_id;
       writeStoredPdfJob(jobStorageKey, { jobId: job_id, grade });
       const generated = await waitViaWs(job_id, ws_ticket);
       writeStoredPdfJob(jobStorageKey, null);
@@ -399,16 +430,43 @@ export default function AiCriteriaPdfDialog() {
         return;
       }
       writeStoredPdfJob(jobStorageKey, null);
+      if (err instanceof Error && err.message === "__CANCELLED__") {
+        setError("AI 분석을 중단했습니다.");
+        return;
+      }
       setError(
         err instanceof ApiError || err instanceof Error
           ? err.message
           : "운영계획 PDF에서 세부 기준 초안을 생성하지 못했습니다.",
       );
     } finally {
+      activeJobIdRef.current = null;
       if (!unmountedRef.current) {
         setIsGenerating(false);
         setProgress(null);
       }
+    }
+  }
+
+  async function handleCancelGeneration() {
+    const jobId = activeJobIdRef.current;
+    if (!isGenerating || isCancelling) return;
+    setIsCancelling(true);
+    writeStoredPdfJob(jobStorageKey, null);
+    activeWsRef.current?.close();
+    activeWsRef.current = null;
+    try {
+      if (jobId) {
+        await aiApi.cancelCriteriaPdfJob(jobId);
+      }
+    } catch {
+      // 이미 완료/만료된 작업이어도 UI 상태를 정리한다.
+    } finally {
+      activeJobIdRef.current = null;
+      setIsCancelling(false);
+      setIsGenerating(false);
+      setProgress(null);
+      setError("AI 분석을 중단했습니다.");
     }
   }
 
@@ -527,7 +585,7 @@ export default function AiCriteriaPdfDialog() {
       describedBy="ai-pdf-desc"
       busy={isApplying}
       confirmDiscard={!isGenerating}
-      className="max-w-[920px]"
+      className="max-w-[1160px]"
     >
       <DialogHeader
         titleId="ai-pdf-title"
@@ -591,16 +649,31 @@ export default function AiCriteriaPdfDialog() {
               {targetYear > 0 ? `기준 학년도: ${targetYear}학년도` : "활성 학년도 기준"} · 배점유형은
               고정 배점과 구간·등급표 환산 중심으로 생성됩니다.
             </span>
-            <Button
-              type="submit"
-              variant={draft ? "secondary" : "primary"}
-              size="compact"
-              disabled={!file || isGenerating || isApplying}
-              className="gap-gutter-xs shrink-0"
-            >
-              <Icon name="auto_awesome" className="text-[18px]" />
-              {isGenerating ? "PDF 분석 중..." : draft ? "초안 다시 생성" : "AI 세부 내용 생성"}
-            </Button>
+            <div className="flex items-center gap-gutter-xs shrink-0">
+              {isGenerating ? (
+                <Button
+                  type="button"
+                  variant="dangerText"
+                  size="compact"
+                  disabled={isCancelling}
+                  onClick={() => void handleCancelGeneration()}
+                  className="gap-1"
+                >
+                  <Icon name="stop_circle" className="text-[18px]" />
+                  {isCancelling ? "중단 중..." : "분석 중단"}
+                </Button>
+              ) : null}
+              <Button
+                type="submit"
+                variant={draft ? "secondary" : "primary"}
+                size="compact"
+                disabled={!file || isGenerating || isApplying}
+                className="gap-gutter-xs shrink-0"
+              >
+                <Icon name="auto_awesome" className="text-[18px]" />
+                {isGenerating ? "PDF 분석 중..." : draft ? "초안 다시 생성" : "AI 세부 내용 생성"}
+              </Button>
+            </div>
           </div>
           {isGenerating && progress ? (
             <div
@@ -650,11 +723,29 @@ export default function AiCriteriaPdfDialog() {
           {draft.warnings.length > 0 ? (
             <div
               role="note"
-              className="rounded-md bg-warning-container/80 text-on-warning-container px-gutter-md py-gutter-sm flex flex-col gap-1 font-body text-body-sm"
+              className="rounded-md bg-warning-container/80 text-on-warning-container px-gutter-md py-gutter-sm flex flex-col gap-1.5 font-body text-body-sm"
             >
-              {draft.warnings.map((warning, idx) => (
-                <p key={idx}>{warning}</p>
-              ))}
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <span className="font-label text-label-md">
+                  확인 필요 요약 ({draft.warnings.length}건)
+                </span>
+                {draft.warnings.length > 3 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllWarnings((prev) => !prev)}
+                    className="font-label text-label-sm underline underline-offset-2 hover:opacity-80"
+                  >
+                    {showAllWarnings ? "요약 보기" : `전체 보기 (${draft.warnings.length}건)`}
+                  </button>
+                ) : null}
+              </div>
+              <ul className="list-disc pl-4 flex flex-col gap-1">
+                {(showAllWarnings ? draft.warnings : draft.warnings.slice(0, 3)).map(
+                  (warning, idx) => (
+                    <li key={idx}>{warning}</li>
+                  ),
+                )}
+              </ul>
             </div>
           ) : null}
 
@@ -681,8 +772,8 @@ export default function AiCriteriaPdfDialog() {
               PDF에서 추출된 세부 평가 항목이 없습니다.
             </p>
           ) : (
-            <div className="max-h-80 overflow-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest">
-              <table className="w-full border-collapse text-left">
+            <div className="max-h-96 overflow-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest">
+              <table className="w-full min-w-[980px] border-collapse text-left">
                 <thead className="bg-surface-container-low/70 border-b border-outline-variant/40 sticky top-0 z-10">
                   <tr>
                     {isAdmin ? (
@@ -732,7 +823,7 @@ export default function AiCriteriaPdfDialog() {
                             />
                           </td>
                         ) : null}
-                        <td className="px-gutter-sm py-gutter-xs min-w-[130px]">
+                        <td className="px-gutter-sm py-gutter-xs min-w-[155px]">
                           {isAdmin && areaOptions.length > 0 ? (
                             <select
                               aria-label={`${entry.name} 영역`}
@@ -771,7 +862,7 @@ export default function AiCriteriaPdfDialog() {
                             </span>
                           )}
                         </td>
-                        <td className="px-gutter-sm py-gutter-xs min-w-[160px]">
+                        <td className="px-gutter-sm py-gutter-xs min-w-[240px]">
                           {isAdmin ? (
                             <input
                               type="text"
@@ -788,7 +879,7 @@ export default function AiCriteriaPdfDialog() {
                             <span className="font-title text-title-sm">{entry.name}</span>
                           )}
                         </td>
-                        <td className="px-gutter-sm py-gutter-xs whitespace-nowrap">
+                        <td className="px-gutter-sm py-gutter-xs min-w-[96px] whitespace-nowrap">
                           {isAdmin ? (
                             <select
                               aria-label={`${entry.name} 대상 학년`}
@@ -808,7 +899,7 @@ export default function AiCriteriaPdfDialog() {
                             <span>{entry.targetGrade ? `${entry.targetGrade}학년` : "전체"}</span>
                           )}
                         </td>
-                        <td className="px-gutter-sm py-gutter-xs whitespace-nowrap">
+                        <td className="px-gutter-sm py-gutter-xs min-w-[132px] whitespace-nowrap">
                           {isAdmin ? (
                             <select
                               aria-label={`${entry.name} 배점 유형`}
