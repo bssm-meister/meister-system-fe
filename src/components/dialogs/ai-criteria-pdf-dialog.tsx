@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ProgressBar } from "@/components/ui/progress-bar";
 import {
   isDesignatedHourlyItem,
   mapCriteriaAreas,
@@ -20,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { FilePicker } from "@/components/ui/file-picker";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, aiApi, criteriaApi, useAcademicYear, useAuth } from "@/lib/api";
+import type { PdfCriteriaJobStatus } from "@/lib/api/endpoints/ai";
 import type {
   GeneratedCriteriaDraft,
   GeneratedCriteriaItemApply,
@@ -61,7 +63,7 @@ function toEditableItems(items: GeneratedCriteriaItemDraft[]): EditableDraftItem
     const parsedMax = Number(item.max_score);
     const safeMax = Number.isFinite(parsedMax) && parsedMax >= 0 ? parsedMax : 0;
     return {
-      key: `${idx}-${item.name}`,
+      key: `${idx}-${item.target_grade}-${item.name}`,
       selected: true,
       areaId: item.matched_area_id,
       areaName: item.area_name,
@@ -75,6 +77,49 @@ function toEditableItems(items: GeneratedCriteriaItemDraft[]): EditableDraftItem
   });
 }
 
+const ACTIVE_JOB_STORAGE_PREFIX = "ai_pdf_active_job:";
+
+function readStoredPdfJob(key: string): { jobId: string; grade: number } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { jobId?: unknown; grade?: unknown };
+    if (typeof parsed.jobId === "string" && parsed.jobId) {
+      return {
+        jobId: parsed.jobId,
+        grade: typeof parsed.grade === "number" ? parsed.grade : 0,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredPdfJob(key: string, value: { jobId: string; grade: number } | null) {
+  if (typeof window === "undefined") return;
+  try {
+    if (value) {
+      window.sessionStorage.setItem(key, JSON.stringify(value));
+    } else {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // 무시
+  }
+}
+
+type PdfUploadRow = {
+  id: string;
+  file: File | null;
+  grade: number;
+};
+
+function gradeLabel(grade: number): string {
+  return grade > 0 ? `${grade}학년` : "전체 학년";
+}
+
 export default function AiCriteriaPdfDialog() {
   const data = useDialogData<AiCriteriaPdfData>({});
   const { user } = useAuth();
@@ -82,13 +127,32 @@ export default function AiCriteriaPdfDialog() {
 
   const isAdmin = user?.role === "admin";
   const targetYear = data.year ?? contextYear;
+  const jobStorageKey = `${ACTIVE_JOB_STORAGE_PREFIX}${user?.uuid ?? user?.id ?? "anon"}:${targetYear}`;
 
-  const [file, setFile] = useState<File | null>(null);
-  const [grade, setGrade] = useState<number>(data.defaultGrade ?? 0);
+  const nextRowSeqRef = useRef(2);
+  const [rows, setRows] = useState<PdfUploadRow[]>(() => [
+    { id: "row-1", file: null, grade: data.defaultGrade ?? 0 },
+  ]);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [progress, setProgress] = useState<Pick<PdfCriteriaJobStatus, "stage" | "progress" | "message"> | null>(null);
   const [isApplying, setIsApplying] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const activeWsSetRef = useRef<Set<WebSocket>>(new Set());
+  const activeJobIdsRef = useRef<string[]>([]);
+  const unmountedRef = useRef(false);
+
+  useEffect(() => {
+    unmountedRef.current = false;
+    const wsSet = activeWsSetRef.current;
+    return () => {
+      unmountedRef.current = true;
+      for (const ws of wsSet) ws.close();
+      wsSet.clear();
+    };
+  }, []);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<GeneratedCriteriaDraft | null>(null);
+  const [showAllWarnings, setShowAllWarnings] = useState(false);
   const [items, setItems] = useState<EditableDraftItem[]>([]);
   const [fetchedAreas, setFetchedAreas] = useState<
     Array<Pick<CriteriaAreaModel, "area_id" | "name" | "max_score">>
@@ -101,10 +165,125 @@ export default function AiCriteriaPdfDialog() {
   }, [data.areas, fetchedAreas]);
 
   useEffect(() => {
+    const stored = readStoredPdfJob(jobStorageKey);
+    if (!stored) return;
+    let cancelled = false;
+
+    async function resumeJob(jobId: string, storedGrade: number) {
+      activeJobIdsRef.current = [jobId];
+      setIsGenerating(true);
+      setRows((prev) =>
+        prev.length > 0 ? [{ ...prev[0], grade: storedGrade }, ...prev.slice(1)] : prev,
+      );
+      setProgress({ stage: "QUEUED", progress: 10, message: "진행 중인 PDF 분석 상태를 불러오고 있습니다..." });
+      try {
+        const { ws_ticket } = await aiApi.issueCriteriaPdfWsTicket(jobId);
+        const generated = await new Promise<GeneratedCriteriaDraft>((resolve, reject) => {
+          if (typeof WebSocket === "undefined") {
+            reject(new Error("NO_WS"));
+            return;
+          }
+          let settled = false;
+          const ws = new WebSocket(aiApi.criteriaPdfWsUrl(jobId, ws_ticket));
+          activeWsSetRef.current.add(ws);
+
+          ws.onmessage = (msgEvent) => {
+            if (cancelled) return;
+            try {
+              const payload = JSON.parse(String(msgEvent.data)) as PdfCriteriaJobStatus;
+              setProgress({
+                stage: payload.stage,
+                progress: payload.progress,
+                message: payload.message,
+              });
+              if (payload.stage === "COMPLETED" && payload.result) {
+                settled = true;
+                ws.close();
+                resolve(payload.result);
+              } else if (payload.stage === "FAILED") {
+                settled = true;
+                ws.close();
+                reject(new Error(payload.error || payload.message || "AI 세부 기준 생성 호출에 실패했습니다."));
+              }
+            } catch {
+              // 무시
+            }
+          };
+
+          ws.onerror = () => {
+            if (settled || cancelled) return;
+            settled = true;
+            ws.close();
+            reject(new Error("WS_ERR"));
+          };
+
+          ws.onclose = () => {
+            activeWsSetRef.current.delete(ws);
+            if (!settled) {
+              settled = true;
+              reject(new Error(cancelled ? "__UNMOUNTED__" : "WS_CLOSED"));
+            }
+          };
+        }).catch(async (wsErr) => {
+          if (wsErr instanceof Error && wsErr.message === "__UNMOUNTED__") throw wsErr;
+          if (wsErr instanceof Error && wsErr.message !== "NO_WS" && wsErr.message !== "WS_ERR" && wsErr.message !== "WS_CLOSED") {
+            throw wsErr;
+          }
+          for (let i = 0; i < 300; i += 1) {
+            if (cancelled) throw new Error("__UNMOUNTED__");
+            const status = await aiApi.getCriteriaPdfJob(jobId);
+            if (cancelled) throw new Error("__UNMOUNTED__");
+            setProgress({ stage: status.stage, progress: status.progress, message: status.message });
+            if (status.stage === "COMPLETED" && status.result) return status.result;
+            if (status.stage === "CANCELLED") throw new Error("__CANCELLED__");
+            if (status.stage === "FAILED") {
+              throw new Error(status.error || status.message || "AI 세부 기준 생성 호출에 실패했습니다.");
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+          }
+          throw new Error("AI 분석 시간이 초과되었습니다. 다시 시도해 주세요.");
+        });
+
+        if (cancelled) return;
+        writeStoredPdfJob(jobStorageKey, null);
+        setDraft(generated);
+        setItems(toEditableItems(generated.items ?? []));
+      } catch (err) {
+        if (
+          cancelled ||
+          (err instanceof Error && (err.message === "__UNMOUNTED__" || err.message === "__CANCELLED__"))
+        ) {
+          writeStoredPdfJob(jobStorageKey, null);
+          return;
+        }
+        writeStoredPdfJob(jobStorageKey, null);
+        if (err instanceof ApiError && err.status !== 404) {
+          setError(err.message);
+        } else if (err instanceof Error && !(err instanceof ApiError)) {
+          setError(err.message);
+        }
+      } finally {
+        activeJobIdsRef.current = [];
+        if (!cancelled) {
+          setIsGenerating(false);
+          setProgress(null);
+        }
+      }
+    }
+
+    void resumeJob(stored.jobId, stored.grade);
+    return () => {
+      cancelled = true;
+    };
+  }, [jobStorageKey]);
+
+  const singleGradeFilter = rows.length === 1 && rows[0].grade > 0 ? rows[0].grade : undefined;
+
+  useEffect(() => {
     if (!isAdmin || !targetYear) return;
     let cancelled = false;
     criteriaApi
-      .getTree({ year: targetYear, ...(grade > 0 ? { grade } : {}) })
+      .getTree({ year: targetYear, ...(singleGradeFilter ? { grade: singleGradeFilter } : {}) })
       .then((tree) => {
         if (cancelled) return;
         const mapped = mapCriteriaAreas(tree.areas as Array<Record<string, unknown>>);
@@ -122,12 +301,12 @@ export default function AiCriteriaPdfDialog() {
     return () => {
       cancelled = true;
     };
-  }, [isAdmin, targetYear, grade]);
+  }, [isAdmin, targetYear, singleGradeFilter]);
 
-  function handleFileChange(nextFile: File | null) {
+  function handleRowFileChange(rowId: string, nextFile: File | null) {
     setError(null);
     if (!nextFile) {
-      setFile(null);
+      setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, file: null } : row)));
       return;
     }
     if (!nextFile.name.toLowerCase().endsWith(".pdf")) {
@@ -138,42 +317,245 @@ export default function AiCriteriaPdfDialog() {
       setError("PDF 파일 크기는 최대 10MB까지 지원합니다.");
       return;
     }
-    setFile(nextFile);
+    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, file: nextFile } : row)));
+  }
+
+  function handleRowGradeChange(rowId: string, nextGrade: number) {
+    setRows((prev) => prev.map((row) => (row.id === rowId ? { ...row, grade: nextGrade } : row)));
+  }
+
+  function handleAddRow() {
+    setError(null);
+    setRows((prev) => {
+      if (prev.length >= 4) return prev;
+      const usedGrades = new Set(prev.map((row) => row.grade));
+      const nextGrade = [1, 2, 3, 0].find((g) => !usedGrades.has(g)) ?? 0;
+      const id = `row-${nextRowSeqRef.current++}`;
+      return [...prev, { id, file: null, grade: nextGrade }];
+    });
+  }
+
+  function handleRemoveRow(rowId: string) {
+    setError(null);
+    setRows((prev) => (prev.length > 1 ? prev.filter((row) => row.id !== rowId) : prev));
   }
 
   async function handleGenerate(event: React.FormEvent) {
     event.preventDefault();
     if (isGenerating || isApplying) return;
-    if (!file) {
+    const targetRows = rows.filter((row): row is PdfUploadRow & { file: File } => row.file !== null);
+    if (targetRows.length === 0) {
       setError("운영계획 PDF 파일을 먼저 선택해 주세요.");
       return;
     }
-
-    const formData = new FormData();
-    formData.append("file", file);
-    if (targetYear > 0) {
-      formData.append("year", String(targetYear));
-    }
-    if (grade > 0) {
-      formData.append("grade", String(grade));
+    if (targetRows.length !== rows.length) {
+      setError("추가한 행의 PDF 파일을 모두 선택하거나 빈 행을 삭제해 주세요.");
+      return;
     }
 
     setIsGenerating(true);
+    setProgress({ stage: "QUEUED", progress: 5, message: "PDF 파일을 서버로 전송하고 있습니다..." });
     setError(null);
     setDraft(null);
     setItems([]);
+
+    const rowProgressMap = new Map<string, number>();
+    const updateAggregateProgress = (
+      rowId: string,
+      stage: PdfCriteriaJobStatus["stage"],
+      pct: number,
+      rowMessage: string,
+    ) => {
+      rowProgressMap.set(rowId, pct);
+      if (targetRows.length === 1) {
+        setProgress({ stage, progress: pct, message: rowMessage });
+        return;
+      }
+      const totalPct = targetRows.reduce((sum, r) => sum + (rowProgressMap.get(r.id) ?? 5), 0);
+      const avgPct = Math.round(totalPct / targetRows.length);
+      const doneCount = targetRows.filter((r) => (rowProgressMap.get(r.id) ?? 0) >= 100).length;
+      setProgress({
+        stage,
+        progress: avgPct,
+        message: `${targetRows.map((r) => gradeLabel(r.grade)).join("·")} PDF 분석 중 (${doneCount}/${targetRows.length} 완료)`,
+      });
+    };
+
+    const pollJob = async (
+      jobId: string,
+      rowId: string,
+    ): Promise<GeneratedCriteriaDraft> => {
+      for (let i = 0; i < 300; i += 1) {
+        if (unmountedRef.current) {
+          throw new Error("__UNMOUNTED__");
+        }
+        const status = await aiApi.getCriteriaPdfJob(jobId);
+        if (unmountedRef.current) {
+          throw new Error("__UNMOUNTED__");
+        }
+        updateAggregateProgress(rowId, status.stage, status.progress, status.message);
+        if (status.stage === "COMPLETED" && status.result) {
+          updateAggregateProgress(rowId, "COMPLETED", 100, status.message);
+          return status.result;
+        }
+        if (status.stage === "CANCELLED") {
+          throw new Error("__CANCELLED__");
+        }
+        if (status.stage === "FAILED") {
+          throw new Error(status.error || status.message || "AI 세부 기준 생성 호출에 실패했습니다.");
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+      }
+      throw new Error("AI 분석 시간이 초과되었습니다. 다시 시도해 주세요.");
+    };
+
+    const waitViaWs = async (
+      jobId: string,
+      initialTicket: string,
+      rowId: string,
+    ): Promise<GeneratedCriteriaDraft> => {
+      if (typeof WebSocket === "undefined") {
+        return pollJob(jobId, rowId);
+      }
+      let ticket = initialTicket;
+      for (let attempt = 0; attempt < 10; attempt += 1) {
+        if (unmountedRef.current) throw new Error("__UNMOUNTED__");
+        try {
+          return await new Promise<GeneratedCriteriaDraft>((resolve, reject) => {
+            let settled = false;
+            const ws = new WebSocket(aiApi.criteriaPdfWsUrl(jobId, ticket));
+            activeWsSetRef.current.add(ws);
+
+            ws.onmessage = (msgEvent) => {
+              if (unmountedRef.current) return;
+              try {
+                const payload = JSON.parse(String(msgEvent.data)) as PdfCriteriaJobStatus;
+                updateAggregateProgress(rowId, payload.stage, payload.progress, payload.message);
+                if (payload.stage === "COMPLETED" && payload.result) {
+                  settled = true;
+                  updateAggregateProgress(rowId, "COMPLETED", 100, payload.message);
+                  ws.close();
+                  resolve(payload.result);
+                } else if (payload.stage === "CANCELLED") {
+                  settled = true;
+                  ws.close();
+                  reject(new Error("__CANCELLED__"));
+                } else if (payload.stage === "FAILED") {
+                  settled = true;
+                  ws.close();
+                  reject(new Error(payload.error || payload.message || "AI 세부 기준 생성 호출에 실패했습니다."));
+                }
+              } catch {
+                // 무시
+              }
+            };
+
+            ws.onerror = () => {
+              if (settled || unmountedRef.current) return;
+              settled = true;
+              ws.close();
+              reject(new Error("__WS_RETRY__"));
+            };
+
+            ws.onclose = () => {
+              activeWsSetRef.current.delete(ws);
+              if (!settled) {
+                settled = true;
+                reject(new Error(unmountedRef.current ? "__UNMOUNTED__" : "__WS_RETRY__"));
+              }
+            };
+          });
+        } catch (err) {
+          if (err instanceof Error && err.message === "__WS_RETRY__") {
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+            const reissued = await aiApi.issueCriteriaPdfWsTicket(jobId);
+            ticket = reissued.ws_ticket;
+            continue;
+          }
+          throw err;
+        }
+      }
+      return pollJob(jobId, rowId);
+    };
+
     try {
-      const generated = await aiApi.generateCriteriaFromPdf(formData);
-      setDraft(generated);
-      setItems(toEditableItems(generated.items ?? []));
+      const results = await Promise.all(
+        targetRows.map(async (row) => {
+          const formData = new FormData();
+          formData.append("file", row.file);
+          if (targetYear > 0) {
+            formData.append("year", String(targetYear));
+          }
+          if (row.grade > 0) {
+            formData.append("grade", String(row.grade));
+          }
+          const { job_id, ws_ticket } = await aiApi.startCriteriaPdfJob(formData);
+          activeJobIdsRef.current.push(job_id);
+          if (targetRows.length === 1) {
+            writeStoredPdfJob(jobStorageKey, { jobId: job_id, grade: row.grade });
+          }
+          const generated = await waitViaWs(job_id, ws_ticket, row.id);
+          return { row, generated };
+        }),
+      );
+
+      writeStoredPdfJob(jobStorageKey, null);
+      const mergedDraft: GeneratedCriteriaDraft =
+        results.length === 1
+          ? results[0].generated
+          : {
+              ...results[0].generated,
+              extracted_pages: results.reduce(
+                (sum, r) => sum + (r.generated.extracted_pages ?? 0),
+                0,
+              ),
+              warnings: Array.from(
+                new Set(results.flatMap((r) => r.generated.warnings ?? [])),
+              ),
+              items: results.flatMap((r) => r.generated.items ?? []),
+            };
+      setDraft(mergedDraft);
+      setItems(toEditableItems(mergedDraft.items ?? []));
     } catch (err) {
+      if (err instanceof Error && err.message === "__UNMOUNTED__") {
+        return;
+      }
+      writeStoredPdfJob(jobStorageKey, null);
+      if (err instanceof Error && err.message === "__CANCELLED__") {
+        setError("AI 분석을 중단했습니다.");
+        return;
+      }
       setError(
-        err instanceof ApiError
+        err instanceof ApiError || err instanceof Error
           ? err.message
           : "운영계획 PDF에서 세부 기준 초안을 생성하지 못했습니다.",
       );
     } finally {
+      activeJobIdsRef.current = [];
+      if (!unmountedRef.current) {
+        setIsGenerating(false);
+        setProgress(null);
+      }
+    }
+  }
+
+  async function handleCancelGeneration() {
+    const jobIds = [...activeJobIdsRef.current];
+    if (!isGenerating || isCancelling) return;
+    setIsCancelling(true);
+    writeStoredPdfJob(jobStorageKey, null);
+    for (const ws of activeWsSetRef.current) ws.close();
+    activeWsSetRef.current.clear();
+    try {
+      await Promise.allSettled(jobIds.map((id) => aiApi.cancelCriteriaPdfJob(id)));
+    } catch {
+      // 이미 완료/만료된 작업이어도 UI 상태를 정리한다.
+    } finally {
+      activeJobIdsRef.current = [];
+      setIsCancelling(false);
       setIsGenerating(false);
+      setProgress(null);
+      setError("AI 분석을 중단했습니다.");
     }
   }
 
@@ -290,8 +672,9 @@ export default function AiCriteriaPdfDialog() {
     <DialogFrame
       labelledBy="ai-pdf-title"
       describedBy="ai-pdf-desc"
-      busy={isGenerating || isApplying}
-      className="max-w-[920px]"
+      busy={isApplying}
+      confirmDiscard={!isGenerating}
+      className="max-w-[1160px]"
     >
       <DialogHeader
         titleId="ai-pdf-title"
@@ -316,37 +699,79 @@ export default function AiCriteriaPdfDialog() {
         ) : null}
 
         <fieldset disabled={isGenerating || isApplying} className="contents">
-          <div className="grid grid-cols-1 md:grid-cols-[1fr_11rem] gap-gutter-sm items-end">
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="ai-pdf-file" className="font-label text-label-md text-on-surface">
-                운영계획 PDF 파일
-              </label>
-              <FilePicker
-                id="ai-pdf-file"
-                accept=".pdf,application/pdf"
-                file={file}
-                onChange={handleFileChange}
-                disabled={isGenerating || isApplying}
-                placeholder="운영계획 PDF를 선택하세요"
-                hint="PDF (.pdf) · 최대 10MB"
-              />
-            </div>
-
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="ai-pdf-grade" className="font-label text-label-md text-on-surface">
-                대상 학년
-              </label>
-              <select
-                id="ai-pdf-grade"
-                value={grade}
-                onChange={(event) => setGrade(Number(event.target.value))}
-                className="w-full min-h-12 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+          <div className="flex flex-col gap-gutter-sm">
+            {rows.map((row, index) => (
+              <div
+                key={row.id}
+                className="grid grid-cols-1 md:grid-cols-[1fr_11rem_auto] gap-gutter-sm items-end"
               >
-                <option value={0}>전체 학년</option>
-                <option value={1}>1학년</option>
-                <option value={2}>2학년</option>
-                <option value={3}>3학년</option>
-              </select>
+                <div className="flex flex-col gap-gutter-xs">
+                  <label
+                    htmlFor={`ai-pdf-file-${row.id}`}
+                    className="font-label text-label-md text-on-surface"
+                  >
+                    운영계획 PDF 파일{rows.length > 1 ? ` (${index + 1})` : ""}
+                  </label>
+                  <FilePicker
+                    id={`ai-pdf-file-${row.id}`}
+                    accept=".pdf,application/pdf"
+                    file={row.file}
+                    onChange={(nextFile) => handleRowFileChange(row.id, nextFile)}
+                    disabled={isGenerating || isApplying}
+                    placeholder="운영계획 PDF를 선택하세요"
+                    hint="PDF (.pdf) · 최대 10MB"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-gutter-xs">
+                  <label
+                    htmlFor={`ai-pdf-grade-${row.id}`}
+                    className="font-label text-label-md text-on-surface"
+                  >
+                    대상 학년
+                  </label>
+                  <select
+                    id={`ai-pdf-grade-${row.id}`}
+                    value={row.grade}
+                    onChange={(event) => handleRowGradeChange(row.id, Number(event.target.value))}
+                    className="w-full min-h-12 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                  >
+                    <option value={0}>전체 학년</option>
+                    <option value={1}>1학년</option>
+                    <option value={2}>2학년</option>
+                    <option value={3}>3학년</option>
+                  </select>
+                </div>
+
+                {rows.length > 1 ? (
+                  <Button
+                    type="button"
+                    variant="dangerText"
+                    size="compact"
+                    aria-label={`행 ${index + 1} 삭제`}
+                    onClick={() => handleRemoveRow(row.id)}
+                    className="min-h-12 px-gutter-sm"
+                  >
+                    <Icon name="delete" className="text-[18px]" />
+                  </Button>
+                ) : (
+                  <div className="hidden md:block" />
+                )}
+              </div>
+            ))}
+
+            <div className="flex justify-start">
+              <Button
+                type="button"
+                variant="secondary"
+                size="compact"
+                disabled={isGenerating || isApplying || rows.length >= 4}
+                onClick={handleAddRow}
+                className="gap-1"
+              >
+                <Icon name="add" className="text-[18px]" />
+                학년별 PDF 행 추가
+              </Button>
             </div>
           </div>
 
@@ -355,17 +780,48 @@ export default function AiCriteriaPdfDialog() {
               {targetYear > 0 ? `기준 학년도: ${targetYear}학년도` : "활성 학년도 기준"} · 배점유형은
               고정 배점과 구간·등급표 환산 중심으로 생성됩니다.
             </span>
-            <Button
-              type="submit"
-              variant={draft ? "secondary" : "primary"}
-              size="compact"
-              disabled={!file || isGenerating || isApplying}
-              className="gap-gutter-xs shrink-0"
-            >
-              <Icon name="auto_awesome" className="text-[18px]" />
-              {isGenerating ? "PDF 분석 중..." : draft ? "초안 다시 생성" : "AI 세부 내용 생성"}
-            </Button>
+            <div className="flex items-center gap-gutter-xs shrink-0">
+              {isGenerating ? (
+                <Button
+                  type="button"
+                  variant="dangerText"
+                  size="compact"
+                  disabled={isCancelling}
+                  onClick={() => void handleCancelGeneration()}
+                  className="gap-1"
+                >
+                  <Icon name="stop_circle" className="text-[18px]" />
+                  {isCancelling ? "중단 중..." : "분석 중단"}
+                </Button>
+              ) : null}
+              <Button
+                type="submit"
+                variant={draft ? "secondary" : "primary"}
+                size="compact"
+                disabled={rows.some((row) => !row.file) || isGenerating || isApplying}
+                className="gap-gutter-xs shrink-0"
+              >
+                <Icon name="auto_awesome" className="text-[18px]" />
+                {isGenerating ? "PDF 분석 중..." : draft ? "초안 다시 생성" : "AI 세부 내용 생성"}
+              </Button>
+            </div>
           </div>
+          {isGenerating && progress ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-md bg-surface-container-low px-gutter-md py-gutter-sm flex flex-col gap-gutter-xs"
+            >
+              <div className="flex items-center justify-between gap-gutter-sm font-label text-label-md text-on-surface">
+                <span>{progress.message}</span>
+                <span className="tabular-nums text-primary">{progress.progress}%</span>
+              </div>
+              <ProgressBar value={progress.progress} size="md" />
+              <p className="font-body text-body-sm text-on-surface-variant">
+                창을 닫고 다른 화면으로 이동해도 분석은 계속 진행되며, 완료 시 알림으로 안내됩니다.
+              </p>
+            </div>
+          ) : null}
         </fieldset>
       </form>
 
@@ -398,11 +854,29 @@ export default function AiCriteriaPdfDialog() {
           {draft.warnings.length > 0 ? (
             <div
               role="note"
-              className="rounded-md bg-warning-container/80 text-on-warning-container px-gutter-md py-gutter-sm flex flex-col gap-1 font-body text-body-sm"
+              className="rounded-md bg-warning-container/80 text-on-warning-container px-gutter-md py-gutter-sm flex flex-col gap-1.5 font-body text-body-sm"
             >
-              {draft.warnings.map((warning, idx) => (
-                <p key={idx}>{warning}</p>
-              ))}
+              <div className="flex items-center justify-between gap-gutter-sm">
+                <span className="font-label text-label-md">
+                  확인 필요 요약 ({draft.warnings.length}건)
+                </span>
+                {draft.warnings.length > 3 ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllWarnings((prev) => !prev)}
+                    className="font-label text-label-sm underline underline-offset-2 hover:opacity-80"
+                  >
+                    {showAllWarnings ? "요약 보기" : `전체 보기 (${draft.warnings.length}건)`}
+                  </button>
+                ) : null}
+              </div>
+              <ul className="list-disc pl-4 flex flex-col gap-1">
+                {(showAllWarnings ? draft.warnings : draft.warnings.slice(0, 3)).map(
+                  (warning, idx) => (
+                    <li key={idx}>{warning}</li>
+                  ),
+                )}
+              </ul>
             </div>
           ) : null}
 
@@ -429,8 +903,8 @@ export default function AiCriteriaPdfDialog() {
               PDF에서 추출된 세부 평가 항목이 없습니다.
             </p>
           ) : (
-            <div className="max-h-80 overflow-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest">
-              <table className="w-full border-collapse text-left">
+            <div className="max-h-96 overflow-auto rounded-md border border-outline-variant/50 bg-surface-container-lowest">
+              <table className="w-full min-w-[980px] border-collapse text-left">
                 <thead className="bg-surface-container-low/70 border-b border-outline-variant/40 sticky top-0 z-10">
                   <tr>
                     {isAdmin ? (
@@ -480,7 +954,7 @@ export default function AiCriteriaPdfDialog() {
                             />
                           </td>
                         ) : null}
-                        <td className="px-gutter-sm py-gutter-xs min-w-[130px]">
+                        <td className="px-gutter-sm py-gutter-xs min-w-[155px]">
                           {isAdmin && areaOptions.length > 0 ? (
                             <select
                               aria-label={`${entry.name} 영역`}
@@ -519,7 +993,7 @@ export default function AiCriteriaPdfDialog() {
                             </span>
                           )}
                         </td>
-                        <td className="px-gutter-sm py-gutter-xs min-w-[160px]">
+                        <td className="px-gutter-sm py-gutter-xs min-w-[240px]">
                           {isAdmin ? (
                             <input
                               type="text"
@@ -536,7 +1010,7 @@ export default function AiCriteriaPdfDialog() {
                             <span className="font-title text-title-sm">{entry.name}</span>
                           )}
                         </td>
-                        <td className="px-gutter-sm py-gutter-xs whitespace-nowrap">
+                        <td className="px-gutter-sm py-gutter-xs min-w-[96px] whitespace-nowrap">
                           {isAdmin ? (
                             <select
                               aria-label={`${entry.name} 대상 학년`}
@@ -556,7 +1030,7 @@ export default function AiCriteriaPdfDialog() {
                             <span>{entry.targetGrade ? `${entry.targetGrade}학년` : "전체"}</span>
                           )}
                         </td>
-                        <td className="px-gutter-sm py-gutter-xs whitespace-nowrap">
+                        <td className="px-gutter-sm py-gutter-xs min-w-[132px] whitespace-nowrap">
                           {isAdmin ? (
                             <select
                               aria-label={`${entry.name} 배점 유형`}

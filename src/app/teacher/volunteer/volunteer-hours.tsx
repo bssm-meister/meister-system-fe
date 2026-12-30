@@ -101,11 +101,13 @@ export function VolunteerHours() {
       ]
     : [{ label: "학생별 누적" }, { label: "승인 내역" }];
   const activeTab = !showPendingTab && tab === 2 ? 0 : tab;
-  const rows = (summary.data?.items ?? []).filter(
-    (row) =>
-      classFilter.matches(directory.byId?.get(row.student_id)) &&
-      (!unmetOnly || !row.is_satisfied),
-  );
+  const rows = (summary.data?.items ?? [])
+    .filter(
+      (row) =>
+        classFilter.matches(directory.byId?.get(row.student_id)) &&
+        (!unmetOnly || !row.is_satisfied),
+    )
+    .sort((a, b) => a.student_number - b.student_number || a.student_id - b.student_id);
   const isLoading = summary.isLoading || directory.isLoading;
   const emptyText = isLoading
     ? "봉사시간을 불러오는 중..."

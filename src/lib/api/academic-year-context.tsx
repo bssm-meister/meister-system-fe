@@ -8,21 +8,22 @@ import {
   useMemo,
   useState,
 } from "react";
-import {
-  clearSelectedYear,
-  pickCurrentYear,
-  readSelectedYear,
-  schoolYearOf,
-  writeSelectedYear,
-} from "@/lib/academic-year";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 import { onSessionEnd } from "@/lib/session-cleanup";
+import {
+  clearStoredYears,
+  fallbackSchoolYear,
+  pickCurrentYear,
+  readStoredYear,
+  resolveAcademicYearSelection,
+  writeStoredYear,
+} from "./academic-year-selection";
 import { useAuth } from "./auth-store";
 import { criteriaApi } from "./endpoints/criteria";
 import type { YearView } from "./types";
 
-// 로그아웃하면 다음 사람이 앞사람이 보던 학년도로 시작하지 않게 한다.
-onSessionEnd(clearSelectedYear);
+// 로그아웃하면 다음에 로그인할 때 지난번에 보던 학년도가 아니라 올해로 시작한다.
+onSessionEnd(clearStoredYears);
 
 export type AcademicYearContextValue = {
   year: number;
@@ -56,6 +57,7 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
   const [readyFor, setReadyFor] = useState<string | null>(null);
 
   const userId = user && !user.must_change_password ? (user.uuid ?? user.id) : null;
+  const userRole = user?.role ?? null;
   const canFetch = userId !== null;
 
   // 사용자가 바뀌면 앞사람의 학년도로 요청이 나가지 않게 처음 상태로 되돌린다.
@@ -68,7 +70,7 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
   const setYear = useCallback(
     (nextYear: number) => {
       setYearState(nextYear);
-      if (userId !== null) writeSelectedYear(userId, nextYear);
+      if (userId) writeStoredYear(userId, nextYear);
     },
     [userId],
   );
@@ -77,7 +79,7 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
     if (userId === null) return;
     const isCurrent = begin();
     setIsLoading(true);
-    const stored = readSelectedYear(userId);
+    const stored = readStoredYear(userId);
     try {
       const items = await criteriaApi.listYears().catch(async () => {
         // 학년도 목록을 볼 수 없는 계정은 코드북의 연도만 쓴다. 어느 해가 운영 중인지는 알 수 없다.
@@ -94,23 +96,19 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
 
       if (!isCurrent()) return;
 
-      const sorted = [...items].sort((a, b) => b.year - a.year);
-      setYearItems(sorted);
-      setYearState(
-        stored && sorted.some((item) => item.year === stored)
-          ? stored
-          : pickCurrentYear(sorted, schoolYearOf(new Date())),
-      );
+      const { visibleItems, selectedYear } = resolveAcademicYearSelection(items, stored, userRole);
+      setYearItems(visibleItems);
+      setYearState(selectedYear);
     } catch {
       if (!isCurrent()) return;
-      setYearState((prev) => prev || stored || schoolYearOf(new Date()));
+      setYearState((prev) => prev || stored || fallbackSchoolYear());
     } finally {
       if (isCurrent()) {
         setIsLoading(false);
         setReadyFor(userId);
       }
     }
-  }, [begin, userId]);
+  }, [begin, userId, userRole]);
 
   useEffect(() => {
     if (userId === null) return;
@@ -130,10 +128,7 @@ export function AcademicYearProvider({ children }: { children: React.ReactNode }
   }, [effectiveYearItems, year]);
 
   const currentYear = useMemo(
-    () =>
-      effectiveYearItems.length > 0
-        ? pickCurrentYear(effectiveYearItems, schoolYearOf(new Date()))
-        : null,
+    () => (effectiveYearItems.length > 0 ? pickCurrentYear(effectiveYearItems) : null),
     [effectiveYearItems],
   );
 

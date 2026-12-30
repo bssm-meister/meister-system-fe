@@ -1,4 +1,4 @@
-import { apiPost } from "../client";
+import { API_BASE_URL, apiGet, apiPost } from "../client";
 
 export type AnalysisMeta = {
   analysis_source: string;
@@ -148,6 +148,44 @@ export const aiApi = {
   generateCriteriaFromPdf: (formData: FormData) =>
     apiPost<GeneratedCriteriaDraft>("/ai/criteria/generate-from-pdf", formData),
 
+  startCriteriaPdfJob: (formData: FormData) =>
+    apiPost<PdfCriteriaJobStart>("/ai/criteria/generate-from-pdf/jobs", formData),
+
+  getCriteriaPdfJob: (jobId: string) =>
+    apiGet<PdfCriteriaJobStatus>(`/ai/criteria/jobs/${encodeURIComponent(jobId)}`),
+
+  issueCriteriaPdfWsTicket: (jobId: string) =>
+    apiPost<{ job_id: string; ws_ticket: string }>(
+      `/ai/criteria/jobs/${encodeURIComponent(jobId)}/ws-ticket`,
+    ),
+
+  cancelCriteriaPdfJob: (jobId: string) =>
+    apiPost<PdfCriteriaJobStatus>(
+      `/ai/criteria/jobs/${encodeURIComponent(jobId)}/cancel`,
+    ),
+
+  criteriaPdfWsUrl: (jobId: string, ticket: string) => {
+    const base = API_BASE_URL.startsWith("http")
+      ? API_BASE_URL.replace(/^http/, "ws")
+      : `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}${API_BASE_URL}`;
+    return `${base}/ai/criteria/ws/${encodeURIComponent(jobId)}?ticket=${encodeURIComponent(ticket)}`;
+  },
+
   applyGeneratedCriteria: (body: ApplyGeneratedCriteriaRequest) =>
     apiPost<ApplyGeneratedCriteriaResult>("/ai/criteria/apply", body),
+};
+
+export type PdfCriteriaJobStart = {
+  job_id: string;
+  ws_ticket: string;
+  status: string;
+};
+
+export type PdfCriteriaJobStatus = {
+  job_id: string;
+  stage: "QUEUED" | "EXTRACTING" | "MATCHING_AREAS" | "CALLING_AI" | "FINALIZING" | "COMPLETED" | "FAILED" | "CANCELLED";
+  progress: number;
+  message: string;
+  result?: GeneratedCriteriaDraft;
+  error?: string;
 };
