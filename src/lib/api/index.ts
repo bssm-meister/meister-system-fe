@@ -52,7 +52,11 @@ export { submissionsApi } from "./endpoints/submissions";
 export { studentApi } from "./endpoints/student";
 export { teacherApi } from "./endpoints/teacher";
 export { pointsApi } from "./endpoints/points";
-export { volunteerApi } from "./endpoints/volunteer";
+export {
+  type CohortScoringPolicy,
+  defaultCohortScoringPolicy,
+  volunteerApi,
+} from "./endpoints/volunteer";
 export { adminApi } from "./endpoints/admin";
 export { aiApi } from "./endpoints/ai";
 export { tasksApi } from "./endpoints/tasks";

@@ -153,6 +153,63 @@ export type VolunteerImportResult = {
   applied_count: number;
 };
 
+export type CohortScoringPolicy = {
+  attendance_base_score: number;
+  attendance_absence_penalty: number;
+  attendance_minor_penalty: number;
+  volunteer_mode: "COMBINED" | "SPLIT";
+  volunteer_combined_max_hours: number;
+  volunteer_combined_rate_per_hour: number;
+  volunteer_inschool_max_hours: number;
+  volunteer_inschool_rate_per_hour: number;
+  volunteer_outschool_max_hours: number;
+  volunteer_outschool_rate_per_hour: number;
+  blood_donation_mode: "COMBINED" | "SEPARATE";
+  blood_donation_points_per_visit: number;
+  blood_donation_max_count: number;
+  green_mileage_max_score: number;
+  green_mileage_full_merit_points?: number | null;
+};
+
+export function defaultCohortScoringPolicy(admissionYear: number): CohortScoringPolicy {
+  if (admissionYear <= 2025) {
+    return {
+      attendance_base_score: 5,
+      attendance_absence_penalty: 1,
+      attendance_minor_penalty: 0.2,
+      volunteer_mode: "SPLIT",
+      volunteer_combined_max_hours: 80,
+      volunteer_combined_rate_per_hour: 0.3,
+      volunteer_inschool_max_hours: 50,
+      volunteer_inschool_rate_per_hour: 0.2,
+      volunteer_outschool_max_hours: 35,
+      volunteer_outschool_rate_per_hour: 0.2,
+      blood_donation_mode: "SEPARATE",
+      blood_donation_points_per_visit: 1,
+      blood_donation_max_count: 3,
+      green_mileage_max_score: 5,
+      green_mileage_full_merit_points: null,
+    };
+  }
+  return {
+    attendance_base_score: 10,
+    attendance_absence_penalty: 1,
+    attendance_minor_penalty: 0.2,
+    volunteer_mode: "COMBINED",
+    volunteer_combined_max_hours: 80,
+    volunteer_combined_rate_per_hour: 0.3,
+    volunteer_inschool_max_hours: 50,
+    volunteer_inschool_rate_per_hour: 0.2,
+    volunteer_outschool_max_hours: 35,
+    volunteer_outschool_rate_per_hour: 0.2,
+    blood_donation_mode: "COMBINED",
+    blood_donation_points_per_visit: 1,
+    blood_donation_max_count: 3,
+    green_mileage_max_score: 10,
+    green_mileage_full_merit_points: null,
+  };
+}
+
 export type VolunteerCriteriaInput = {
   year: number;
   total_target_hours?: number;
@@ -168,6 +225,7 @@ export type VolunteerCriteriaInput = {
   attendance_minor_penalty?: number;
   volunteer_cert_max_hours?: number;
   volunteer_rate_per_hour?: number;
+  cohort_scoring_policies?: Record<string, CohortScoringPolicy>;
 };
 
 export type VolunteerCriteriaView = {
@@ -185,6 +243,7 @@ export type VolunteerCriteriaView = {
   attendance_minor_penalty?: number;
   volunteer_cert_max_hours?: number;
   volunteer_rate_per_hour?: number;
+  cohort_scoring_policies?: Record<string, CohortScoringPolicy>;
 };
 
 export function goalForGrade(

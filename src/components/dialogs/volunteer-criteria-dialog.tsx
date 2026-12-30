@@ -1,17 +1,170 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ApiError, useAcademicYear, volunteerApi } from "@/lib/api";
+import {
+  ApiError,
+  type CohortScoringPolicy,
+  defaultCohortScoringPolicy,
+  useAcademicYear,
+  volunteerApi,
+} from "@/lib/api";
 import { notifyDataChanged } from "@/lib/data-events";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 
 export type VolunteerCriteriaDialogData = {
   onSaved?: () => void;
 };
+
+type CohortDraft = {
+  attendance_base_score: string;
+  attendance_absence_penalty: string;
+  attendance_minor_penalty: string;
+  volunteer_mode: "COMBINED" | "SPLIT";
+  volunteer_combined_max_hours: string;
+  volunteer_combined_rate_per_hour: string;
+  volunteer_inschool_max_hours: string;
+  volunteer_inschool_rate_per_hour: string;
+  volunteer_outschool_max_hours: string;
+  volunteer_outschool_rate_per_hour: string;
+  blood_donation_mode: "COMBINED" | "SEPARATE";
+  blood_donation_points_per_visit: string;
+  blood_donation_max_count: string;
+  green_mileage_max_score: string;
+  green_mileage_full_merit_points: string;
+};
+
+function toDraft(policy: CohortScoringPolicy): CohortDraft {
+  return {
+    attendance_base_score: String(policy.attendance_base_score),
+    attendance_absence_penalty: String(policy.attendance_absence_penalty),
+    attendance_minor_penalty: String(policy.attendance_minor_penalty),
+    volunteer_mode: policy.volunteer_mode,
+    volunteer_combined_max_hours: String(policy.volunteer_combined_max_hours),
+    volunteer_combined_rate_per_hour: String(policy.volunteer_combined_rate_per_hour),
+    volunteer_inschool_max_hours: String(policy.volunteer_inschool_max_hours),
+    volunteer_inschool_rate_per_hour: String(policy.volunteer_inschool_rate_per_hour),
+    volunteer_outschool_max_hours: String(policy.volunteer_outschool_max_hours),
+    volunteer_outschool_rate_per_hour: String(policy.volunteer_outschool_rate_per_hour),
+    blood_donation_mode: policy.blood_donation_mode,
+    blood_donation_points_per_visit: String(policy.blood_donation_points_per_visit),
+    blood_donation_max_count: String(policy.blood_donation_max_count),
+    green_mileage_max_score: String(policy.green_mileage_max_score),
+    green_mileage_full_merit_points:
+      policy.green_mileage_full_merit_points != null
+        ? String(policy.green_mileage_full_merit_points)
+        : "",
+  };
+}
+
+function parseBoundedNumber(
+  raw: string,
+  min: number,
+  max: number,
+  { integer = false }: { integer?: boolean } = {},
+): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < min || n > max) return null;
+  if (integer && !Number.isInteger(n)) return null;
+  return n;
+}
+
+function fromDraft(draft: CohortDraft): CohortScoringPolicy | null {
+  const attendance_base_score = parseBoundedNumber(draft.attendance_base_score, 0, 100);
+  const attendance_absence_penalty = parseBoundedNumber(draft.attendance_absence_penalty, 0, 100);
+  const attendance_minor_penalty = parseBoundedNumber(draft.attendance_minor_penalty, 0, 100);
+  const volunteer_combined_max_hours = parseBoundedNumber(
+    draft.volunteer_combined_max_hours,
+    0,
+    999.5,
+  );
+  const volunteer_combined_rate_per_hour = parseBoundedNumber(
+    draft.volunteer_combined_rate_per_hour,
+    0,
+    10,
+  );
+  const volunteer_inschool_max_hours = parseBoundedNumber(
+    draft.volunteer_inschool_max_hours,
+    0,
+    999.5,
+  );
+  const volunteer_inschool_rate_per_hour = parseBoundedNumber(
+    draft.volunteer_inschool_rate_per_hour,
+    0,
+    10,
+  );
+  const volunteer_outschool_max_hours = parseBoundedNumber(
+    draft.volunteer_outschool_max_hours,
+    0,
+    999.5,
+  );
+  const volunteer_outschool_rate_per_hour = parseBoundedNumber(
+    draft.volunteer_outschool_rate_per_hour,
+    0,
+    10,
+  );
+  const blood_donation_points_per_visit = parseBoundedNumber(
+    draft.blood_donation_points_per_visit,
+    0,
+    20,
+  );
+  const blood_donation_max_count = parseBoundedNumber(draft.blood_donation_max_count, 0, 20, {
+    integer: true,
+  });
+  const green_mileage_max_score = parseBoundedNumber(draft.green_mileage_max_score, 0, 100);
+
+  if (
+    attendance_base_score === null ||
+    attendance_absence_penalty === null ||
+    attendance_minor_penalty === null ||
+    volunteer_combined_max_hours === null ||
+    volunteer_combined_rate_per_hour === null ||
+    volunteer_inschool_max_hours === null ||
+    volunteer_inschool_rate_per_hour === null ||
+    volunteer_outschool_max_hours === null ||
+    volunteer_outschool_rate_per_hour === null ||
+    blood_donation_points_per_visit === null ||
+    blood_donation_max_count === null ||
+    green_mileage_max_score === null
+  ) {
+    return null;
+  }
+
+  const fullMeritRaw = draft.green_mileage_full_merit_points.trim();
+  const fullMerit = fullMeritRaw === "" ? null : parseBoundedNumber(fullMeritRaw, 0, 100);
+  if (fullMeritRaw !== "" && fullMerit === null) {
+    return null;
+  }
+
+  return {
+    attendance_base_score,
+    attendance_absence_penalty,
+    attendance_minor_penalty,
+    volunteer_mode: draft.volunteer_mode,
+    volunteer_combined_max_hours,
+    volunteer_combined_rate_per_hour,
+    volunteer_inschool_max_hours,
+    volunteer_inschool_rate_per_hour,
+    volunteer_outschool_max_hours,
+    volunteer_outschool_rate_per_hour,
+    blood_donation_mode: draft.blood_donation_mode,
+    blood_donation_points_per_visit,
+    blood_donation_max_count,
+    green_mileage_max_score,
+    green_mileage_full_merit_points: fullMerit,
+  };
+}
+
+function cohortLabel(admissionYear: number, academicYear: number): string {
+  const grade = academicYear - admissionYear + 1;
+  if (grade >= 1 && grade <= 3) return `${admissionYear}년 입학 (${grade}학년)`;
+  return `${admissionYear}년 입학`;
+}
 
 export default function VolunteerCriteriaDialog() {
   const { close } = useDialog();
@@ -26,11 +179,8 @@ export default function VolunteerCriteriaDialog() {
   const [weekdayReasonMax, setWeekdayReasonMax] = useState("");
   const [holidayMax, setHolidayMax] = useState("");
   const [assistantMax, setAssistantMax] = useState("");
-  const [attBase, setAttBase] = useState("10");
-  const [attAbsencePen, setAttAbsencePen] = useState("1");
-  const [attMinorPen, setAttMinorPen] = useState("0.2");
-  const [volCertMax, setVolCertMax] = useState("80");
-  const [volRate, setVolRate] = useState("0.3");
+  const [cohorts, setCohorts] = useState<Record<string, CohortDraft>>({});
+  const [selectedCohort, setSelectedCohort] = useState<string>(() => String(year));
   /** 저장된 기준을 받은 뒤에만 고칠 수 있다. 받지 못한 채 저장하면 기준을 덮어쓰게 된다. */
   const [loadState, setLoadState] = useState<"loading" | "ready" | "failed">("loading");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,11 +198,17 @@ export default function VolunteerCriteriaDialog() {
       setWeekdayReasonMax(String(view.weekday_max_special_cap_hours));
       setHolidayMax(String(view.holiday_daily_cap_hours));
       setAssistantMax(String(view.assistant_semester_cap_hours));
-      setAttBase(String(view.attendance_base_score ?? 10));
-      setAttAbsencePen(String(view.attendance_absence_penalty ?? 1));
-      setAttMinorPen(String(view.attendance_minor_penalty ?? 0.2));
-      setVolCertMax(String(view.volunteer_cert_max_hours ?? 80));
-      setVolRate(String(view.volunteer_rate_per_hour ?? 0.3));
+
+      const keys = new Set([String(year), String(year - 1), String(year - 2)]);
+      const saved = view.cohort_scoring_policies ?? {};
+      for (const k of Object.keys(saved)) keys.add(k);
+
+      const nextCohorts: Record<string, CohortDraft> = {};
+      for (const k of Array.from(keys).sort((a, b) => Number(b) - Number(a))) {
+        nextCohorts[k] = toDraft(saved[k] ?? defaultCohortScoringPolicy(Number(k)));
+      }
+      setCohorts(nextCohorts);
+      setSelectedCohort((prev) => (nextCohorts[prev] ? prev : String(year)));
       setLoadState("ready");
     } catch (err) {
       if (!isCurrent()) return;
@@ -64,6 +220,50 @@ export default function VolunteerCriteriaDialog() {
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+
+  const cohortKeys = useMemo(
+    () => Object.keys(cohorts).sort((a, b) => Number(b) - Number(a)),
+    [cohorts],
+  );
+  const activeDraft = cohorts[selectedCohort];
+
+  function updateActive<K extends keyof CohortDraft>(field: K, value: CohortDraft[K]) {
+    setCohorts((prev) => {
+      const current = prev[selectedCohort];
+      if (!current) return prev;
+      return {
+        ...prev,
+        [selectedCohort]: { ...current, [field]: value },
+      };
+    });
+  }
+
+  const scorePreview = useMemo(() => {
+    if (!activeDraft) return null;
+    const att = Number(activeDraft.attendance_base_score) || 0;
+    const green = Number(activeDraft.green_mileage_max_score) || 0;
+    const vol =
+      activeDraft.volunteer_mode === "SPLIT"
+        ? (Number(activeDraft.volunteer_inschool_max_hours) || 0) *
+            (Number(activeDraft.volunteer_inschool_rate_per_hour) || 0) +
+          (Number(activeDraft.volunteer_outschool_max_hours) || 0) *
+            (Number(activeDraft.volunteer_outschool_rate_per_hour) || 0)
+        : (Number(activeDraft.volunteer_combined_max_hours) || 0) *
+          (Number(activeDraft.volunteer_combined_rate_per_hour) || 0);
+    const blood =
+      activeDraft.blood_donation_mode === "SEPARATE"
+        ? (Number(activeDraft.blood_donation_points_per_visit) || 0) *
+          (Number(activeDraft.blood_donation_max_count) || 0)
+        : 0;
+    const round1 = (n: number) => Math.round(n * 100) / 100;
+    return {
+      att: round1(att),
+      vol: round1(vol),
+      blood: round1(blood),
+      green: round1(green),
+      total: round1(att + vol + blood + green),
+    };
+  }, [activeDraft]);
 
   function retry() {
     setError(null);
@@ -107,6 +307,18 @@ export default function VolunteerCriteriaDialog() {
       return;
     }
 
+    const parsedCohorts: Record<string, CohortScoringPolicy> = {};
+    for (const key of cohortKeys) {
+      const parsed = fromDraft(cohorts[key]);
+      if (!parsed) {
+        setError(`${key}년 입학 배점 설정에 올바른 0 이상의 숫자를 입력해 주세요.`);
+        setSelectedCohort(key);
+        return;
+      }
+      parsedCohorts[key] = parsed;
+    }
+
+    const currentYearPolicy = parsedCohorts[String(year)];
     setIsSubmitting(true);
     try {
       await volunteerApi.updateCriteria({
@@ -119,11 +331,12 @@ export default function VolunteerCriteriaDialog() {
         weekday_reason_max_hours: wr,
         holiday_max_hours: h,
         semester_assistant_max_hours: a,
-        attendance_base_score: Number(attBase),
-        attendance_absence_penalty: Number(attAbsencePen),
-        attendance_minor_penalty: Number(attMinorPen),
-        volunteer_cert_max_hours: Number(volCertMax),
-        volunteer_rate_per_hour: Number(volRate),
+        attendance_base_score: currentYearPolicy?.attendance_base_score,
+        attendance_absence_penalty: currentYearPolicy?.attendance_absence_penalty,
+        attendance_minor_penalty: currentYearPolicy?.attendance_minor_penalty,
+        volunteer_cert_max_hours: currentYearPolicy?.volunteer_combined_max_hours,
+        volunteer_rate_per_hour: currentYearPolicy?.volunteer_combined_rate_per_hour,
+        cohort_scoring_policies: parsedCohorts,
       });
       notifyDataChanged("volunteer");
       data.onSaved?.();
@@ -144,13 +357,13 @@ export default function VolunteerCriteriaDialog() {
       labelledBy="vol-criteria-title"
       describedBy="vol-criteria-desc"
       busy={isSubmitting}
-      className="max-w-[600px]"
+      className="max-w-[680px]"
     >
       <DialogHeader
         titleId="vol-criteria-title"
-        title="봉사시간 기준"
+        title="봉사시간 · 입학년도별 배점 기준"
         descriptionId="vol-criteria-desc"
-        description={`${year}학년도 졸업 목표 시간과 하루·학기 인정 상한을 정합니다`}
+        description={`${year}학년도 졸업 목표 시간, 인정 상한, 입학년도별 인성/직업의식 배점 규칙을 설정합니다`}
       />
       <form
         aria-busy={isSubmitting}
@@ -286,96 +499,330 @@ export default function VolunteerCriteriaDialog() {
                 </div>
               </div>
             </fieldset>
-            <fieldset className="flex flex-col gap-gutter-xs">
-              <legend className="font-label text-label-md text-on-surface mb-1">
-                출결 · 봉사 기본 배점 설정
-              </legend>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-sm">
-                <div className="flex flex-col gap-gutter-xs">
-                  <label htmlFor="att-base" className="font-label text-label-sm text-on-surface-variant">
-                    출결 기본 점수
-                  </label>
-                  <input
-                    id="att-base"
-                    type="number"
-                    step="0.5"
-                    min="0"
-                    max="100"
-                    value={attBase}
-                    onChange={(event) => setAttBase(event.target.value)}
-                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
+
+            {activeDraft ? (
+              <fieldset className="flex flex-col gap-gutter-sm rounded-lg border border-outline-variant/50 bg-surface-container-low/40 p-gutter-md">
+                <legend className="px-1 font-label text-label-md text-on-surface">
+                  입학년도별 인성/직업의식 배점 기준
+                </legend>
+                <div className="flex flex-wrap gap-gutter-xs" role="tablist" aria-label="입학년도 선택">
+                  {cohortKeys.map((key) => {
+                    const isSelected = key === selectedCohort;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => setSelectedCohort(key)}
+                        className={`px-gutter-md py-gutter-xs rounded-full font-label text-label-sm transition-colors cursor-pointer ${
+                          isSelected
+                            ? "bg-primary text-on-primary"
+                            : "bg-surface-container-lowest text-on-surface-variant border border-outline-variant/60 hover:bg-surface-container"
+                        }`}
+                      >
+                        {cohortLabel(Number(key), year)}
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="flex flex-col gap-gutter-xs">
-                  <label htmlFor="att-abs" className="font-label text-label-sm text-on-surface-variant">
-                    미인정 결석 감점
-                  </label>
-                  <input
-                    id="att-abs"
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    value={attAbsencePen}
-                    onChange={(event) => setAttAbsencePen(event.target.value)}
-                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
+
+                <div className="grid grid-cols-3 gap-gutter-sm pt-1">
+                  <div className="flex flex-col gap-gutter-xs">
+                    <label htmlFor="att-base" className="font-label text-label-sm text-on-surface-variant">
+                      출결 기본 점수
+                    </label>
+                    <input
+                      id="att-base"
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="100"
+                      value={activeDraft.attendance_base_score}
+                      onChange={(event) => updateActive("attendance_base_score", event.target.value)}
+                      className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-gutter-xs">
+                    <label htmlFor="att-abs" className="font-label text-label-sm text-on-surface-variant">
+                      미인정 결석 감점
+                    </label>
+                    <input
+                      id="att-abs"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      value={activeDraft.attendance_absence_penalty}
+                      onChange={(event) => updateActive("attendance_absence_penalty", event.target.value)}
+                      className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-gutter-xs">
+                    <label htmlFor="att-min" className="font-label text-label-sm text-on-surface-variant">
+                      지각·조퇴·결과 감점
+                    </label>
+                    <input
+                      id="att-min"
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      max="100"
+                      value={activeDraft.attendance_minor_penalty}
+                      onChange={(event) => updateActive("attendance_minor_penalty", event.target.value)}
+                      className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
                 </div>
-                <div className="flex flex-col gap-gutter-xs">
-                  <label htmlFor="att-min" className="font-label text-label-sm text-on-surface-variant">
-                    지각·조퇴·결과 감점
-                  </label>
-                  <input
-                    id="att-min"
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    max="100"
-                    value={attMinorPen}
-                    onChange={(event) => setAttMinorPen(event.target.value)}
-                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
+
+                <div className="flex flex-col gap-gutter-xs pt-1">
+                  <span className="font-label text-label-sm text-on-surface-variant">봉사활동 산정 방식</span>
+                  <div className="grid grid-cols-2 gap-gutter-xs">
+                    <button
+                      type="button"
+                      onClick={() => updateActive("volunteer_mode", "COMBINED")}
+                      className={`min-h-10 px-gutter-sm rounded-md font-label text-label-sm border transition-colors cursor-pointer ${
+                        activeDraft.volunteer_mode === "COMBINED"
+                          ? "bg-primary/10 border-primary text-primary"
+                          : "bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant"
+                      }`}
+                    >
+                      교내+교외 통합
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateActive("volunteer_mode", "SPLIT")}
+                      className={`min-h-10 px-gutter-sm rounded-md font-label text-label-sm border transition-colors cursor-pointer ${
+                        activeDraft.volunteer_mode === "SPLIT"
+                          ? "bg-primary/10 border-primary text-primary"
+                          : "bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant"
+                      }`}
+                    >
+                      교내/교외 분리
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-col gap-gutter-xs">
-                  <label htmlFor="vol-cap" className="font-label text-label-sm text-on-surface-variant">
-                    봉사 환산 상한(시간)
-                  </label>
-                  <input
-                    id="vol-cap"
-                    type="number"
-                    step="1"
-                    min="0"
-                    max="999"
-                    value={volCertMax}
-                    onChange={(event) => setVolCertMax(event.target.value)}
-                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
+
+                {activeDraft.volunteer_mode === "COMBINED" ? (
+                  <div className="grid grid-cols-2 gap-gutter-sm">
+                    <div className="flex flex-col gap-gutter-xs">
+                      <label htmlFor="vol-comb-cap" className="font-label text-label-sm text-on-surface-variant">
+                        통합 최대 시간
+                      </label>
+                      <input
+                        id="vol-comb-cap"
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="999"
+                        value={activeDraft.volunteer_combined_max_hours}
+                        onChange={(event) => updateActive("volunteer_combined_max_hours", event.target.value)}
+                        className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-gutter-xs">
+                      <label htmlFor="vol-comb-rate" className="font-label text-label-sm text-on-surface-variant">
+                        통합 시간당 배점
+                      </label>
+                      <input
+                        id="vol-comb-rate"
+                        type="number"
+                        step="0.05"
+                        min="0"
+                        max="10"
+                        value={activeDraft.volunteer_combined_rate_per_hour}
+                        onChange={(event) => updateActive("volunteer_combined_rate_per_hour", event.target.value)}
+                        className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
+                    <div className="flex flex-col gap-gutter-xs">
+                      <label htmlFor="vol-in-cap" className="font-label text-label-sm text-on-surface-variant">
+                        교내 최대 시간
+                      </label>
+                      <input
+                        id="vol-in-cap"
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="999"
+                        value={activeDraft.volunteer_inschool_max_hours}
+                        onChange={(event) => updateActive("volunteer_inschool_max_hours", event.target.value)}
+                        className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-gutter-xs">
+                      <label htmlFor="vol-in-rate" className="font-label text-label-sm text-on-surface-variant">
+                        교내 시간당 배점
+                      </label>
+                      <input
+                        id="vol-in-rate"
+                        type="number"
+                        step="0.05"
+                        min="0"
+                        max="10"
+                        value={activeDraft.volunteer_inschool_rate_per_hour}
+                        onChange={(event) => updateActive("volunteer_inschool_rate_per_hour", event.target.value)}
+                        className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-gutter-xs">
+                      <label htmlFor="vol-out-cap" className="font-label text-label-sm text-on-surface-variant">
+                        교외 최대 시간
+                      </label>
+                      <input
+                        id="vol-out-cap"
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="999"
+                        value={activeDraft.volunteer_outschool_max_hours}
+                        onChange={(event) => updateActive("volunteer_outschool_max_hours", event.target.value)}
+                        className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-gutter-xs">
+                      <label htmlFor="vol-out-rate" className="font-label text-label-sm text-on-surface-variant">
+                        교외 시간당 배점
+                      </label>
+                      <input
+                        id="vol-out-rate"
+                        type="number"
+                        step="0.05"
+                        min="0"
+                        max="10"
+                        value={activeDraft.volunteer_outschool_rate_per_hour}
+                        onChange={(event) => updateActive("volunteer_outschool_rate_per_hour", event.target.value)}
+                        className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex flex-col gap-gutter-xs pt-1">
+                  <span className="font-label text-label-sm text-on-surface-variant">헌혈 반영 방식</span>
+                  <div className="grid grid-cols-2 gap-gutter-xs">
+                    <button
+                      type="button"
+                      onClick={() => updateActive("blood_donation_mode", "COMBINED")}
+                      className={`min-h-10 px-gutter-sm rounded-md font-label text-label-sm border transition-colors cursor-pointer ${
+                        activeDraft.blood_donation_mode === "COMBINED"
+                          ? "bg-primary/10 border-primary text-primary"
+                          : "bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant"
+                      }`}
+                    >
+                      일반 봉사에 합산
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateActive("blood_donation_mode", "SEPARATE")}
+                      className={`min-h-10 px-gutter-sm rounded-md font-label text-label-sm border transition-colors cursor-pointer ${
+                        activeDraft.blood_donation_mode === "SEPARATE"
+                          ? "bg-primary/10 border-primary text-primary"
+                          : "bg-surface-container-lowest border-outline-variant/60 text-on-surface-variant"
+                      }`}
+                    >
+                      헌혈 별도 가산
+                    </button>
+                  </div>
                 </div>
-                <div className="flex flex-col gap-gutter-xs">
-                  <label htmlFor="vol-rate" className="font-label text-label-sm text-on-surface-variant">
-                    봉사 시간당 배점
-                  </label>
-                  <input
-                    id="vol-rate"
-                    type="number"
-                    step="0.05"
-                    min="0"
-                    max="10"
-                    value={volRate}
-                    onChange={(event) => setVolRate(event.target.value)}
-                    className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-                  />
+
+                {activeDraft.blood_donation_mode === "SEPARATE" ? (
+                  <div className="grid grid-cols-2 gap-gutter-sm">
+                    <div className="flex flex-col gap-gutter-xs">
+                      <label htmlFor="blood-pts" className="font-label text-label-sm text-on-surface-variant">
+                        헌혈 회당 점수
+                      </label>
+                      <input
+                        id="blood-pts"
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max="20"
+                        value={activeDraft.blood_donation_points_per_visit}
+                        onChange={(event) => updateActive("blood_donation_points_per_visit", event.target.value)}
+                        className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-gutter-xs">
+                      <label htmlFor="blood-max" className="font-label text-label-sm text-on-surface-variant">
+                        헌혈 최대 인정 횟수
+                      </label>
+                      <input
+                        id="blood-max"
+                        type="number"
+                        step="1"
+                        min="0"
+                        max="20"
+                        value={activeDraft.blood_donation_max_count}
+                        onChange={(event) => updateActive("blood_donation_max_count", event.target.value)}
+                        className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="grid grid-cols-2 gap-gutter-sm pt-1">
+                  <div className="flex flex-col gap-gutter-xs">
+                    <label htmlFor="green-max" className="font-label text-label-sm text-on-surface-variant">
+                      그린마일리지 만점
+                    </label>
+                    <input
+                      id="green-max"
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="100"
+                      value={activeDraft.green_mileage_max_score}
+                      onChange={(event) => updateActive("green_mileage_max_score", event.target.value)}
+                      className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-gutter-xs">
+                    <label htmlFor="green-full-merit" className="font-label text-label-sm text-on-surface-variant">
+                      만점 상점 기준 (비우면 자동)
+                    </label>
+                    <input
+                      id="green-full-merit"
+                      type="number"
+                      step="1"
+                      min="0"
+                      max="100"
+                      placeholder="자동 (1·2학년 / 3학년)"
+                      value={activeDraft.green_mileage_full_merit_points}
+                      onChange={(event) => updateActive("green_mileage_full_merit_points", event.target.value)}
+                      className="w-full min-h-10 px-gutter-sm py-gutter-xs rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
                 </div>
-              </div>
-            </fieldset>
+
+                {scorePreview ? (
+                  <p className="font-body text-body-sm text-on-surface-variant pt-1">
+                    {cohortLabel(Number(selectedCohort), year)} 만점 합계:{" "}
+                    <span className="font-semibold text-on-surface tabular-nums">
+                      {scorePreview.total}점
+                    </span>{" "}
+                    (출결 {scorePreview.att} + 봉사 {scorePreview.vol}
+                    {activeDraft.blood_donation_mode === "SEPARATE"
+                      ? ` + 헌혈 ${scorePreview.blood}`
+                      : ""}
+                    {` + 그린마일리지 ${scorePreview.green}`})
+                  </p>
+                ) : null}
+              </fieldset>
+            ) : null}
+
             <div
               role="note"
               className="rounded-md bg-surface-container-low/80 border border-outline-variant/40 px-gutter-md py-gutter-sm flex items-start gap-gutter-sm"
             >
               <Icon name="info" className="text-[18px] text-on-surface-variant mt-0.5 shrink-0" />
               <p className="font-body text-body-sm text-on-surface-variant text-pretty">
-                시간→점수 환산은 인성·직업의식 영역의 시간 누적 평가 항목에서 정하며, 징계(선도)
-                봉사는 졸업 목표 시간 산정에서 제외됩니다.
+                헌혈 별도 가산을 선택하면 봉사활동명·활동내용에 &lsquo;헌혈&rsquo;이 포함된 실적은
+                일반 봉사시간 점수에서 제외되어 중복 가산되지 않습니다. 징계(선도) 봉사는 모든
+                산정에서 제외됩니다.
               </p>
             </div>
           </fieldset>
