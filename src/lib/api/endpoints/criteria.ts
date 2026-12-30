@@ -209,6 +209,9 @@ export const criteriaApi = {
   updateItem: (itemId: number, body: Partial<AreaItemInput>) =>
     apiPatch<CriteriaItem>(`/criteria/items/${itemId}`, body),
 
+  deleteItem: (itemId: number, hard = true) =>
+    apiDelete<unknown>(`/criteria/items/${itemId}`, { query: hard ? { hard: true } : undefined }),
+
   createTemporaryItem: (body: TempItemInput) =>
     apiPost<CriteriaItem>("/criteria/items/temporary", body),
 
