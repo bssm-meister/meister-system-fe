@@ -829,7 +829,6 @@ export default function AiCriteriaPdfDialog() {
         <section aria-label="AI 생성 세부 기준 초안" className="flex flex-col gap-gutter-sm">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm rounded-md bg-surface-container-low px-gutter-md py-gutter-sm">
             <div className="flex flex-wrap items-center gap-gutter-xs">
-              <Badge tone="info">모델 {draft.model}</Badge>
               <Badge tone="neutral" className="tabular-nums">
                 추출 {draft.extracted_pages}페이지
               </Badge>
