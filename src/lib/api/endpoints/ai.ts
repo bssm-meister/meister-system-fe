@@ -203,8 +203,18 @@ export const aiApi = {
   generateMeritRulesFromPdf: (formData: FormData) =>
     apiPost<GeneratedMeritRulesDraft>("/ai/merit-rules/from-pdf", formData),
 
+  startMeritRulesPdfJob: (formData: FormData) =>
+    apiPost<PdfCriteriaJobStart>("/ai/merit-rules/from-pdf/jobs", formData),
+
+  getMeritRulesPdfJob: (jobId: string) =>
+    apiGet<MeritRulesPdfJobStatus>(`/ai/criteria/jobs/${encodeURIComponent(jobId)}`),
+
   applyGeneratedMeritRules: (body: { year: number; rules: GeneratedMeritRuleDraft[] }) =>
     apiPost<ApplyGeneratedMeritRulesResult>("/ai/merit-rules/apply", body),
+};
+
+export type MeritRulesPdfJobStatus = Omit<PdfCriteriaJobStatus, "result"> & {
+  result?: GeneratedMeritRulesDraft;
 };
 
 export type PdfCriteriaJobStart = {
