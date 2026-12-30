@@ -53,7 +53,7 @@ export function SegmentedControl({
           <Icon
             name="check"
             className={cn(
-              "hidden peer-checked:block text-[16px]",
+              "opacity-0 peer-checked:opacity-100 transition-opacity text-[16px] shrink-0",
               item.tone === "error" ? "text-error" : "text-primary",
             )}
           />
