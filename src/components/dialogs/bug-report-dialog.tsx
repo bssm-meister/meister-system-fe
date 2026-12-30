@@ -6,8 +6,9 @@ import { useDialogData } from "@/components/dialogs/dialog-provider";
 import { SubmittedDialog } from "@/components/dialogs/submitted-dialog";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { ApiError } from "@/lib/api";
+import { ApiError, useAuth } from "@/lib/api";
 import { apiPost } from "@/lib/api/client";
+import { screensOf } from "@/lib/roles";
 
 export type BugReportDialogData = {
   onSubmitted?: () => void;
@@ -15,6 +16,8 @@ export type BugReportDialogData = {
 
 export default function BugReportDialog() {
   const data = useDialogData<BugReportDialogData>({});
+  const { user } = useAuth();
+  const [pagePath, setPagePath] = useState("");
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -40,7 +43,7 @@ export default function BugReportDialog() {
       await apiPost("/bug-reports", {
         title: t,
         description: d,
-        page_path: typeof window !== "undefined" ? window.location.pathname : null,
+        page_path: pagePath || null,
       });
       data.onSubmitted?.();
       setDone(true);
@@ -81,6 +84,26 @@ export default function BugReportDialog() {
           >
             <Icon name="error" className="text-[18px] shrink-0 mt-0.5" />
             <span>{error}</span>
+          </div>
+        ) : null}
+        {user ? (
+          <div className="flex flex-col gap-gutter-xs">
+            <label htmlFor="bug-page" className="font-label text-label-md text-on-surface">
+              문제가 생긴 화면 (선택)
+            </label>
+            <select
+              id="bug-page"
+              value={pagePath}
+              onChange={(e) => setPagePath(e.target.value)}
+              className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+            >
+              <option value="">잘 모르겠음</option>
+              {screensOf(user.role).map(({ href, label }) => (
+                <option key={href} value={href}>
+                  {label}
+                </option>
+              ))}
+            </select>
           </div>
         ) : null}
         <div className="flex flex-col gap-gutter-xs">
