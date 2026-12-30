@@ -156,6 +156,9 @@ export type VolunteerImportResult = {
 export type VolunteerCriteriaInput = {
   year: number;
   total_target_hours?: number;
+  grade_1_target_hours?: number;
+  grade_2_target_hours?: number;
+  grade_3_target_hours?: number;
   weekday_max_hours?: number;
   weekday_reason_max_hours?: number;
   holiday_max_hours?: number;
@@ -165,11 +168,25 @@ export type VolunteerCriteriaInput = {
 export type VolunteerCriteriaView = {
   year: number;
   graduation_goal_hours: number;
+  grade_1_goal_hours?: number;
+  grade_2_goal_hours?: number;
+  grade_3_goal_hours?: number;
   weekday_daily_cap_hours: number;
   weekday_max_special_cap_hours: number;
   holiday_daily_cap_hours: number;
   assistant_semester_cap_hours: number;
 };
+
+export function goalForGrade(
+  criteria: VolunteerCriteriaView | null | undefined,
+  grade?: number | null,
+): number | null {
+  if (!criteria) return null;
+  if (grade === 1 && criteria.grade_1_goal_hours) return criteria.grade_1_goal_hours;
+  if (grade === 2 && criteria.grade_2_goal_hours) return criteria.grade_2_goal_hours;
+  if (grade === 3 && criteria.grade_3_goal_hours) return criteria.grade_3_goal_hours;
+  return criteria.graduation_goal_hours || null;
+}
 
 export type VolunteerStats = {
   student_id: number;

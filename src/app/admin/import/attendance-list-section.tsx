@@ -31,7 +31,6 @@ const emptyMessage =
 const filters = [
   { key: "grade", label: "학년", all: "전체 학년", unit: "학년", count: 3 },
   { key: "classNo", label: "반", all: "전체 반", unit: "반", count: 4 },
-  { key: "semester", label: "학기", all: "전체 학기", unit: "학기", count: 2 },
 ] as const;
 
 /** 저장된 출결 기록. 조회를 한 번 누른 뒤에는 조건이나 학년도를 바꾸면 바로 다시 불러온다. */
@@ -44,7 +43,7 @@ export function AttendanceListSection({
   const { year } = useAcademicYear();
   const begin = useLatestRequest();
 
-  const [query, setQuery] = useState({ grade: "", classNo: "", semester: "" });
+  const [query, setQuery] = useState({ grade: "", classNo: "" });
   const [isRequested, setIsRequested] = useState(false);
   const [rows, setRows] = useState<AttendanceRecordView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -60,7 +59,6 @@ export function AttendanceListSection({
         year,
         grade: query.grade ? Number(query.grade) : undefined,
         class_no: query.classNo ? Number(query.classNo) : undefined,
-        semester: query.semester === "1" ? 1 : query.semester === "2" ? 2 : undefined,
       });
       if (isCurrent()) setRows(res);
     } catch (err) {
@@ -151,9 +149,7 @@ export function AttendanceListSection({
                   title={`${formatSeat(row)} · ${row.student_name}`}
                   caption={
                     <span className="flex flex-col tabular-nums whitespace-normal">
-                      <span>
-                        {row.semester}학기 · 수업 {row.school_days}일
-                      </span>
+                      <span>수업 {row.school_days}일</span>
                       <span>
                         결석 {formatTriple(row.absence_illness, row.absence_unexcused, row.absence_other)}
                         {" · "}지각{" "}
@@ -190,9 +186,6 @@ export function AttendanceListSection({
                   <th scope="col" className={headClass}>
                     학번 / 학생명
                   </th>
-                  <th scope="col" className={headClass}>
-                    학기
-                  </th>
                   <th scope="col" className={`${headClass} text-right`}>
                     수업일수
                   </th>
@@ -212,9 +205,9 @@ export function AttendanceListSection({
               </thead>
               <tbody className="divide-y divide-outline-variant/30 font-body text-body-sm text-on-surface tabular-nums">
                 {rows === null ? (
-                  <EmptyRow colSpan={7}>출결 기록을 불러오는 중입니다...</EmptyRow>
+                  <EmptyRow colSpan={6}>출결 기록을 불러오는 중입니다...</EmptyRow>
                 ) : rows.length === 0 ? (
-                  <EmptyRow colSpan={7}>{emptyMessage}</EmptyRow>
+                  <EmptyRow colSpan={6}>{emptyMessage}</EmptyRow>
                 ) : (
                   rows.map((row) => (
                     <tr key={row.attendance_id} className="hover:bg-surface-container-low/40">
@@ -225,11 +218,6 @@ export function AttendanceListSection({
                         <span className="font-title text-title-md text-on-surface">
                           {row.student_name}
                         </span>
-                      </td>
-                      <td className={cellClass}>
-                        <Badge tone="serenity" size="sm">
-                          {row.semester}학기
-                        </Badge>
                       </td>
                       <td className={`${cellClass} text-right`}>{row.school_days}일</td>
                       <td className={`${cellClass} text-right font-mono text-mono-sm`}>

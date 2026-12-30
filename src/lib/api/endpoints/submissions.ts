@@ -9,11 +9,14 @@ export type SubmissionListRow = {
   area_name: string;
   item_name: string | null;
   detail: string | null;
+  achieved_value?: string | null;
   activity_date: string | null;
   status: string;
   status_code: number;
   approval_stage: string;
   granted_score: number | null;
+  reviewer_name?: string | null;
+  reviewed_at?: string | null;
   version: number;
   created_at: string;
 };
@@ -26,6 +29,7 @@ export type SubmissionLogView = {
   old_score: number | null;
   new_score: number | null;
   comment: string | null;
+  modifier_name?: string | null;
   created_at: string;
 };
 
@@ -45,6 +49,8 @@ export type SubmissionDetailView = {
   approval_stage: string;
   granted_score: number | null;
   teacher_comment: string | null;
+  reviewer_name?: string | null;
+  reviewed_at?: string | null;
   version: number;
   logs: SubmissionLogView[];
 };

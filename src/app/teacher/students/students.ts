@@ -8,6 +8,17 @@ import {
 export type ClassStudentRow = TeacherStudentRow;
 export type StudentSortBy = TeacherStudentSortBy;
 
+export type RosterSortKey =
+  | "student_number"
+  | "name"
+  | "total_score"
+  | "pending_submissions"
+  | "volunteer_hours"
+  | "net_demerit"
+  | "cert_status";
+
+export type SortDirection = "asc" | "desc";
+
 /** 학생을 고르거나 이름으로 보일 때 쓰는 최소 정보 */
 export type StudentOption = {
   student_id: number;
@@ -118,12 +129,50 @@ export function sortStudents<
   });
 }
 
-export function filterAndSortRoster<
-  T extends Pick<
-    TeacherStudentRow,
-    "student_id" | "name" | "grade" | "class_no" | "number" | "total_score" | "cert_status"
-  >,
->(
+function certStatusRank(status: string): number {
+  if (status === "달성" || status === "인증 가능") return 0;
+  if (status === "검토중" || status === "심사진행중" || status === "판정 전") return 1;
+  return 2;
+}
+
+type RosterSortable = Pick<
+  TeacherStudentRow,
+  "student_id" | "name" | "grade" | "class_no" | "number" | "total_score" | "cert_status"
+> &
+  Partial<Pick<TeacherStudentRow, "pending_submissions" | "volunteer_hours" | "net_demerit">>;
+
+export function sortRoster<T extends RosterSortable>(
+  items: T[],
+  sortKey: RosterSortKey = "student_number",
+  sortDir: SortDirection = "asc",
+): T[] {
+  const byNumber = (a: T, b: T) =>
+    a.grade - b.grade || a.class_no - b.class_no || a.number - b.number || a.student_id - b.student_id;
+  const dir = sortDir === "desc" ? -1 : 1;
+
+  return [...items].sort((a, b) => {
+    let cmp = 0;
+    if (sortKey === "student_number") {
+      cmp = byNumber(a, b);
+    } else if (sortKey === "name") {
+      cmp = a.name.localeCompare(b.name, "ko");
+    } else if (sortKey === "total_score") {
+      cmp = a.total_score - b.total_score;
+    } else if (sortKey === "pending_submissions") {
+      cmp = (a.pending_submissions ?? 0) - (b.pending_submissions ?? 0);
+    } else if (sortKey === "volunteer_hours") {
+      cmp = (a.volunteer_hours ?? 0) - (b.volunteer_hours ?? 0);
+    } else if (sortKey === "net_demerit") {
+      cmp = (a.net_demerit ?? 0) - (b.net_demerit ?? 0);
+    } else if (sortKey === "cert_status") {
+      cmp = certStatusRank(a.cert_status) - certStatusRank(b.cert_status);
+    }
+    if (cmp !== 0) return cmp * dir;
+    return byNumber(a, b);
+  });
+}
+
+export function filterAndSortRoster<T extends RosterSortable>(
   students: T[],
   params: {
     grade?: number | null;
@@ -131,25 +180,35 @@ export function filterAndSortRoster<
     grades?: number[];
     classNos?: number[];
     certStatus?: string;
+    onlyPending?: boolean;
+    minDemerit?: number;
     query?: string;
     sortBy?: StudentSortBy;
+    sortKey?: RosterSortKey;
+    sortDir?: SortDirection;
   },
 ): T[] {
   const grades = params.grades ?? (params.grade !== null && params.grade !== undefined ? [params.grade] : []);
   const classNos =
     params.classNos ?? (params.classNo !== null && params.classNo !== undefined ? [params.classNo] : []);
   const certStatus = params.certStatus ?? "";
+  const minDemerit = params.minDemerit ?? 0;
   const keyword = (params.query ?? "").trim().toLowerCase();
 
   const filtered = students.filter((student) => {
     if (grades.length > 0 && !grades.includes(student.grade)) return false;
     if (classNos.length > 0 && !classNos.includes(student.class_no)) return false;
     if (certStatus && student.cert_status !== certStatus) return false;
+    if (params.onlyPending && (student.pending_submissions ?? 0) <= 0) return false;
+    if (minDemerit > 0 && (student.net_demerit ?? 0) < minDemerit) return false;
     if (!keyword) return true;
     const code = formatStudentCode(student.grade, student.class_no, student.number);
     return `${student.name} ${code}`.toLowerCase().includes(keyword);
   });
 
+  if (params.sortKey) {
+    return sortRoster(filtered, params.sortKey, params.sortDir ?? "asc");
+  }
   return sortStudents(filtered, params.sortBy ?? "student_number");
 }
 

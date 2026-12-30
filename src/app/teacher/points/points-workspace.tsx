@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 import { notifyDataChanged, useDataChanged } from "@/lib/data-events";
 import { usePagedList } from "@/lib/hooks/use-paged-list";
 import { formatPoints, pointLabel, pointTextClass, pointTone } from "@/lib/points";
+import { GradeClassFilter, useGradeClassFilter } from "../students/class-filter";
 import { useStudentDirectory } from "../students/use-student-directory";
 import { GrantForm } from "./grant-form";
 
@@ -62,6 +63,7 @@ export function PointsWorkspace() {
   const [mineOnly, setMineOnly] = useState(false);
   const [kindFilter, setKindFilter] = useState<"" | PointType>("");
   const [query, setQuery] = useState("");
+  const classFilter = useGradeClassFilter(directory.students);
 
   const isAdmin = user?.role === "admin";
   /** 담임이 아닌 교사는 서버가 본인이 부여한 내역만 주므로 거를 것이 없다. */
@@ -72,10 +74,21 @@ export function PointsWorkspace() {
 
   const keyword = query.trim().toLowerCase();
   const all = records.data?.items ?? [];
+  const matchesGradeClass = (studentId: number) => {
+    if (classFilter.grades.length === 0 && classFilter.classNos.length === 0) return true;
+    const student = directory.byId?.get(studentId);
+    if (!student) return false;
+    if (classFilter.grades.length > 0 && !classFilter.grades.includes(student.grade)) return false;
+    if (classFilter.classNos.length > 0 && !classFilter.classNos.includes(student.class_no)) {
+      return false;
+    }
+    return true;
+  };
   const visible = all.filter(
     (record) =>
       (!mineOnly || isMine(record)) &&
       (!kindFilter || record.type === kindFilter) &&
+      matchesGradeClass(record.student_id) &&
       (!keyword ||
         `${directory.labelOf(record.student_id)} ${record.rule_name ?? ""} ${record.reason ?? ""}`
           .toLowerCase()
@@ -83,7 +96,14 @@ export function PointsWorkspace() {
   );
   const { rows, page, totalPages, setPage, range } = usePagedList(
     visible,
-    [year, mineOnly, kindFilter, keyword].join("|"),
+    [
+      year,
+      mineOnly,
+      kindFilter,
+      classFilter.grades.join(","),
+      classFilter.classNos.join(","),
+      keyword,
+    ].join("|"),
     PAGE_SIZE,
   );
   const emptyText = records.isLoading
@@ -128,6 +148,7 @@ export function PointsWorkspace() {
           상벌점 내역
         </h2>
         <div className="flex flex-wrap items-center gap-gutter-sm">
+          <GradeClassFilter filter={classFilter} />
           <select
             aria-label="상벌점 구분"
             className="min-h-10 pl-gutter-md pr-gutter-xl rounded-md border border-outline-variant/60 bg-surface-container-lowest font-label text-label-lg text-on-surface"

@@ -2,12 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { GradeClassFilter, useGradeClassFilter } from "@/app/teacher/students/class-filter";
+import {
+  filterSelectClass,
+  GradeClassFilter,
+  useGradeClassFilter,
+} from "@/app/teacher/students/class-filter";
 import {
   filterAndSortRoster,
   formatStudentCode,
   loadStudents,
   type ClassStudentRow,
+  type RosterSortKey,
+  type SortDirection,
 } from "@/app/teacher/students/students";
 import { useDialog } from "@/components/dialogs/dialog-provider";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
@@ -312,7 +318,7 @@ export default function AdminDashboardPage() {
               href="/admin/import"
               className="min-h-10 inline-flex items-center font-label text-label-md text-primary hover:underline"
             >
-              일괄 등록
+              명단 등록
             </Link>
           </CardHeader>
           {classes.error ? (
@@ -446,6 +452,20 @@ function KpiCard({
   );
 }
 
+const rosterColumns: Array<{
+  key: RosterSortKey;
+  label: string;
+  defaultDir: SortDirection;
+}> = [
+  { key: "student_number", label: "학번", defaultDir: "asc" },
+  { key: "name", label: "이름", defaultDir: "asc" },
+  { key: "total_score", label: "총점", defaultDir: "desc" },
+  { key: "pending_submissions", label: "심사 대기", defaultDir: "desc" },
+  { key: "volunteer_hours", label: "봉사시간", defaultDir: "desc" },
+  { key: "net_demerit", label: "순벌점", defaultDir: "desc" },
+  { key: "cert_status", label: "인증 상태", defaultDir: "asc" },
+];
+
 function FilteredSummaryRoster({
   year,
   filter,
@@ -461,18 +481,54 @@ function FilteredSummaryRoster({
   const all = data?.items ?? [];
   const gradeClassFilter = useGradeClassFilter(all);
   const [query, setQuery] = useState("");
+  const [certSubFilter, setCertSubFilter] = useState<StatusCardFilter>("ALL");
+  const [pendingOnly, setPendingOnly] = useState(false);
+  const [minDemerit, setMinDemerit] = useState(0);
+  const [sortKey, setSortKey] = useState<RosterSortKey>("student_number");
+  const [sortDir, setSortDir] = useState<SortDirection>("asc");
 
-  const statusFiltered = all.filter((row) => matchesSummaryFilter(row, filter));
+  const effectiveStatusFilter = filter === "ALL" ? certSubFilter : filter;
+  const statusFiltered = all.filter((row) => matchesSummaryFilter(row, effectiveStatusFilter));
   const students = filterAndSortRoster(statusFiltered, {
     grades: gradeClassFilter.grades,
     classNos: gradeClassFilter.classNos,
+    onlyPending: pendingOnly,
+    minDemerit,
     query,
-    sortBy: "student_number",
+    sortKey,
+    sortDir,
   });
   const { rows, page, totalPages, setPage } = usePagedList(
     students,
-    [year, filter, gradeClassFilter.value, query].join("|"),
+    [
+      year,
+      filter,
+      gradeClassFilter.value,
+      certSubFilter,
+      pendingOnly ? "1" : "0",
+      minDemerit,
+      query,
+      sortKey,
+      sortDir,
+    ].join("|"),
   );
+
+  function handleColumnSort(key: RosterSortKey, defaultDir: SortDirection) {
+    if (sortKey === key) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortKey(key);
+      setSortDir(defaultDir);
+    }
+  }
+
+  const hasExtraFilters =
+    Boolean(query.trim()) ||
+    (filter === "ALL" && certSubFilter !== "ALL") ||
+    pendingOnly ||
+    minDemerit > 0 ||
+    sortKey !== "student_number" ||
+    sortDir !== "asc";
 
   return (
     <div className="mt-gutter-sm pt-gutter-md border-t border-outline-variant/40 flex flex-col gap-gutter-sm">
@@ -485,14 +541,94 @@ function FilteredSummaryRoster({
             <Badge tone="neutral">{students.length}명</Badge>
           ) : null}
         </div>
-        <Button variant="text" size="compact" onClick={onClose} className="gap-1">
-          <Icon name="close" className="text-[16px]" />
-          접기
-        </Button>
+        <div className="flex items-center gap-gutter-xs">
+          {hasExtraFilters ? (
+            <Button
+              variant="text"
+              size="compact"
+              onClick={() => {
+                setQuery("");
+                setCertSubFilter("ALL");
+                setPendingOnly(false);
+                setMinDemerit(0);
+                setSortKey("student_number");
+                setSortDir("asc");
+              }}
+            >
+              조건 초기화
+            </Button>
+          ) : null}
+          <Button variant="text" size="compact" onClick={onClose} className="gap-1">
+            <Icon name="close" className="text-[16px]" />
+            접기
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-gutter-sm">
         <GradeClassFilter filter={gradeClassFilter} className="max-lg:w-full" />
+        {filter === "ALL" ? (
+          <select
+            aria-label="인증 상태 필터"
+            className={cn(filterSelectClass, "max-lg:flex-1")}
+            value={certSubFilter}
+            onChange={(event) => setCertSubFilter(event.target.value as StatusCardFilter)}
+          >
+            <option value="ALL">모든 인증 상태</option>
+            <option value="CERTIFIABLE">인증 가능</option>
+            <option value="REVIEWING">판정 전</option>
+            <option value="UNMET">보완 필요</option>
+          </select>
+        ) : null}
+        <select
+          aria-label="순벌점 필터"
+          className={cn(filterSelectClass, "max-lg:flex-1")}
+          value={String(minDemerit)}
+          onChange={(event) => setMinDemerit(Number(event.target.value))}
+        >
+          <option value="0">전체 벌점</option>
+          <option value="1">순벌점 1점 이상</option>
+          <option value="10">순벌점 10점 이상</option>
+          <option value="20">순벌점 20점 이상</option>
+        </select>
+        <label className="inline-flex items-center gap-1.5 min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={pendingOnly}
+            onChange={(event) => setPendingOnly(event.target.checked)}
+            className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+          />
+          심사 대기만
+        </label>
+        <select
+          aria-label="정렬 기준"
+          className={cn(filterSelectClass, "max-lg:flex-1")}
+          value={sortKey}
+          onChange={(event) => {
+            const nextKey = event.target.value as RosterSortKey;
+            const col = rosterColumns.find((c) => c.key === nextKey);
+            setSortKey(nextKey);
+            setSortDir(col?.defaultDir ?? "asc");
+          }}
+        >
+          {rosterColumns.map((col) => (
+            <option key={col.key} value={col.key}>
+              {col.label}순
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          aria-label={`정렬 방향 (${sortDir === "asc" ? "오름차순" : "내림차순"})`}
+          onClick={() => setSortDir((prev) => (prev === "asc" ? "desc" : "asc"))}
+          className="inline-flex items-center gap-1 min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest hover:bg-surface-container-low font-body text-body-sm text-on-surface transition-colors cursor-pointer"
+        >
+          <Icon
+            name={sortDir === "asc" ? "arrow_upward" : "arrow_downward"}
+            className="text-[16px] text-primary"
+          />
+          {sortDir === "asc" ? "오름차순" : "내림차순"}
+        </button>
         <div className="relative flex-1 min-w-44">
           <Icon
             name="search"
@@ -521,13 +657,43 @@ function FilteredSummaryRoster({
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-outline-variant/40 bg-surface-container-low font-label text-label-md text-on-surface-variant">
-                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">학번</th>
-                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">이름</th>
-                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">총점</th>
-                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">심사 대기</th>
-                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">봉사시간</th>
-                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">순벌점</th>
-                  <th className="px-gutter-sm py-gutter-sm whitespace-nowrap">인증 상태</th>
+                  {rosterColumns.map((col) => {
+                    const isActive = sortKey === col.key;
+                    return (
+                      <th
+                        key={col.key}
+                        scope="col"
+                        aria-sort={
+                          isActive ? (sortDir === "asc" ? "ascending" : "descending") : "none"
+                        }
+                        className="px-gutter-sm py-gutter-sm whitespace-nowrap"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleColumnSort(col.key, col.defaultDir)}
+                          className={cn(
+                            "inline-flex items-center gap-1 rounded-xs hover:text-on-surface focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary cursor-pointer",
+                            isActive && "text-primary font-semibold",
+                          )}
+                        >
+                          <span>{col.label}</span>
+                          <Icon
+                            name={
+                              isActive
+                                ? sortDir === "asc"
+                                  ? "arrow_upward"
+                                  : "arrow_downward"
+                                : "unfold_more"
+                            }
+                            className={cn(
+                              "text-[15px]",
+                              isActive ? "text-primary" : "text-on-surface-variant/60",
+                            )}
+                          />
+                        </button>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/30 font-body text-body-md text-on-surface tabular-nums">
