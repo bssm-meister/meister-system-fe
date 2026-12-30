@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { DialogButton } from "@/components/dialogs/dialog-button";
-import { DialogProvider } from "@/components/dialogs/dialog-provider";
+import { DialogProvider, useDialog } from "@/components/dialogs/dialog-provider";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useAcademicYear } from "@/lib/api/academic-year-context";
 import { useAuth } from "@/lib/api/auth-store";
 import type { AuthRole } from "@/lib/api/types";
-import { loginPath, roleHomePath, type LoginRequest } from "@/lib/login-redirect";
+import {
+  currentPath,
+  loginPath,
+  roleHomePath,
+  type LoginRequest,
+} from "@/lib/login-redirect";
 
 type RoleGuardProps = {
   allowed: AuthRole[];
@@ -54,7 +58,7 @@ export function RoleGuard({ allowed, children }: RoleGuardProps) {
       if (sessionExpired) wasExpiredRef.current = true;
       if (sessionExpired || connectionFailed) return;
       // 로그아웃한 경우가 아니라면 로그인 뒤 보려던 화면으로 돌아온다.
-      router.replace(hadUserRef.current ? signedOutPath : loginPath({ next: pathname }));
+      router.replace(hadUserRef.current ? signedOutPath : loginPath({ next: currentPath() }));
       return;
     }
     if (needsPasswordChange) {
@@ -94,14 +98,7 @@ export function RoleGuard({ allowed, children }: RoleGuardProps) {
             <Link href="/" className={buttonClass({ variant: "secondary", size: "cta" })}>
               처음 화면으로
             </Link>
-            <DialogButton
-              dialog="login"
-              dialogData={{ next: pathname } satisfies LoginRequest}
-              className={buttonClass({ size: "cta", className: "gap-gutter-sm" })}
-            >
-              <Icon name="login" className="text-[18px]" />
-              다시 로그인
-            </DialogButton>
+            <LoginAgainButton />
           </div>
         </GuardNotice>
       </DialogProvider>
@@ -127,6 +124,24 @@ export function RoleGuard({ allowed, children }: RoleGuardProps) {
   if (!isYearReady) return <GuardStatus>학년도 정보를 불러오는 중입니다…</GuardStatus>;
 
   return <>{children}</>;
+}
+
+function LoginAgainButton() {
+  const { open } = useDialog();
+  return (
+    <Button
+      size="cta"
+      aria-haspopup="dialog"
+      onClick={() => {
+        const data: LoginRequest = { next: currentPath() };
+        open("login", { data });
+      }}
+      className="gap-gutter-sm"
+    >
+      <Icon name="login" className="text-[18px]" />
+      다시 로그인
+    </Button>
+  );
 }
 
 function GuardStatus({ children }: { children: React.ReactNode }) {

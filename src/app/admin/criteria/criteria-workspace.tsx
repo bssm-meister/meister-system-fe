@@ -115,14 +115,11 @@ export function CriteriaWorkspace() {
   }
 
   async function changeYearStatus(nextStatus: YearStatus) {
-    if (
-      nextStatus === "CLOSED" &&
-      !window.confirm(
-        `${year}학년도를 마감할까요? 마감하면 이 화면에서 기준을 고칠 수 없고, 다시 열 수도 없습니다.`,
-      )
-    ) {
-      return;
-    }
+    const message =
+      nextStatus === "CLOSED"
+        ? `${year}학년도를 마감할까요? 마감하면 이 화면에서 기준을 고칠 수 없고, 다시 열 수도 없습니다.`
+        : `${year}학년도를 ‘${yearStatusLabels[nextStatus]}’ 상태로 바꿀까요? 모든 사용자에게 바로 적용되고, 로그인하면 ‘${yearStatusLabels.ACTIVE}’인 학년도가 먼저 열립니다.`;
+    if (!window.confirm(message)) return;
     setChangingStatus(true);
     setActionError(null);
     try {
