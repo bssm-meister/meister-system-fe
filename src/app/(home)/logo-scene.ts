@@ -9,8 +9,8 @@ export const LOGO_COMPLETE_AT = 3.1;
 const GRID = 9;
 /** 알갱이 반지름의 기준. 로고 좌표계의 길이다. */
 const PARTICLE_RADIUS = 3.5;
-/** 링을 이루는 알갱이의 색 */
-const PARTICLE_COLORS = [LOGO.blue, "#9db4e6"];
+/** 알갱이의 색. 앞의 둘은 링에, 뒤의 둘은 점에 쓴다. */
+const PARTICLE_COLORS = [LOGO.blue, "#9db4e6", LOGO.gold, "#efb84f"];
 
 /** 알갱이 하나가 먼 곳에서 제자리까지 오는 데 걸리는 시간(초) */
 const TRAVEL_TIME = 2.2;
@@ -32,7 +32,7 @@ const POINTER_EASE = 9;
 const ALPHA_STEPS = 6;
 
 type Particle = {
-  /** 제자리. 링의 중심에서 잰 거리와 방향 */
+  /** 제자리. 로고의 중심에서 잰 거리와 방향 */
   radius: number;
   angle: number;
   /** 늦게 출발하는 시간(초) */
@@ -49,6 +49,7 @@ type Particle = {
   loose: number;
   swerve: number;
   size: number;
+  /** PARTICLE_COLORS에서의 순서 */
   color: number;
 };
 
@@ -76,8 +77,11 @@ function createParticles(random: () => number): Particle[] {
       const x = gridX + random() * GRID * 0.5;
       const y = gridY + random() * GRID * 0.5;
       const radius = Math.hypot(x, y);
-      if (radius > outer || radius < inner) continue;
-      if (Math.hypot(x - dot.x, y - dot.y) < dot.gap) continue;
+      const fromDot = Math.hypot(x - dot.x, y - dot.y);
+      // 떠다니는 만큼 안쪽에 모아야 링과의 틈이 메워지지 않는다.
+      const inDot = fromDot <= dot.r - DRIFT;
+      const inRing = radius >= inner && radius <= outer && fromDot >= dot.gap;
+      if (!inDot && !inRing) continue;
 
       // 대체로 제자리와 같은 쪽에서 오지만, 몇몇은 반대쪽에서 가운데를 가로질러 온다.
       const angle = Math.atan2(y, x);
@@ -95,7 +99,7 @@ function createParticles(random: () => number): Particle[] {
         loose: 0.35 + 1.3 * random(),
         swerve: (random() - 0.5) * 2.4,
         size: 0.68 + 0.53 * random(),
-        color: random() < 0.65 ? 0 : 1,
+        color: (inDot ? 2 : 0) + (random() < 0.65 ? 0 : 1),
       });
     }
   }
@@ -130,9 +134,9 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
   const drawY = new Float32Array(count);
   const drawRadius = new Float32Array(count);
   const drawStep = new Uint8Array(count);
-  // 커서에 밀려난 거리. 맨 끝은 노란 점이다.
-  const pushedX = new Float32Array(count + 1);
-  const pushedY = new Float32Array(count + 1);
+  // 커서에 밀려난 거리
+  const pushedX = new Float32Array(count);
+  const pushedY = new Float32Array(count);
 
   let width = 0;
   let height = 0;
@@ -151,7 +155,6 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
     if (alpha <= 0) return;
 
     const { scale } = logo;
-    const { dot } = LOGO;
     const pointerX = pointer ? (pointer.x - logo.x) / scale : 0;
     const pointerY = pointer ? (pointer.y - logo.y) / scale : 0;
     const follow = 1 - Math.exp(-delta * POINTER_EASE);
@@ -166,7 +169,7 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
       const p = particles[i];
       const away = remaining(time - p.lag, TRAVEL_TIME);
       const settled = wave * (1 - away);
-      // 링을 따라 도는 물결에 저마다의 떠다님을 더한다.
+      // 로고를 따라 도는 물결에 저마다의 떠다님을 더한다.
       const radius = p.radius + settled * 4 * Math.sin(5 * p.angle - 1.3 * waveTime);
       const homeX =
         radius * Math.cos(p.angle) +
@@ -223,42 +226,6 @@ export function createLogoScene(canvas: HTMLCanvasElement) {
         g.fill();
       }
     });
-
-    // 링이 열린 쪽에서 마지막으로 날아와 그 자리를 채우는 점
-    const away = remaining(time - 0.8, TRAVEL_TIME);
-    const angle = Math.atan2(dot.y, dot.x) - BEND * away;
-    const distance =
-      Math.hypot(dot.x, dot.y) + edge * away + wave * (1 - away) * 6 * Math.sin(0.9 * waveTime);
-    const x = distance * Math.cos(angle);
-    const y = distance * Math.sin(angle);
-    let targetX = 0;
-    let targetY = 0;
-    if (pointer) {
-      const dx = x - pointerX;
-      const dy = y - pointerY;
-      const near = Math.hypot(dx, dy);
-      const reach = dot.r + POINTER_REACH * 0.45;
-      if (near < reach && near > 0.01) {
-        // 점의 한가운데에서는 밀 방향이 없으므로 서서히 0이 되게 한다.
-        const push = (40 * (1 - near / reach) * Math.min(1, near / dot.r)) / near;
-        targetX = dx * push;
-        targetY = dy * push;
-      }
-    }
-    pushedX[count] += (targetX - pushedX[count]) * follow;
-    pushedY[count] += (targetY - pushedY[count]) * follow;
-
-    g.fillStyle = LOGO.gold;
-    g.globalAlpha = alpha;
-    g.beginPath();
-    g.arc(
-      logo.x + (x + pushedX[count]) * scale,
-      logo.y + (y + pushedY[count]) * scale,
-      dot.r * (1 - 0.6 * Math.sqrt(away)) * scale,
-      0,
-      TAU,
-    );
-    g.fill();
     g.globalAlpha = 1;
   }
 
