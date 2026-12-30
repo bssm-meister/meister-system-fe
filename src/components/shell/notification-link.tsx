@@ -14,6 +14,7 @@ export function NotificationLink({ role }: { role: Role }) {
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -23,7 +24,7 @@ export function NotificationLink({ role }: { role: Role }) {
       }
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") closeToButton();
     }
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -32,6 +33,12 @@ export function NotificationLink({ role }: { role: Role }) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
+
+  /** 창 안에 있던 초점이 사라지지 않게 종 아이콘으로 돌려놓고 닫는다. */
+  function closeToButton() {
+    buttonRef.current?.focus();
+    setOpen(false);
+  }
 
   function toggleOpen() {
     setOpen((prev) => {
@@ -42,8 +49,9 @@ export function NotificationLink({ role }: { role: Role }) {
   }
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="lg:relative">
       <button
+        ref={buttonRef}
         type="button"
         onClick={toggleOpen}
         aria-expanded={open}
@@ -69,9 +77,11 @@ export function NotificationLink({ role }: { role: Role }) {
       <section
         role="region"
         aria-label="알림"
-        aria-hidden={!open}
+        inert={!open}
         className={cn(
-          "absolute right-0 top-full mt-2 z-50 w-[min(92vw,420px)] max-h-[72dvh] flex flex-col overflow-hidden",
+          "absolute top-full mt-2 z-50 max-h-[72dvh] flex flex-col overflow-hidden",
+          // 좁은 화면에서는 종이 가장자리에 붙어 있지 않으므로 상단바 폭에 맞춘다.
+          "inset-x-mobile-margin ml-auto max-w-[420px] lg:left-auto lg:right-0 lg:w-[420px]",
           "rounded-[24px] border border-outline-variant/40 bg-surface-container-lowest text-on-surface shadow-xl",
           "origin-top-right transition-all",
           open
@@ -90,7 +100,7 @@ export function NotificationLink({ role }: { role: Role }) {
           </div>
           <button
             type="button"
-            onClick={() => setOpen(false)}
+            onClick={closeToButton}
             aria-label="알림 닫기"
             className="inline-flex items-center justify-center w-9 h-9 rounded-full text-on-surface-variant hover:bg-surface-container-low transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
           >
@@ -99,7 +109,12 @@ export function NotificationLink({ role }: { role: Role }) {
         </div>
         <div className="overflow-y-auto px-gutter-lg py-gutter-md">
           {hasOpened ? (
-            <NotificationList role={role} showHeader={false} onNavigate={() => setOpen(false)} />
+            <NotificationList
+              role={role}
+              showHeader={false}
+              onNavigate={() => setOpen(false)}
+              active={open}
+            />
           ) : null}
         </div>
       </section>

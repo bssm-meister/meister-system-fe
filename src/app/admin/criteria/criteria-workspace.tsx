@@ -215,13 +215,30 @@ export function CriteriaWorkspace() {
         const results = await Promise.allSettled(
           targets.map((item) => criteriaApi.deleteItem(item.item_id, true)),
         );
-        const failed = results.filter((r) => r.status === "rejected").length;
-        if (failed > 0) {
-          setActionError(
-            `${targets.length}개 중 ${failed}개 항목은 제출된 실적이 있어 삭제되지 않았습니다.`,
-          );
-        }
-        setSelectedItemIds([]);
+        const deletedIds = new Set<number>();
+        /** 까닭이 같은 항목끼리 묶어 한 줄로 알린다. */
+        const failures = new Map<string, string[]>();
+        results.forEach((result, index) => {
+          const { item_id, name } = targets[index];
+          if (result.status === "fulfilled") {
+            deletedIds.add(item_id);
+            return;
+          }
+          const reason =
+            result.reason instanceof ApiError
+              ? result.reason.message
+              : "삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.";
+          failures.set(reason, [...(failures.get(reason) ?? []), `「${name}」`]);
+        });
+        setActionError(
+          failures.size > 0
+            ? [
+                `${targets.length}개 중 ${targets.length - deletedIds.size}개 항목을 삭제하지 못했습니다.`,
+                ...[...failures].map(([reason, names]) => `${names.join(", ")}: ${reason}`),
+              ].join("\n")
+            : null,
+        );
+        setSelectedItemIds((prev) => prev.filter((id) => !deletedIds.has(id)));
         await loadTree();
       },
     });
@@ -355,7 +372,7 @@ export function CriteriaWorkspace() {
       {actionError ? (
         <div
           role="alert"
-          className="rounded-md bg-error-container text-error p-gutter-md font-body text-body-sm"
+          className="rounded-md bg-error-container text-error p-gutter-md font-body text-body-sm whitespace-pre-line wrap-anywhere"
         >
           {actionError}
         </div>
@@ -525,9 +542,8 @@ export function CriteriaWorkspace() {
                 >
                   <Icon name="info" className="text-[18px] text-primary shrink-0 mt-0.5" />
                   <span>
-                    출결 점수는 출결 등록 데이터(기본 10점, 미인정 결석 1점·미인정 지각/조퇴/결과 각
-                    0.2점 감점)를 읽어 자동 계산되므로 세부 평가 항목에 출결을 별도로 입력하지
-                    않아도 됩니다.
+                    출결 점수는 등록한 출결 기록과 위쪽 &lsquo;봉사시간 기준&rsquo;의 입학년도별 배점으로
+                    자동 계산되므로 세부 평가 항목에 출결을 별도로 입력하지 않아도 됩니다.
                   </span>
                 </div>
               ) : null}

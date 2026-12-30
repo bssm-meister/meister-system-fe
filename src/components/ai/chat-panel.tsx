@@ -12,13 +12,9 @@ export function formatAnalysisSourceLabel(
   fallbackUsed?: boolean,
 ): { label: string; tone: BadgeTone } {
   const upper = (source ?? "").toUpperCase();
-  if (upper.includes("OPENAI")) {
-    return { label: "OpenAI 분석", tone: "serenity" };
-  }
-  if (upper.includes("GEMINI")) {
-    return { label: "Gemini 분석", tone: "info" };
-  }
-  if (fallbackUsed || upper.includes("FALLBACK") || upper.includes("RULE")) {
+  // 어느 회사의 모델인지는 보이지 않는다. 모델을 바꿔 쓴 것도 AI가 분석한 것이다.
+  const usedModel = upper.includes("OPENAI") || upper.includes("GEMINI");
+  if (!usedModel && (fallbackUsed || upper.includes("FALLBACK") || upper.includes("RULE"))) {
     return { label: "규칙 기반 요약", tone: "warning" };
   }
   return { label: "AI 분석", tone: "serenity" };

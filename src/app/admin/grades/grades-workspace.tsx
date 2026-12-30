@@ -88,14 +88,7 @@ export function GradesWorkspace() {
                 aria-label="받기, 실적 점수 양식"
                 className="shrink-0"
                 onClick={() =>
-                  downloadXlsx(
-                    "submission_template.xlsx",
-                    [
-                      ["학번", "점수"],
-                      ["1101", 10],
-                    ],
-                    "실적점수",
-                  )
+                  downloadXlsx("submission_template.xlsx", [["학번", "점수"]], "실적점수")
                 }
               >
                 받기
