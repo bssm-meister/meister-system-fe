@@ -47,14 +47,18 @@ export type StudentSubmissionRow = {
   student_id: number;
   item_id: number;
   item_name: string | null;
-  /** 학생이 적은 활동명. 서버가 목록에 넣어 주지 않으면 비어 있다. */
+  /** 학생이 적은 활동명 또는 교사가 등록한 세부 내용. */
   detail?: string | null;
+  achieved_value?: string | null;
+  activity_date?: string | null;
   area_id: number;
   area_name: string;
   status_code: number;
   status: string;
   approval_stage: string;
   score: number | null;
+  reviewer_name?: string | null;
+  reviewed_at?: string | null;
   version: number;
   created_at: string;
 };

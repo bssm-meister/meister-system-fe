@@ -6,6 +6,7 @@ import { useDialog, useDialogData } from "@/components/dialogs/dialog-provider";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, useAcademicYear, volunteerApi } from "@/lib/api";
+import { notifyDataChanged } from "@/lib/data-events";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 
 export type VolunteerCriteriaDialogData = {
@@ -18,7 +19,9 @@ export default function VolunteerCriteriaDialog() {
   const data = useDialogData<VolunteerCriteriaDialogData>({});
 
   const begin = useLatestRequest();
-  const [goalHours, setGoalHours] = useState("");
+  const [grade1Hours, setGrade1Hours] = useState("");
+  const [grade2Hours, setGrade2Hours] = useState("");
+  const [grade3Hours, setGrade3Hours] = useState("");
   const [weekdayMax, setWeekdayMax] = useState("");
   const [weekdayReasonMax, setWeekdayReasonMax] = useState("");
   const [holidayMax, setHolidayMax] = useState("");
@@ -33,7 +36,9 @@ export default function VolunteerCriteriaDialog() {
     try {
       const view = await volunteerApi.getCriteria({ year });
       if (!isCurrent()) return;
-      setGoalHours(String(view.graduation_goal_hours));
+      setGrade1Hours(String(view.grade_1_goal_hours ?? view.graduation_goal_hours));
+      setGrade2Hours(String(view.grade_2_goal_hours ?? view.graduation_goal_hours));
+      setGrade3Hours(String(view.grade_3_goal_hours ?? view.graduation_goal_hours));
       setWeekdayMax(String(view.weekday_daily_cap_hours));
       setWeekdayReasonMax(String(view.weekday_max_special_cap_hours));
       setHolidayMax(String(view.holiday_daily_cap_hours));
@@ -61,14 +66,18 @@ export default function VolunteerCriteriaDialog() {
     if (isSubmitting || loadState !== "ready") return;
     setError(null);
 
-    const g = Number(goalHours);
+    const g1 = Number(grade1Hours);
+    const g2 = Number(grade2Hours);
+    const g3 = Number(grade3Hours);
     const w = Number(weekdayMax);
     const wr = Number(weekdayReasonMax);
     const h = Number(holidayMax);
     const a = Number(assistantMax);
 
-    if (!Number.isFinite(g) || g < 0.5 || g > 999.5 || Math.round(g * 2) !== g * 2) {
-      setError("졸업 목표 시간은 0.5시간 단위로 0.5~999.5시간 사이로 입력해 주세요.");
+    const isValidGoal = (val: number) =>
+      Number.isFinite(val) && val >= 0.5 && val <= 999.5 && Math.round(val * 2) === val * 2;
+    if (!isValidGoal(g1) || !isValidGoal(g2) || !isValidGoal(g3)) {
+      setError("학년별 목표 시간은 0.5시간 단위로 0.5~999.5시간 사이로 입력해 주세요.");
       return;
     }
     if (!Number.isFinite(w) || w <= 0 || w > 2) {
@@ -92,12 +101,16 @@ export default function VolunteerCriteriaDialog() {
     try {
       await volunteerApi.updateCriteria({
         year,
-        total_target_hours: g,
+        total_target_hours: g3,
+        grade_1_target_hours: g1,
+        grade_2_target_hours: g2,
+        grade_3_target_hours: g3,
         weekday_max_hours: w,
         weekday_reason_max_hours: wr,
         holiday_max_hours: h,
         semester_assistant_max_hours: a,
       });
+      notifyDataChanged("volunteer");
       data.onSaved?.();
       close();
     } catch (err) {
@@ -150,21 +163,37 @@ export default function VolunteerCriteriaDialog() {
         ) : null}
         {loadState === "ready" ? (
           <fieldset disabled={isSubmitting} className="contents">
-            <div className="flex flex-col gap-gutter-xs">
-              <label htmlFor="vol-goal" className="font-label text-label-md text-on-surface">
-                3년 누적 졸업 목표 시간 (0.5시간 단위)
-              </label>
-              <input
-                id="vol-goal"
-                type="number"
-                step="0.5"
-                min="0.5"
-                max="999.5"
-                value={goalHours}
-                onChange={(event) => setGoalHours(event.target.value)}
-                className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
+            <fieldset className="flex flex-col gap-gutter-sm">
+              <legend className="font-label text-label-md text-on-surface mb-1">
+                학년별 목표·만점 봉사시간 (0.5시간 단위)
+              </legend>
+              <div className="grid grid-cols-3 gap-gutter-sm">
+                {[
+                  { id: "vol-goal-1", label: "1학년", value: grade1Hours, onChange: setGrade1Hours },
+                  { id: "vol-goal-2", label: "2학년", value: grade2Hours, onChange: setGrade2Hours },
+                  { id: "vol-goal-3", label: "3학년", value: grade3Hours, onChange: setGrade3Hours },
+                ].map((field) => (
+                  <div key={field.id} className="flex flex-col gap-gutter-xs">
+                    <label
+                      htmlFor={field.id}
+                      className="font-label text-label-md text-on-surface-variant"
+                    >
+                      {field.label}
+                    </label>
+                    <input
+                      id={field.id}
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      max="999.5"
+                      value={field.value}
+                      onChange={(event) => field.onChange(event.target.value)}
+                      className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-title text-title-md text-on-surface tabular-nums focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
+                    />
+                  </div>
+                ))}
+              </div>
+            </fieldset>
             <fieldset className="flex flex-col gap-gutter-sm">
               <legend className="font-label text-label-md text-on-surface mb-1">인정 상한 (시간)</legend>
               <div className="grid grid-cols-2 gap-gutter-md">

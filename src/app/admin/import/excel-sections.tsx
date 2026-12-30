@@ -1,12 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useDialog } from "@/components/dialogs/dialog-provider";
 import { checkXlsxFile } from "@/components/dialogs/import-parts";
 import { ErrorNotice } from "@/components/ui/error-notice";
-import NeisAttendanceImportDialog from "@/components/dialogs/neis-attendance-import-dialog";
-import NeisGradeImportDialog from "@/components/dialogs/neis-grade-import-dialog";
-import SubmissionExcelImportDialog from "@/components/dialogs/submission-excel-import-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -17,46 +13,7 @@ import { formatStudentCode, loadStudents } from "@/app/teacher/students/students
 import { downloadXlsx } from "@/lib/xlsx";
 import { useRosterResults, type RosterKind, type RosterResult } from "./roster-results";
 
-type RecordImport = "grade" | "attendance" | "volunteer" | "submission";
-
 const rosterLabels: Record<RosterKind, string> = { student: "학생 명단", teacher: "교사 명단" };
-
-const recordImports: Array<{
-  id: RecordImport;
-  title: string;
-  icon: string;
-  description: string;
-  file: string;
-}> = [
-  {
-    id: "grade",
-    title: "성적 종합일람표",
-    icon: "grading",
-    description: "과목과 채점 기준을 골라 학생 점수로 반영합니다.",
-    file: "나이스 학기말 성적 종합일람표",
-  },
-  {
-    id: "attendance",
-    title: "출결상황",
-    icon: "event_available",
-    description: "출결 기록을 저장하고, 원하면 점수로도 반영합니다.",
-    file: "나이스 학교생활기록부 출결상황",
-  },
-  {
-    id: "volunteer",
-    title: "봉사활동상황",
-    icon: "volunteer_activism",
-    description: "학생별 봉사시간을 한 번에 등록합니다.",
-    file: "1365 봉사 실적 또는 나이스 봉사활동상황",
-  },
-  {
-    id: "submission",
-    title: "실적 점수",
-    icon: "upload_file",
-    description: "평가 항목 하나를 골라 학생별 점수를 등록합니다.",
-    file: "‘양식 받기’의 실적 점수 양식을 채운 파일",
-  },
-];
 
 const templates = [
   {
@@ -68,11 +25,6 @@ const templates = [
     name: "교사 명단 양식",
     file: "teacher_template.xlsx",
     fields: "이메일 · 이름 · 아이디(선택)",
-  },
-  {
-    name: "실적 점수 양식",
-    file: "submission_template.xlsx",
-    fields: "시스템 번호(학번 아님, 아래에서 찾을 수 있습니다) · 점수",
   },
 ];
 
@@ -92,7 +44,7 @@ function downloadCredentials({ kind, credentials }: RosterResult) {
 }
 
 /** 실적 점수 양식에 적을 시스템 번호를 학번과 이름으로 찾아볼 수 있는 파일 */
-function StudentNumbers() {
+export function StudentNumbers() {
   const { year } = useAcademicYear();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -244,11 +196,9 @@ function RosterResultCard({
   );
 }
 
-export function ExcelSections({ onAttendanceImported }: { onAttendanceImported: () => void }) {
-  const { open } = useDialog();
+export function ExcelSections() {
   const { year } = useAcademicYear();
 
-  const [openImport, setOpenImport] = useState<Exclude<RecordImport, "volunteer"> | null>(null);
   const [files, setFiles] = useState<Record<RosterKind, File | null>>({
     student: null,
     teacher: null,
@@ -256,8 +206,6 @@ export function ExcelSections({ onAttendanceImported }: { onAttendanceImported: 
   const [results, setResults] = useRosterResults();
   const [uploading, setUploading] = useState<RosterKind | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const closeImport = () => setOpenImport(null);
 
   function selectFile(kind: RosterKind, selected: File | null) {
     const problem = selected ? checkXlsxFile(selected) : null;
@@ -328,38 +276,6 @@ export function ExcelSections({ onAttendanceImported }: { onAttendanceImported: 
   return (
     <>
       <div className="lg:col-span-2 min-w-0 flex flex-col gap-gutter-md">
-        <Card aria-label="성적 · 출결 · 봉사 · 실적" className="gap-gutter-md">
-          <CardHeader title="성적 · 출결 · 봉사 · 실적" />
-          <div className="grid sm:grid-cols-2 gap-gutter-sm">
-            {recordImports.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                aria-haspopup="dialog"
-                onClick={() =>
-                  item.id === "volunteer" ? open("volunteer-import") : setOpenImport(item.id)
-                }
-                className="group min-w-0 text-left rounded-md border border-outline-variant/60 bg-surface-container-lowest hover:border-primary hover:bg-primary-soft/40 p-gutter-md flex items-start gap-gutter-sm transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <Icon name={item.icon} className="text-[20px] text-primary shrink-0 mt-0.5" />
-                <span className="flex-1 min-w-0 flex flex-col gap-gutter-xs">
-                  <span className="font-title text-title-md text-on-surface">{item.title}</span>
-                  <span className="font-body text-body-sm text-on-surface-variant">
-                    {item.description}
-                  </span>
-                  <span className="font-body text-body-sm text-on-surface">
-                    필요한 파일: {item.file} (.xlsx)
-                  </span>
-                </span>
-                <Icon
-                  name="chevron_right"
-                  className="text-[20px] text-on-surface-variant group-hover:text-primary shrink-0 mt-0.5"
-                />
-              </button>
-            ))}
-          </div>
-        </Card>
-
         <Card aria-label="학생 · 교사 명단" className="gap-gutter-md">
           <CardHeader title="학생 · 교사 명단" />
 
@@ -427,18 +343,11 @@ export function ExcelSections({ onAttendanceImported }: { onAttendanceImported: 
               </a>
             </li>
           ))}
-          <StudentNumbers />
         </ul>
         <p className="font-body text-body-sm text-on-surface-variant">
           양식은 엑셀 파일입니다. 첫 줄은 그대로 두고 둘째 줄부터 채워 저장한 뒤 그대로 올리세요.
         </p>
       </Card>
-
-      {openImport === "submission" ? <SubmissionExcelImportDialog onClose={closeImport} /> : null}
-      {openImport === "grade" ? <NeisGradeImportDialog onClose={closeImport} /> : null}
-      {openImport === "attendance" ? (
-        <NeisAttendanceImportDialog onClose={closeImport} onImported={onAttendanceImported} />
-      ) : null}
     </>
   );
 }
