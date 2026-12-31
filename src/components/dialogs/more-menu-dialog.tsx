@@ -115,6 +115,12 @@ export default function MoreMenuDialog() {
           </DialogButton>
         ))}
         <hr className="my-1 border-outline-variant/40" />
+        <DialogButton
+          dialog="bug-report"
+          className={cn(rowClass, "hover:bg-surface-container")}
+        >
+          <RowContent icon="chat" label="문의하기" tone="muted" />
+        </DialogButton>
         <Link
           href={`${home}/help`}
           onClick={close}

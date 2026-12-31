@@ -26,10 +26,11 @@ export const roles: Record<Role, RoleConfig> = {
     home: "/student",
     nav: [
       { href: "/student", label: "내 현황", icon: "dashboard", tab: "내 현황" },
+      { href: "/student/criteria", label: "인증 기준", icon: "menu_book" },
       { href: "/student/evidence", label: "증빙 내역", icon: "fact_check", tab: "증빙" },
       { href: "/student/volunteer", label: "봉사시간", icon: "volunteer_activism", tab: "봉사" },
       { href: "/student/points", label: "상벌점", icon: "stars", tab: "상벌점" },
-      { href: "/student/ai", label: "AI 인증 코치", icon: "smart_toy", tab: "AI" },
+      { href: "/student/ai", label: "AI 인증 코치", icon: "smart_toy" },
     ],
     cta: { label: "증빙 제출", icon: "upload_file", dialog: "evidence-submit" },
   },
@@ -43,6 +44,7 @@ export const roles: Record<Role, RoleConfig> = {
       { href: "/teacher/points", label: "상벌점 관리", icon: "stars", tab: "상벌점" },
       { href: "/teacher/attendance", label: "출결 관리", icon: "event_available" },
       { href: "/teacher/grades", label: "성적·실적 등록", icon: "grading" },
+      { href: "/teacher/criteria", label: "인증 기준", icon: "menu_book" },
       { href: "/teacher/ai", label: "AI 교사 도우미", icon: "smart_toy" },
     ],
     cta: { label: "실적 등록", icon: "add_circle", dialog: "record-register" },
@@ -91,6 +93,15 @@ export function screenLabel(pathname: string): string {
     isCurrentNav(href, pathname, roles[role].home),
   );
   return screen?.label ?? pathname;
+}
+
+/**
+ * 문의를 쓸 때 미리 골라 둘 화면.
+ * 도움말과 마이페이지는 문의하려고 들른 곳일 수 있어 비워 둔다.
+ */
+export function inquiryScreen(role: Role, pathname: string): string {
+  const { home, nav } = roles[role];
+  return nav.find(({ href }) => isCurrentNav(href, pathname, home))?.href ?? "";
 }
 
 /** 역할 홈은 정확히 일치할 때만, 나머지는 하위 경로까지 현재 메뉴로 본다. */

@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { ErrorScreen } from "@/components/error/error-screen";
 import { HomeLink } from "@/components/error/home-link";
+import { InquiryButton } from "@/components/error/inquiry-button";
 import { Button } from "@/components/ui/button";
 
 export default function ErrorPage({ error, retry }: { error: unknown; retry: () => void }) {
@@ -21,6 +22,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
         <Button size="cta" variant="secondary" onClick={() => retry()}>
           다시 시도
         </Button>
+        <InquiryButton />
         <HomeLink />
       </div>
     </ErrorScreen>

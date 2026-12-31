@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { loadReviewQueue } from "@/app/teacher/evidence/submissions";
+import { DialogButton } from "@/components/dialogs/dialog-button";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { useAcademicYear, useAuth } from "@/lib/api";
@@ -13,6 +14,10 @@ import { useLatestRequest } from "@/lib/hooks/use-latest-request";
 import { isCurrentNav, roles, type NavItem, type Role } from "@/lib/roles";
 import { LogoMark } from "./logo-mark";
 import { Wordmark } from "./wordmark";
+
+/** 메뉴 아래쪽에서 화면을 옮기지 않고 바로 실행하는 버튼 */
+const actionClass =
+  "flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md font-label text-label-lg text-on-surface-variant hover:bg-surface-container-low transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary";
 
 function NavLink({
   item,
@@ -144,6 +149,10 @@ export function SidebarView({
         </nav>
       </div>
       <div className="pt-gutter-md border-t border-outline-variant/40 flex flex-col gap-gutter-xs">
+        <DialogButton dialog="bug-report" className={actionClass}>
+          <Icon name="chat" className="text-[20px]" />
+          문의하기
+        </DialogButton>
         <NavLink
           item={{ href: `${home}/help`, label: "도움말", icon: "help" }}
           current={pathname === `${home}/help`}
@@ -156,7 +165,7 @@ export function SidebarView({
           <button
             type="button"
             onClick={onLogout}
-            className="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md font-label text-label-lg text-on-surface-variant hover:bg-surface-container-low transition-colors duration-state-change focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+            className={actionClass}
           >
             <Icon name="logout" className="text-[20px]" />
             로그아웃
