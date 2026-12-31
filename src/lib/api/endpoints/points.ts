@@ -33,6 +33,7 @@ export type PointCreateInput = {
   reason: string;
   occurred_at: string;
   related_area?: string | null;
+  points?: number;
 };
 
 /** BE-4a: 상벌점 다중 학생 일괄 부여 */
@@ -42,6 +43,7 @@ export type PointBatchCreateInput = {
   reason: string;
   occurred_at: string;
   related_area?: string | null;
+  points?: number;
 };
 
 export type PointUpdateInput = {

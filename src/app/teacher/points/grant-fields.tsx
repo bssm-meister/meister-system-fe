@@ -10,7 +10,7 @@ import { ApiError, pointsApi, todayKstIso, useAcademicYear } from "@/lib/api";
 import type { PointType } from "@/lib/api/endpoints/points";
 import { cn } from "@/lib/cn";
 import { notifyDataChanged } from "@/lib/data-events";
-import { formatPoints, pointLabel, pointTextClass, pointTone } from "@/lib/points";
+import { formatPoints, parseRulePointOptions, pointLabel, pointTextClass, pointTone } from "@/lib/points";
 import { Field, fieldClass, FormError } from "../form-parts";
 import {
   BatchOutcomeNotice,
@@ -35,7 +35,8 @@ export function usePointsGrant(
 
   const [students, setStudents] = useState(initialStudents);
   const [pointType, setPointTypeState] = useState<PointType>("MERIT");
-  const [ruleCode, setRuleCode] = useState("");
+  const [ruleCode, setRuleCodeState] = useState("");
+  const [selectedPoints, setSelectedPoints] = useState<number | null>(null);
   const [occurredAt, setOccurredAt] = useState(todayKstIso);
   const [reason, setReason] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,11 +44,30 @@ export function usePointsGrant(
   const [outcome, setOutcome] = useState<BatchOutcome | null>(null);
 
   const rule = rules.data?.find(({ code }) => code === ruleCode) ?? null;
+  const pointOptions = rule ? parseRulePointOptions(rule) : null;
+  const effectiveAbsPoints = rule
+    ? pointOptions && selectedPoints !== null && pointOptions.options.includes(selectedPoints)
+      ? selectedPoints
+      : Math.abs(rule.points)
+    : 0;
+
+  function setRuleCode(nextCode: string) {
+    setRuleCodeState(nextCode);
+    const nextRule = rules.data?.find(({ code }) => code === nextCode) ?? null;
+    if (!nextRule) {
+      setSelectedPoints(null);
+      return;
+    }
+    const opts = parseRulePointOptions(nextRule);
+    const base = Math.abs(nextRule.points);
+    setSelectedPoints(opts ? (opts.options.includes(base) ? base : opts.options[0]) : null);
+  }
 
   function setPointType(nextType: PointType) {
     setPointTypeState(nextType);
     if (rule && rule.type !== nextType) {
-      setRuleCode("");
+      setRuleCodeState("");
+      setSelectedPoints(null);
     }
   }
 
@@ -76,8 +96,11 @@ export function usePointsGrant(
       reason: trimmedReason,
       occurred_at: occurredAt,
       related_area: rule.related_area ?? null,
+      ...(pointOptions
+        ? { points: rule.type === "MERIT" ? effectiveAbsPoints : -effectiveAbsPoints }
+        : {}),
     };
-    const what = `${pointLabel[rule.type]} ${Math.abs(rule.points)}점`;
+    const what = `${pointLabel[rule.type]} ${effectiveAbsPoints}점`;
 
     setIsSubmitting(true);
     try {
@@ -128,6 +151,9 @@ export function usePointsGrant(
     setStudents,
     ruleCode,
     setRuleCode,
+    pointOptions,
+    effectiveAbsPoints,
+    setSelectedPoints,
     occurredAt,
     setOccurredAt,
     reason,
@@ -211,15 +237,51 @@ export function PointsGrantFields({
               </select>
             </Field>
             {rule ? (
-              <p className="flex items-center gap-gutter-sm font-body text-body-sm text-on-surface-variant">
-                <Badge tone={pointTone[rule.type]}>{pointLabel[rule.type]}</Badge>
-                <span
-                  className={cn("font-title text-title-md tabular-nums", pointTextClass[rule.type])}
-                >
-                  {formatPoints(rule.type, rule.points)}점
-                </span>
-                규정에 정해진 점수입니다.
-              </p>
+              grant.pointOptions ? (
+                <Field label={`부여 점수 (필수)`} htmlFor={`${id}-points`}>
+                  <div
+                    id={`${id}-points`}
+                    role="group"
+                    aria-label="부여 점수 선택"
+                    className="flex flex-wrap gap-gutter-xs"
+                  >
+                    {grant.pointOptions.options.map((value) => {
+                      const active = grant.effectiveAbsPoints === value;
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => grant.setSelectedPoints(value)}
+                          className={cn(
+                            "min-h-9 px-gutter-md rounded-full border font-label text-label-md tabular-nums transition-colors",
+                            active
+                              ? rule.type === "DEMERIT"
+                                ? "border-error bg-error text-on-error"
+                                : "border-primary bg-primary text-on-primary"
+                              : "border-outline-variant/60 bg-surface-container-lowest text-on-surface hover:bg-surface-container",
+                          )}
+                        >
+                          {formatPoints(rule.type, value)}점
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="font-body text-body-sm text-on-surface-variant">
+                    {grant.pointOptions.hint}
+                  </p>
+                </Field>
+              ) : (
+                <p className="flex items-center gap-gutter-sm font-body text-body-sm text-on-surface-variant">
+                  <Badge tone={pointTone[rule.type]}>{pointLabel[rule.type]}</Badge>
+                  <span
+                    className={cn("font-title text-title-md tabular-nums", pointTextClass[rule.type])}
+                  >
+                    {formatPoints(rule.type, rule.points)}점
+                  </span>
+                  규정에 정해진 점수입니다.
+                </p>
+              )
             ) : null}
             <Field label="발생일 (필수)" htmlFor={`${id}-date`}>
               <input
