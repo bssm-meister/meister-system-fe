@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { RuleGroups } from "@/components/criteria/rule-groups";
 import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
@@ -222,7 +223,15 @@ export function StudentPointsView() {
             </p>
           ) : null}
           {rules.data && rules.data.length > 0 ? (
-            <RuleGroups rules={rules.data} />
+            <>
+              <RuleGroups rules={rules.data} />
+              <Link
+                href="/student/criteria?tab=rules"
+                className="self-start inline-flex items-center min-h-10 font-label text-label-lg text-primary hover:underline rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                생활규정 크게 보기
+              </Link>
+            </>
           ) : null}
         </div>
       </SidePanel>
