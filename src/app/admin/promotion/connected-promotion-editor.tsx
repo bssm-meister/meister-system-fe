@@ -168,7 +168,6 @@ export function ConnectedPromotionEditor({
       {
         key: `manual-${Date.now()}-${prev.length}`,
         student_id: null,
-        student_uid: null,
         name: "",
         enrollment_status: "ENROLLED",
         current_grade: gradeFilter || "1",

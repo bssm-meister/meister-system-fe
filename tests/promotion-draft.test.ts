@@ -11,7 +11,6 @@ import { endSession } from "../src/lib/session-cleanup.ts";
 
 const student = (id: number, seat: Partial<SourceRosterStudent> = {}): SourceRosterStudent => ({
   student_id: id,
-  student_uid: null,
   name: `학생${id}`,
   current_grade: 1,
   current_class: 1,
