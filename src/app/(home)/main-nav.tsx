@@ -9,7 +9,7 @@ import { loginPath } from "@/lib/login-redirect";
 import { openLogin } from "./home-login";
 
 const sections = [
-  { id: "guide", label: "인증제 소개" },
+  { id: "guide", label: "인증 영역" },
   { id: "steps", label: "인정 절차" },
   { id: "faq", label: "FAQ" },
 ];
