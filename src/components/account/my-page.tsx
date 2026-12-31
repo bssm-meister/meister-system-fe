@@ -39,9 +39,6 @@ function buildChips(role: Role, user: UserProfile): string[] {
 
 function buildAffiliation(role: Role, user: UserProfile): { label: string; value: string } | null {
   if (role === "student") {
-    if (user.student_uid) {
-      return { label: "학생 코드", value: user.student_uid };
-    }
     return null;
   }
   if (role === "teacher") {
