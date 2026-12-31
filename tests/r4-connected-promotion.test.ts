@@ -28,7 +28,6 @@ afterEach(() => {
 const sampleRoster: SourceRosterStudent[] = [
   {
     student_id: 101,
-    student_uid: "20260101",
     name: "홍길동",
     current_grade: 1,
     current_class: 1,
@@ -38,7 +37,6 @@ const sampleRoster: SourceRosterStudent[] = [
   },
   {
     student_id: 102,
-    student_uid: "20250203",
     name: "김영희",
     current_grade: 2,
     current_class: 2,
@@ -48,7 +46,6 @@ const sampleRoster: SourceRosterStudent[] = [
   },
   {
     student_id: 103,
-    student_uid: "20240305",
     name: "이철수",
     current_grade: 3,
     current_class: 1,

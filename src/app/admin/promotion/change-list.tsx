@@ -380,7 +380,8 @@ function PromotionFlow({ sourceYear }: { sourceYear: number }) {
           ) : (
             <>
               <p className="font-body text-body-sm text-on-surface-variant text-pretty">
-                학생고유번호, 학년, 반, 번호 열은 꼭 있어야 하고 학과 열은 없어도 됩니다. 포트폴리오
+                이름, 학번(또는 현재학년·현재반·현재번호), 학년, 반, 번호 열은 꼭 있어야 하고
+                이메일·학과 열은 없어도 됩니다. 이메일 열이 있으면 보조 매칭에 사용하며, 포트폴리오
                 명렬표를 올리면 민감한 정보가 든 열은 읽지 않습니다.
               </p>
               <form onSubmit={(e) => void handleUpload(e)} className="flex flex-col gap-gutter-md">
