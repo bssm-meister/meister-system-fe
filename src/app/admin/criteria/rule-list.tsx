@@ -104,9 +104,7 @@ export function RuleList() {
         description: `${year}학년도 생활규정 ${targets.length}건을 한 번에 삭제합니다. 삭제한 뒤에는 상벌점을 줄 때 고를 수 없습니다.`,
       },
       onSubmit: async () => {
-        for (const rule of targets) {
-          await pointsApi.deleteRule(rule.id);
-        }
+        await pointsApi.deleteRulesBatch(targets.map((rule) => rule.id));
         await load();
       },
     });
