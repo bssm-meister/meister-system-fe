@@ -19,7 +19,7 @@ const templates = [
   {
     name: "학생 명단 양식",
     file: "student_template.xlsx",
-    fields: "이메일 · 이름 · 학생 고유번호 · 학년 · 반 · 번호 · 아이디(선택) · 학과 · 입학 연도",
+    fields: "이메일 · 이름 · 학년 · 반 · 번호 · 아이디(선택) · 학과 · 입학 연도",
   },
   {
     name: "교사 명단 양식",

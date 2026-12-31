@@ -47,7 +47,7 @@ export type BatchImportResult = {
 
 export type CreateStudentInput = {
   name: string;
-  student_uid: string;
+  student_uid?: string;
   grade: number;
   class_no: number;
   number: number;

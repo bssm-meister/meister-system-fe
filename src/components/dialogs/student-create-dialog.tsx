@@ -23,7 +23,6 @@ export default function StudentCreateDialog() {
   const { year: activeYear, years } = useAcademicYear();
 
   const [name, setName] = useState("");
-  const [studentUid, setStudentUid] = useState("");
   const [targetYear, setTargetYear] = useState(String(activeYear));
   const [grade, setGrade] = useState("");
   const [classNo, setClassNo] = useState("");
@@ -40,7 +39,6 @@ export default function StudentCreateDialog() {
     if (isSubmitting) return;
 
     const trimmedName = name.trim();
-    const trimmedUid = studentUid.trim();
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedId = loginId.trim();
     const parsedGrade = Number(grade);
@@ -49,10 +47,6 @@ export default function StudentCreateDialog() {
 
     if (!trimmedName) {
       setErrorMessage("이름을 입력해 주세요.");
-      return;
-    }
-    if (!trimmedUid) {
-      setErrorMessage("학생 고유번호를 입력해 주세요.");
       return;
     }
     if (!Number.isInteger(parsedGrade) || parsedGrade < 1 || parsedGrade > 3) {
@@ -78,7 +72,6 @@ export default function StudentCreateDialog() {
     try {
       const created = await adminApi.createStudent({
         name: trimmedName,
-        student_uid: trimmedUid,
         grade: parsedGrade,
         class_no: parsedClass,
         number: parsedNumber,
@@ -141,38 +134,21 @@ export default function StudentCreateDialog() {
           </div>
         ) : null}
         <fieldset disabled={isSubmitting} className="flex flex-col gap-gutter-md">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
-            <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-on-surface">이름 *</span>
-              <input
-                type="text"
-                maxLength={20}
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  if (errorMessage) setErrorMessage(null);
-                }}
-                placeholder="예: 김민준"
-                required
-                className={inputClass}
-              />
-            </label>
-            <label className="flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-md text-on-surface">학생 고유번호 *</span>
-              <input
-                type="text"
-                maxLength={50}
-                value={studentUid}
-                onChange={(e) => {
-                  setStudentUid(e.target.value);
-                  if (errorMessage) setErrorMessage(null);
-                }}
-                placeholder="예: S2026-0001"
-                required
-                className={`${inputClass} font-mono tabular-nums`}
-              />
-            </label>
-          </div>
+          <label className="flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-md text-on-surface">이름 *</span>
+            <input
+              type="text"
+              maxLength={20}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (errorMessage) setErrorMessage(null);
+              }}
+              placeholder="예: 김민준"
+              required
+              className={inputClass}
+            />
+          </label>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-gutter-sm">
             <label className="flex flex-col gap-gutter-xs">
