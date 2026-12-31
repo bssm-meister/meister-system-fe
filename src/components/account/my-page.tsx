@@ -121,6 +121,11 @@ export function MyPage({ role }: { role: Role }) {
             />
             {affiliation ? <Row {...affiliation} /> : null}
             <Row label="다크 모드" value="어두운 화면으로 보기" control={<ThemeSwitch />} />
+            <Row
+              label="문의"
+              value="오류나 불편한 점을 관리자에게 알립니다"
+              action={{ label: "문의하기", dialog: "bug-report" }}
+            />
           </div>
           {/* 데스크톱은 사이드바에 로그아웃이 있다 */}
           <div className="pt-gutter-sm border-t border-outline-variant/40 flex justify-end lg:hidden">

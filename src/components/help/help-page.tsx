@@ -1,8 +1,8 @@
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Card, CardHeader } from "@/components/ui/card";
 import type { Role } from "@/lib/roles";
+import { HelpContact } from "./help-contact";
 import { accountHelp, helpContacts, helpTopics } from "./help-topics";
-import { HelpExtras } from "./help-extras";
 
 /** 도움말. role을 넘기지 않으면 로그인하지 않은 사람에게 보일 내용만 나온다. */
 export function HelpPage({ role }: { role?: Role }) {
@@ -26,13 +26,14 @@ export function HelpPage({ role }: { role?: Role }) {
           </dl>
         </Card>
       ))}
-      {role ? <HelpExtras role={role} /> : null}
-      <Card aria-label="물어볼 곳" className="gap-gutter-sm">
-        <CardHeader title="물어볼 곳" />
-        <p className="font-body text-body-lg text-on-surface text-pretty">
-          {helpContacts[role ?? "guest"]}
-        </p>
-      </Card>
+      {role ? (
+        <HelpContact role={role} />
+      ) : (
+        <Card aria-label="물어볼 곳" className="gap-gutter-sm">
+          <CardHeader title="물어볼 곳" />
+          <p className="font-body text-body-lg text-on-surface text-pretty">{helpContacts.guest}</p>
+        </Card>
+      )}
     </PageMain>
   );
 }
