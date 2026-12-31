@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { PageMain, PageTitle } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClass } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ProgressBar } from "@/components/ui/progress-bar";
 import { studentApi, useAcademicYear, useAuth, volunteerApi } from "@/lib/api";
@@ -251,22 +251,35 @@ const gradeTones = { S: "success", A: "info", B: "warning" } as const;
 function AreaScores({ areas }: { areas: AnnualAreaScore[] }) {
   return (
     <section aria-labelledby="area-scores" className="flex flex-col gap-gutter-sm">
-      <div className="flex items-center justify-between gap-gutter-sm">
+      <div className="flex flex-wrap items-center justify-between gap-x-gutter-sm">
         <h2
           id="area-scores"
           className="font-title text-title-lg lg:font-headline lg:text-headline-md text-on-surface"
         >
           영역별 인증 점수
         </h2>
-        <Button
-          variant="text"
-          size="compact"
-          dialog="certificate-print"
-          className="gap-gutter-xs shrink-0"
-        >
-          <Icon name="print" className="text-[18px]" />
-          인증서 인쇄
-        </Button>
+        <div className="flex max-lg:-mx-gutter-sm">
+          <Link
+            href="/student/criteria"
+            className={buttonClass({
+              variant: "text",
+              size: "compact",
+              className: "gap-gutter-xs shrink-0 max-lg:px-gutter-sm",
+            })}
+          >
+            <Icon name="menu_book" className="text-[18px] max-lg:hidden" />
+            인증 기준
+          </Link>
+          <Button
+            variant="text"
+            size="compact"
+            dialog="certificate-print"
+            className="gap-gutter-xs shrink-0 max-lg:px-gutter-sm"
+          >
+            <Icon name="print" className="text-[18px] max-lg:hidden" />
+            인증서 인쇄
+          </Button>
+        </div>
       </div>
       {areas.length === 0 ? (
         <p className="bg-surface-container-lowest rounded-lg p-gutter-md font-body text-body-md text-on-surface-variant">

@@ -46,6 +46,11 @@ const textSize = {
   text: "컴퓨터에서는 Ctrl(맥은 Command)과 + 키를 함께 누르면 화면이 커지고, 0 키를 함께 누르면 원래대로 돌아옵니다. 휴대폰에서는 브라우저 메뉴의 글자 크기나 확대 기능을 쓰세요.",
 };
 
+const criteriaPlace = {
+  term: "인증 기준은 어디서 보나요?",
+  text: "메뉴의 ‘인증 기준’에 영역별 점수표와 생활규정, 학년별 PDF 원본이 있습니다. 휴대폰에서는 아래 메뉴의 ‘더보기’에 있습니다.",
+};
+
 export const accountHelp: HelpSection = {
   title: "로그인과 계정",
   items: [
@@ -68,6 +73,7 @@ export const helpTopics: Record<Role, HelpSection[]> = {
           term: "증빙은 어떻게 내나요?",
           text: "‘증빙 제출’을 누르고 영역과 세부 항목을 고른 뒤, 활동명을 적고 파일이나 링크를 올리세요. 어떤 항목인지 모르겠으면 활동명을 적고 ‘AI 항목 추천’을 눌러 보세요.",
         },
+        criteriaPlace,
         commonAnswers.files,
         {
           term: "보완 요청을 받았어요",
@@ -111,6 +117,7 @@ export const helpTopics: Record<Role, HelpSection[]> = {
           term: "다른 교사가 준 상벌점을 고칠 수 없어요",
           text: "내가 부여한 내역만 고치거나 지울 수 있습니다. 부여한 교사에게 부탁하세요.",
         },
+        criteriaPlace,
         {
           term: "휴대폰에서 봉사시간은 어디에 있나요?",
           text: "아래 메뉴의 ‘더보기’에 있습니다.",

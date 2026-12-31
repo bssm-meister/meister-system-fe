@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
+import { RuleGroups } from "@/components/criteria/rule-groups";
 import { PageMain, PageTitle, SidePanel, SplitPage } from "@/components/shell/page-layout";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -15,6 +17,7 @@ import { useDataChanged } from "@/lib/data-events";
 import { formatKstDate } from "@/lib/certification";
 import { ErrorNotice } from "@/components/ui/error-notice";
 import { useKeyedLoad } from "@/lib/hooks/use-keyed-load";
+import { netDemeritAlertLevels } from "@/lib/points";
 
 const columns: Array<{ caption: string; className?: string }> = [
   { caption: "발생일" },
@@ -23,9 +26,6 @@ const columns: Array<{ caption: string; className?: string }> = [
   { caption: "점수", className: "text-right" },
   { caption: "부여한 선생님" },
 ];
-
-/** 순벌점이 이 점수가 되면 담임·부담임 선생님께 알림이 간다. */
-const alertLevels = [10, 20];
 
 function signedPoints(type: PointType, points: number): string {
   if (points === 0) return "0점";
@@ -206,39 +206,32 @@ export function StudentPointsView() {
           </section>
         ) : null}
       </PageMain>
-      <SidePanel label="상벌점 항목" className="lg:w-[280px] xl:w-[380px]">
+      <SidePanel label="생활규정" className="lg:w-[280px] xl:w-[380px]">
         <div className="flex flex-col gap-gutter-sm lg:gap-gutter-lg">
           <h2 className="pb-gutter-xs lg:pb-gutter-md border-b border-outline-variant/40 font-title text-title-md lg:font-headline lg:text-headline-md text-on-surface">
-            상벌점 항목
+            생활규정
           </h2>
           {rules.error ? <ErrorNotice onRetry={rules.reload}>{rules.error}</ErrorNotice> : null}
           {rules.isLoading ? (
             <p role="status" className="font-body text-body-sm text-on-surface-variant">
-              상벌점 항목을 불러오는 중입니다...
+              생활규정을 불러오는 중입니다...
             </p>
           ) : null}
           {rules.data?.length === 0 ? (
             <p className="font-body text-body-sm text-on-surface-variant">
-              {year}학년도에 등록된 상벌점 항목이 없습니다.
+              {year}학년도에 등록된 생활규정이 없습니다.
             </p>
           ) : null}
           {rules.data && rules.data.length > 0 ? (
-            <ul className="divide-y divide-outline-variant/40">
-              {rules.data.map((rule) => (
-                <li
-                  key={rule.id}
-                  className="py-gutter-xs lg:py-gutter-sm first:pt-0 last:pb-0 flex items-center justify-between gap-gutter-sm"
-                >
-                  <span className="font-body text-body-md text-on-surface">{rule.name}</span>
-                  <Badge
-                    tone={rule.type === "MERIT" ? "primary" : "error"}
-                    className="tabular-nums shrink-0 max-lg:py-0.5"
-                  >
-                    {signedPoints(rule.type, rule.points)}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <>
+              <RuleGroups rules={rules.data} />
+              <Link
+                href="/student/criteria?tab=rules"
+                className="self-start inline-flex items-center min-h-10 font-label text-label-lg text-primary hover:underline rounded-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                생활규정 크게 보기
+              </Link>
+            </>
           ) : null}
         </div>
       </SidePanel>
@@ -250,7 +243,7 @@ function PointsSummary({ items }: { items: PointView[] }) {
   const merit = sumPoints(items, "MERIT");
   const demerit = sumPoints(items, "DEMERIT");
   const netDemerit = Math.max(0, demerit - merit);
-  const nextLevel = alertLevels.find((level) => netDemerit < level);
+  const nextLevel = netDemeritAlertLevels.find((level) => netDemerit < level);
 
   return (
     <Card aria-label="상벌점 합계" className="gap-gutter-sm">
@@ -270,7 +263,7 @@ function PointsSummary({ items }: { items: PointView[] }) {
         <StatTile label="순벌점" value={`${netDemerit}점`} size="lg" />
       </div>
       <p className="font-body text-body-sm lg:text-body-md text-on-surface-variant text-pretty tabular-nums">
-        순벌점은 벌점에서 상점을 뺀 점수이고, {alertLevels.join("점과 ")}점이 되면 담임·부담임
+        순벌점은 벌점에서 상점을 뺀 점수이고, {netDemeritAlertLevels.join("점과 ")}점이 되면 담임·부담임
         선생님께 알림이 갑니다.
         {nextLevel !== undefined ? ` 다음 알림까지 ${nextLevel - netDemerit}점 남았습니다.` : ""}
       </p>

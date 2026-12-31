@@ -666,6 +666,90 @@ function summarizeRows(rows: string[]): string {
   return rows.length > 3 ? `${preview} 외 ${rows.length - 3}` : preview;
 }
 
+export type RuleRow = { label: string; value: string };
+
+function formatRange(min?: number, max?: number): string {
+  if (min !== undefined && max !== undefined) return `${min}~${max}`;
+  if (min !== undefined) return `${min} 이상`;
+  return max !== undefined ? `${max} 이하` : "";
+}
+
+/** 저장된 배점 규칙을 줄마다 나눠 표로 보일 수 있게 한다. 정한 규칙이 없으면 빈 배열이다. */
+export function describeRuleRows(
+  scoringType: ScoringTypeCode,
+  rawConfig: Record<string, unknown> | null | undefined,
+): RuleRow[] {
+  const cfg = rawConfig ?? {};
+  const toNumber = (value: unknown) => {
+    if (value === undefined || value === null || value === "") return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  };
+  const row = (label: string, value: number | null, format: (n: number) => string): RuleRow[] =>
+    value === null ? [] : [{ label, value: format(value) }];
+  const points = (n: number) => `${n}점`;
+
+  switch (scoringType) {
+    case 1:
+      return row("인정되면", toNumber(cfg.score ?? cfg.fixed_score), points);
+    case 2:
+      return formatRates(cfg)
+        .split(" · ")
+        .filter(Boolean)
+        .map((rate, idx) => ({
+          label: idx === 0 ? "점수가 가장 높은 것" : `${idx + 1}번째로 높은 것`,
+          value: `${rate}%`,
+        }));
+    case 3:
+      return normalizeRuleTable(cfg.table ?? cfg.brackets).map((item, idx) => {
+        const range = formatRange(item.min, item.max);
+        const name = item.label.trim();
+        return {
+          label: name && range ? `${name} (${range})` : name || range || `구간 ${idx + 1}`,
+          value: points(item.score),
+        };
+      });
+    case 4:
+      return row("1시간마다", toNumber(cfg.unit_score ?? cfg.unit_rate), points);
+    case 5: {
+      const penalty = toNumber(cfg.penalty_per_unit);
+      if (penalty === null) {
+        return row("1건마다", toNumber(cfg.unit_score ?? cfg.score_per_count), (n) => `+${n}점`);
+      }
+      return [
+        ...row("기준 점수", toNumber(cfg.base_score), points),
+        { label: "1건마다", value: `−${penalty}점` },
+      ];
+    }
+    case 6: {
+      const weights = cfg.weights && typeof cfg.weights === "object" ? cfg.weights : {};
+      const named = !Array.isArray(weights);
+      return [
+        ...Object.entries(weights).flatMap(([key, value], idx) =>
+          row(named ? key : `${idx + 1}번째 점수`, toNumber(value), (n) => `× ${n}`),
+        ),
+        ...row("기본 점수", toNumber(cfg.base_score), points),
+        ...row("가산점", toNumber(cfg.bonus), (n) => `+${n}점`),
+      ];
+    }
+    case 7: {
+      const cutoffs = Array.isArray(cfg.cutoffs) ? cfg.cutoffs : [];
+      const scores = Array.isArray(cfg.scores) ? cfg.scores : [];
+      return [
+        ...cutoffs.flatMap((cutoff, idx) =>
+          row(`상위 ${Number(cutoff)}% 이내`, toNumber(scores[idx]), points),
+        ),
+        ...row("그 밖", cutoffs.length > 0 ? toNumber(scores[cutoffs.length]) : null, points),
+      ];
+    }
+    default:
+      return normalizeRuleTable(cfg.rubric ?? cfg.table).map((item, idx) => ({
+        label: item.label || `등급 ${idx + 1}`,
+        value: points(item.score),
+      }));
+  }
+}
+
 export type CriteriaItemModel = {
   item_id: number;
   area_id: number;
