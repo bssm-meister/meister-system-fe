@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { describeRuleRows } from "../src/app/admin/criteria/areas.ts";
 import { criteriaPdfName, criteriaPdfs, findCriteriaPdf } from "../src/lib/criteria-pdf.ts";
 import { groupRulesByPoints } from "../src/lib/points.ts";
-import { roles, screenLabel } from "../src/lib/roles.ts";
+import { inquiryScreen, roles, screenLabel } from "../src/lib/roles.ts";
 
 test("배점 규칙을 유형마다 읽을 수 있는 줄로 나눈다", () => {
   assert.deepEqual(describeRuleRows(1, { score: 10 }), [{ label: "인정되면", value: "10점" }]);
@@ -94,4 +94,12 @@ test("인증 기준이 메뉴에 있고 휴대폰 하단 탭은 더보기까지 
     const tabs = nav.filter((item) => item.tab).length;
     assert.ok(tabs + (tabs < nav.length ? 1 : 0) <= 5);
   }
+});
+
+test("문의 창은 보고 있던 화면을 미리 고르고 도움말에서는 비워 둔다", () => {
+  assert.equal(inquiryScreen("student", "/student/volunteer"), "/student/volunteer");
+  assert.equal(inquiryScreen("teacher", "/teacher/students/12"), "/teacher/students");
+  assert.equal(inquiryScreen("student", "/student"), "/student");
+  assert.equal(inquiryScreen("student", "/student/help"), "");
+  assert.equal(inquiryScreen("student", "/student/mypage"), "");
 });

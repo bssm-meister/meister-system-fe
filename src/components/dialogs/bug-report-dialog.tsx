@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { DialogFooter, DialogFrame, DialogHeader } from "@/components/dialogs/dialog-frame";
 import { useDialogData } from "@/components/dialogs/dialog-provider";
@@ -8,16 +9,18 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ApiError, useAuth } from "@/lib/api";
 import { apiPost } from "@/lib/api/client";
-import { screensOf } from "@/lib/roles";
+import { inquiryScreen, screensOf } from "@/lib/roles";
 
 export type BugReportDialogData = {
   onSubmitted?: () => void;
 };
 
+/** 어느 화면에서나 여는 문의 창. 지금 보고 있던 화면을 미리 골라 둔다. */
 export default function BugReportDialog() {
   const data = useDialogData<BugReportDialogData>({});
   const { user } = useAuth();
-  const [pagePath, setPagePath] = useState("");
+  const pathname = usePathname();
+  const [pagePath, setPagePath] = useState(() => (user ? inquiryScreen(user.role, pathname) : ""));
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,7 +51,7 @@ export default function BugReportDialog() {
       data.onSubmitted?.();
       setDone(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "버그 신고 접수에 실패했습니다.");
+      setError(err instanceof ApiError ? err.message : "문의를 보내지 못했습니다. 잠시 후 다시 시도해 주세요.");
     } finally {
       setIsSubmitting(false);
     }
@@ -57,8 +60,12 @@ export default function BugReportDialog() {
   if (done) {
     return (
       <SubmittedDialog
-        title="버그 신고를 접수했습니다"
-        description="제보해 주셔서 감사합니다. 담당자가 확인 후 조치하겠습니다."
+        title="문의를 보냈습니다"
+        description={
+          user?.role === "student"
+            ? "관리자가 확인합니다. 급한 일은 담임 선생님께 직접 말씀드리세요."
+            : "관리자가 확인합니다."
+        }
       />
     );
   }
@@ -72,9 +79,9 @@ export default function BugReportDialog() {
     >
       <DialogHeader
         titleId="bug-report-title"
-        title="버그 · 불편사항 신고"
+        title="문의하기"
         descriptionId="bug-report-desc"
-        description="이용 중 발견한 오류나 개선이 필요한 부분을 알려 주세요."
+        description="오류나 불편한 점, 바라는 점을 적어 주세요. 관리자에게 전달됩니다."
       />
       <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-gutter-md">
         {error ? (
@@ -89,7 +96,7 @@ export default function BugReportDialog() {
         {user ? (
           <div className="flex flex-col gap-gutter-xs">
             <label htmlFor="bug-page" className="font-label text-label-md text-on-surface">
-              문제가 생긴 화면 (선택)
+              어느 화면인가요? (선택)
             </label>
             <select
               id="bug-page"
@@ -97,7 +104,7 @@ export default function BugReportDialog() {
               onChange={(e) => setPagePath(e.target.value)}
               className="w-full min-h-11 px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20"
             >
-              <option value="">잘 모르겠음</option>
+              <option value="">정하지 않음</option>
               {screensOf(user.role).map(({ href, label }) => (
                 <option key={href} value={href}>
                   {label}
@@ -123,7 +130,7 @@ export default function BugReportDialog() {
         </div>
         <div className="flex flex-col gap-gutter-xs">
           <label htmlFor="bug-desc" className="font-label text-label-md text-on-surface">
-            상세 내용
+            내용
           </label>
           <textarea
             id="bug-desc"
@@ -132,7 +139,7 @@ export default function BugReportDialog() {
             maxLength={2000}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="어떤 화면에서 어떤 동작을 했을 때 문제가 발생했는지 적어 주세요."
+            placeholder="오류라면 무엇을 눌렀을 때 어떻게 되었는지 적어 주세요."
             className="w-full px-gutter-md py-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-md text-on-surface focus:outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 resize-y"
           />
         </div>
@@ -141,8 +148,7 @@ export default function BugReportDialog() {
             취소
           </Button>
           <Button variant="primary" size="md" pill type="submit" disabled={isSubmitting}>
-            <Icon name="bug_report" className="text-[18px]" />
-            {isSubmitting ? "접수 중..." : "신고 접수"}
+            {isSubmitting ? "보내는 중..." : "보내기"}
           </Button>
         </DialogFooter>
       </form>

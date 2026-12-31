@@ -95,6 +95,15 @@ export function screenLabel(pathname: string): string {
   return screen?.label ?? pathname;
 }
 
+/**
+ * 문의를 쓸 때 미리 골라 둘 화면.
+ * 도움말과 마이페이지는 문의하려고 들른 곳일 수 있어 비워 둔다.
+ */
+export function inquiryScreen(role: Role, pathname: string): string {
+  const { home, nav } = roles[role];
+  return nav.find(({ href }) => isCurrentNav(href, pathname, home))?.href ?? "";
+}
+
 /** 역할 홈은 정확히 일치할 때만, 나머지는 하위 경로까지 현재 메뉴로 본다. */
 export function isCurrentNav(href: string, pathname: string, home: string) {
   return href === home ? pathname === home : pathname === href || pathname.startsWith(`${href}/`);
