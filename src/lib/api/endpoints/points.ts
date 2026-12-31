@@ -120,6 +120,9 @@ export const pointsApi = {
   deleteRule: (ruleId: number) =>
     apiDelete<RuleView>(`/merit/rules/${ruleId}`),
 
+  deleteRulesBatch: (ruleIds: number[]) =>
+    apiPost<{ deleted_count: number }>("/merit/rules/batch-delete", { rule_ids: ruleIds }),
+
   list: (query?: PointsQuery) =>
     apiGetEnvelope<PointPage>("/points", query),
 
