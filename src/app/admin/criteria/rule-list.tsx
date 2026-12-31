@@ -11,6 +11,7 @@ import { ApiError, pointsApi, useAcademicYear } from "@/lib/api";
 import type { PointType, RuleView } from "@/lib/api/endpoints/points";
 import { cn } from "@/lib/cn";
 import { useLatestRequest } from "@/lib/hooks/use-latest-request";
+import { parseRulePointOptions } from "@/lib/points";
 
 const fieldClass =
   "min-h-10 px-gutter-sm rounded-md border border-outline-variant/60 bg-surface-container-lowest font-body text-body-sm text-on-surface";
@@ -18,7 +19,17 @@ const fieldClass =
 type Loaded = { year: number; rules: RuleView[]; error: string | null };
 
 function signedPoints(rule: RuleView): string {
-  return `${rule.type === "MERIT" ? "+" : "−"}${Math.abs(rule.points)}점`;
+  const sign = rule.type === "MERIT" ? "+" : "−";
+  const parsed = parseRulePointOptions(rule);
+  if (parsed && parsed.options.length > 1) {
+    if (parsed.hint.startsWith("교시당")) {
+      return `교시당 ${sign}${Math.abs(rule.points)}점`;
+    }
+    const lo = parsed.options[0];
+    const hi = parsed.options[parsed.options.length - 1];
+    return `${sign}${lo}~${hi}점`;
+  }
+  return `${sign}${Math.abs(rule.points)}점`;
 }
 
 /** 상벌점을 줄 때 고르는 생활규정 목록 */
@@ -30,12 +41,16 @@ export function RuleList() {
   const [typeFilter, setTypeFilter] = useState<"" | PointType>("");
   const [includeInactive, setIncludeInactive] = useState(true);
   const [query, setQuery] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
   const load = useCallback(async () => {
     const isCurrent = begin();
     try {
       const rows = await pointsApi.listRules({ year, include_inactive: true });
-      if (isCurrent()) setResult({ year, rules: Array.isArray(rows) ? rows : [], error: null });
+      if (isCurrent()) {
+        setResult({ year, rules: Array.isArray(rows) ? rows : [], error: null });
+        setSelectedIds([]);
+      }
     } catch (err) {
       if (!isCurrent()) return;
       const error = err instanceof ApiError ? err.message : "생활규정을 불러오지 못했습니다.";
@@ -60,6 +75,42 @@ export function RuleList() {
           .toLowerCase()
           .includes(keyword)),
   );
+
+  const visibleIds = new Set(visibleRules.map((rule) => rule.id));
+  const selectedVisibleIds = selectedIds.filter((id) => visibleIds.has(id));
+
+  function toggleRule(id: number) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
+
+  function toggleSection(rules: RuleView[]) {
+    const ids = rules.map((rule) => rule.id);
+    const allSelected = ids.every((id) => selectedIds.includes(id));
+    setSelectedIds((prev) =>
+      allSelected ? prev.filter((id) => !ids.includes(id)) : Array.from(new Set([...prev, ...ids])),
+    );
+  }
+
+  function deleteSelected() {
+    if (selectedVisibleIds.length === 0) return;
+    const targets = visibleRules.filter((rule) => selectedVisibleIds.includes(rule.id));
+    open("delete-confirm", {
+      data: {
+        title: `선택한 생활규정 ${targets.length}건을 삭제할까요?`,
+        target:
+          targets.length <= 3
+            ? targets.map((rule) => rule.name).join(", ")
+            : `${targets[0].name} 외 ${targets.length - 1}건`,
+        description: `${year}학년도 생활규정 ${targets.length}건을 한 번에 삭제합니다. 삭제한 뒤에는 상벌점을 줄 때 고를 수 없습니다.`,
+      },
+      onSubmit: async () => {
+        for (const rule of targets) {
+          await pointsApi.deleteRule(rule.id);
+        }
+        await load();
+      },
+    });
+  }
 
   function retry() {
     setResult(null);
@@ -152,6 +203,19 @@ export function RuleList() {
           />
           사용 안 하는 규정 포함
         </label>
+        {selectedVisibleIds.length > 0 ? (
+          <div className="ml-auto flex items-center gap-gutter-xs">
+            <span className="font-label text-label-md text-on-surface-variant tabular-nums">
+              {selectedVisibleIds.length}건 선택
+            </span>
+            <Button variant="text" size="compact" onClick={() => setSelectedIds([])}>
+              해제
+            </Button>
+            <Button variant="dangerText" size="compact" onClick={deleteSelected}>
+              선택 삭제
+            </Button>
+          </div>
+        ) : null}
       </div>
       {!loaded ? (
         <EmptyCard>생활규정을 불러오는 중...</EmptyCard>
@@ -166,17 +230,36 @@ export function RuleList() {
         (["MERIT", "DEMERIT"] as const).map((type) => {
           const rules = visibleRules.filter((rule) => rule.type === type);
           if (rules.length === 0) return null;
+          const allChecked = rules.every((rule) => selectedIds.includes(rule.id));
           return (
             <section key={type} className="flex flex-col gap-gutter-xs">
-              <h3 className="font-label text-label-lg text-on-surface-variant">
-                {type === "MERIT" ? "상점" : "벌점"} {rules.length}건
-              </h3>
+              <div className="flex items-center gap-gutter-sm">
+                <label className="inline-flex items-center gap-gutter-xs cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allChecked}
+                    onChange={() => toggleSection(rules)}
+                    aria-label={`${type === "MERIT" ? "상점" : "벌점"} 전체 선택`}
+                    className="rounded-xs border-outline-variant text-primary focus:ring-primary"
+                  />
+                  <h3 className="font-label text-label-lg text-on-surface-variant">
+                    {type === "MERIT" ? "상점" : "벌점"} {rules.length}건
+                  </h3>
+                </label>
+              </div>
               <ul className="divide-y divide-outline-variant/30 border-y border-outline-variant/30">
                 {rules.map((rule) => (
                   <li
                     key={rule.id}
                     className="py-gutter-sm flex flex-wrap items-center gap-x-gutter-md gap-y-gutter-xs"
                   >
+                    <input
+                      type="checkbox"
+                      checked={selectedIds.includes(rule.id)}
+                      onChange={() => toggleRule(rule.id)}
+                      aria-label={`선택, ${rule.name}`}
+                      className="rounded-xs border-outline-variant text-primary focus:ring-primary shrink-0"
+                    />
                     <div className="flex-1 min-w-[180px] flex flex-col gap-0.5">
                       <span
                         className={cn(
