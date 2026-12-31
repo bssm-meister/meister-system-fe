@@ -103,7 +103,7 @@ export function ConnectedPromotionEditor({
       if (classFilter && row.current_class !== classFilter) return false;
       if (!keyword) return true;
       const seat = `${row.current_grade}${row.current_class}${String(row.current_number).padStart(2, "0")}`;
-      return `${row.name} ${row.student_uid ?? ""} ${seat}`.toLowerCase().includes(keyword);
+      return `${row.name} ${seat}`.toLowerCase().includes(keyword);
     });
   }, [classFilter, gradeFilter, query, rows]);
 
@@ -372,11 +372,6 @@ export function ConnectedPromotionEditor({
                           <span className="font-title text-title-sm text-on-surface">
                             {row.name}
                           </span>
-                          {row.student_uid ? (
-                            <span className="font-label text-label-sm text-on-surface-variant">
-                              {row.student_uid}
-                            </span>
-                          ) : null}
                         </div>
                       )}
                     </td>
