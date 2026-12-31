@@ -60,7 +60,6 @@ export type UserProfile = {
   must_change_password: boolean;
   // 학생 전용
   student_id?: number | null;
-  student_uid?: string | null;
   number?: number | null;
   // 교사/관리자 전용
   teacher_id?: number | null;

@@ -29,7 +29,6 @@ export type IssuedCredential = {
   initial_password: string;
   role?: string;
   id?: string;
-  student_uid?: string;
 };
 
 export type CreatedAccountResult = AdminAccount & {
@@ -47,7 +46,6 @@ export type BatchImportResult = {
 
 export type CreateStudentInput = {
   name: string;
-  student_uid?: string;
   grade: number;
   class_no: number;
   number: number;

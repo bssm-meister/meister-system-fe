@@ -5,7 +5,6 @@ export type AttendanceScoreMode = "NONE" | "PERFECT_OR_DEDUCT";
 export type AttendancePreviewItem = {
   row_number: number;
   student_id: number;
-  student_uid: string;
   grade: number;
   class_no: number;
   number: number;
@@ -74,7 +73,6 @@ export type AttendanceConfirmResult = {
 export type AttendanceRecordView = {
   attendance_id: number;
   student_id: number;
-  student_uid: string;
   student_name: string;
   year: number;
   semester: number;
@@ -133,7 +131,6 @@ export type GradeSubjectScore = {
 
 export type GradePreviewItem = {
   student_id: number;
-  student_uid: string;
   grade: number;
   class_no: number;
   number: number;

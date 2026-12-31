@@ -2,7 +2,6 @@ import { apiGet, apiPost } from "../client.ts";
 
 export type SourceRosterStudent = {
   student_id: number;
-  student_uid: string | null;
   name: string;
   current_grade: number;
   current_class: number;
@@ -44,7 +43,6 @@ export type ConnectedAssignmentsResult = {
 export type ConnectedDraftRow = {
   key: string;
   student_id: number | null;
-  student_uid: string | null;
   name: string;
   enrollment_status: string;
   current_grade: string;
@@ -68,7 +66,6 @@ export function toConnectedDraftRows(students: SourceRosterStudent[]): Connected
   return students.map((student) => ({
     key: `student-${student.student_id}`,
     student_id: student.student_id,
-    student_uid: student.student_uid,
     name: student.name,
     enrollment_status: student.enrollment_status,
     current_grade: String(student.current_grade),
