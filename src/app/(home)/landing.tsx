@@ -30,6 +30,26 @@ function useReducedMotion() {
   );
 }
 
+const benefits = [
+  { title: "장학금", body: "학교로 들어오는 각종 장학금을 받을 학생을 선발합니다." },
+  {
+    title: "교외 대회 학생 대표",
+    body: "SW마이스터고 연합 해커톤과 각종 해커톤에 나갈 학생을 선발합니다.",
+  },
+  {
+    title: "해외 프로그램",
+    body: "우수학생 글로벌 SW역량강화 프로그램 등에 참가할 학생을 선발합니다.",
+  },
+  {
+    title: "인턴십",
+    body: "지원자가 많이 몰리면 해당 기업에 추천할 학생을 정하는 기준으로 씁니다.",
+  },
+  {
+    title: "인증서 발급",
+    body: "모든 영역에서 A등급 이상을 받으면 졸업할 때 마이스터 역량 인증서를 받습니다.",
+  },
+];
+
 const steps = [
   { title: "증빙 제출", body: "학생이 활동을 증명하는 파일이나 링크를 올립니다." },
   {
@@ -57,6 +77,12 @@ const sectionClass = cn(
   "scroll-mt-18 outline-hidden grid gap-x-16 gap-y-6 lg:grid-cols-[4fr_7fr] py-12 md:py-16 border-t border-outline-variant/40",
 );
 const sectionTitleClass = "font-headline text-headline-lg text-on-surface";
+const leadClass =
+  "max-w-[36em] font-body text-[1.125rem] leading-relaxed text-on-surface text-pretty break-keep";
+/** 이름과 설명을 나란히 두는 줄. 구역마다 설명이 같은 자리에서 시작한다. */
+const rowClass = "grid sm:grid-cols-[11rem_1fr] gap-x-gutter-lg gap-y-1";
+const rowTextClass =
+  "max-w-[34em] font-body text-[1rem] leading-relaxed text-on-surface-variant text-pretty break-keep";
 
 /** 로그인 전에 보이는 메인 화면. 로그인 창도 이 위에 띄운다. */
 export function Landing() {
@@ -169,6 +195,41 @@ export function Landing() {
             </div>
           </section>
 
+          <section id="about" tabIndex={-1} aria-labelledby="about-title" className={sectionClass}>
+            <h2 id="about-title" className={sectionTitleClass}>
+              인증제 개요
+            </h2>
+            <div className="flex flex-col gap-gutter-sm">
+              <p className={leadClass}>
+                학생이 입학부터 졸업까지 성취해야 할 전공 기술, 인성, 외국어 등의 적정 수준을 정하고,
+                이를 달성한 학생에게 학교장 명의의 인증서를 수여하는 제도입니다.
+              </p>
+              <p className={leadClass}>인증서는 학생의 역량을 대외적으로 보증합니다.</p>
+            </div>
+          </section>
+
+          <section
+            id="benefits"
+            tabIndex={-1}
+            aria-labelledby="benefits-title"
+            className={sectionClass}
+          >
+            <h2 id="benefits-title" className={sectionTitleClass}>
+              인증 혜택 및 활용
+            </h2>
+            <div className="flex flex-col gap-gutter-lg">
+              <p className={leadClass}>인증 결과는 학생을 선발하거나 추천할 때 활용합니다.</p>
+              <dl className="flex flex-col gap-gutter-lg">
+                {benefits.map(({ title, body }) => (
+                  <div key={title} className={rowClass}>
+                    <dt className="font-title text-title-lg">{title}</dt>
+                    <dd className={rowTextClass}>{body}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+          </section>
+
           <section id="guide" tabIndex={-1} aria-labelledby="guide-title" className={sectionClass}>
             <h2 id="guide-title" className={sectionTitleClass}>
               인증 영역
@@ -191,13 +252,11 @@ export function Landing() {
             </h2>
             <ol className="flex flex-col gap-gutter-lg">
               {steps.map(({ title, body }, index) => (
-                <li key={title} className="grid sm:grid-cols-[9rem_1fr] gap-x-gutter-lg gap-y-1">
+                <li key={title} className={rowClass}>
                   <h3 className="font-title text-title-lg tabular-nums">
                     {index + 1}. {title}
                   </h3>
-                  <p className="max-w-[34em] font-body text-[1rem] leading-relaxed text-on-surface-variant text-pretty break-keep">
-                    {body}
-                  </p>
+                  <p className={rowTextClass}>{body}</p>
                 </li>
               ))}
             </ol>

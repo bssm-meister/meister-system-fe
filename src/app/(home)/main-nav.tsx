@@ -9,6 +9,8 @@ import { loginPath } from "@/lib/login-redirect";
 import { openLogin } from "./home-login";
 
 const sections = [
+  { id: "about", label: "인증제 개요" },
+  { id: "benefits", label: "인증 혜택" },
   { id: "guide", label: "인증 영역" },
   { id: "steps", label: "인정 절차" },
   { id: "faq", label: "FAQ" },
